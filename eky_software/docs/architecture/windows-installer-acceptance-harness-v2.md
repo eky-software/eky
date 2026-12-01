@@ -2381,7 +2381,7 @@ lopputiedostoa myös toisen käynnistyksen tallennettuun näyttöön.
 Muut kohdeversiot säilyttävät v1:n tavuehdon. Yrityksen valinta ja
 lineage, SQLite-/PDF-inventaario, slottien poissaolo ja siivous eivät muutu.
 
-#### Legacy 038–039 -sisältötodiste
+#### Legacy-migraatioiden sisältötodiste
 
 Ensimmäinen kohdekäynnistys ei voi vaatia koko SQLite-tiedoston samaa hashia,
 kun varmennettu paketti lisää 039-migraation. Tässä nimetyssä siirtymässä
@@ -2390,6 +2390,16 @@ yhteydellä versionhallittua `legacyUpgradeDatabase038To039.contract.json`-
 sopimusta vasten. Sopimus johdetaan erikseen hyväksytyistä SQL-tavuista tyhjään
 testikantaan, ei tarkasteltavasta profiilista. Manifestin jatkuvuus ja tiivistys
 käyttävät nykyistä backendin manifestinomistajaa.
+
+0.4.0-kohteen tarkka 038–041-siirtymä käyttää lisäksi tiedoston
+`legacyUpgradeDatabase040To041.extension.json` kiinnittämiä SQL-tavuja ja
+schemaobjekteja. Laajennus pitää 038–039-sopimuksen muuttumattomana ja
+todistaa sen objektien vastaavuuden myös 041-schemassa. Kohteen ledgerin
+039-, 040- ja 041-riveillä on varmennetun kohdepaketin metadata. Uusien
+työraporttitaulujen lähtötila on tyhjä, ja 041:n elapsed clock -taulussa on
+yksinomainen alustusrivi `(1, 0)`. Todisteen `migration038To041`-muoto
+sitoo molempien sopimustiedostojen tiivisteet. Erikseen sallittuja ketjuja
+ovat 038, 039 ja 041.
 
 Sopimuksen testifixture käyttää myös nykyistä migration-metadatan omistajaa
 suoraan lähteestä. Noden suora TypeScript-luku ei muuta sen `.js`-tuontia
@@ -2403,8 +2413,8 @@ Asennetun payloadin täysi inventaario varmennetaan ennen paketoidun
 `backend/dist/database/migrations`-ketjun tai runtime-buildin käyttämistä
 sidonnan lähteenä. Kaikki vanhat taulut, sarakkeet, arvojen SQLite-tyypit ja
 rivien monikerrat säilyvät. Schemaobjektit, indeksit ja triggerit vastaavat
-riippumatonta odotusta; ledgeriin saa tulla vain nimetty 039-rivi ja saman
-paketin metadata. Uudet revisiot, laskurivit, hyvitysviitteet, nykyrevision
+riippumatonta odotusta. Ledgeri sallii nimetyn siirtymän uudet rivit ja saman
+paketin metadatan. Uudet revisiot, laskurivit, hyvitysviitteet, nykyrevision
 osoittimet sekä dokumentti- ja tapahtumaprovenanssi tarkistetaan kokonaisina.
 Vanhoja summia tai lähetystarkoituksia ei lasketa tai päätellä uudelleen.
 
@@ -2428,8 +2438,8 @@ Lukija ei käynnistä sovellusta, migroi, checkpointtaa tai korjaa kantaa.
 Integrity-, foreign-key- ja suljetun katalogin tarkistukset sekä ennen/jälkeen-
 inventaario ovat pakollisia. Ensimmäisen kohdekäynnistyksen ainoa semanttinen
 tavupoikkeus koskee täsmällistä `eky.sqlite`-tiedostoa ja vain todistettua
-038–039-siirtymää; historiallinen lähde, muu data/storage ja PDF:t säilyvät
-tarkassa tavuehdossa.
+038–039- tai 038–041-siirtymää. Historiallinen lähde, muu data/storage ja
+PDF:t säilyvät tarkassa tavuehdossa.
 
 Runtime-buildin tunnistetiedot luetaan todellisen paketoijan tuottaman
 `resources/app.asar`-arkiston kiinteästä `dist/build-info.json`-jäsenestä

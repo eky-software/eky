@@ -29,6 +29,7 @@ const { prepareMigrationHistoryForRun, recordAppliedMigrationMetadata } = metada
 
 export const SOURCE_DATABASE_IDENTITY = Object.freeze({ appVersion: '0.2.6', buildRevision: 'a'.repeat(12) });
 export const TARGET_DATABASE_IDENTITY = Object.freeze({ appVersion: '0.2.7', buildRevision: 'b'.repeat(12) });
+export const WORK_REPORTS_TARGET_DATABASE_IDENTITY = Object.freeze({ appVersion: '0.4.0', buildRevision: 'b'.repeat(12) });
 export const LEGACY_FIXTURE_DOCUMENT_STORAGE_PATH = 'id-synthetic-company/id-invoice-one/id-document-one/approved-invoice.pdf';
 const migrationRoot = fileURLToPath(new URL('../../../backend/src/database/migrations/', import.meta.url));
 const timestamp = '2026-09-04T08:00:00.000Z';
@@ -90,14 +91,45 @@ export function generateLegacyDatabaseContract() {
   } finally { database.close(); }
 }
 
-export async function createLegacyDatabasePackageFixture(installRoot) {
-  const manifest = await readVerifiedLegacyFixtureMigrationPrefix();
+export function generateLegacyWorkReportsExtension() {
+  const historical = generateLegacyDatabaseContract();
+  const manifest = readMigrationManifest(migrationRoot).slice(0, 41);
+  assert.equal(manifest.length, 41);
+  const database = new DatabaseSync(':memory:');
+  try {
+    database.exec('PRAGMA foreign_keys = ON');
+    applyLegacyFixtureMigrations(database, manifest, WORK_REPORTS_TARGET_DATABASE_IDENTITY);
+    const targetSchema = snapshotLegacyDatabaseSchema(database);
+    const historicalObjects = new Set(historical.targetSchema.map(entry => `${entry.type}:${entry.name}`));
+    const wasPresent = entry => historicalObjects.has(`${entry.type}:${entry.name}`);
+    assert.deepEqual(targetSchema.filter(wasPresent), historical.targetSchema);
+    return {
+      schemaVersion: 1,
+      migrations: migrationIdentities(manifest.slice(historical.migrations.length)),
+      addedSchema: targetSchema.filter(entry => !wasPresent(entry)),
+    };
+  } finally { database.close(); }
+}
+
+async function fixtureTargetManifest(targetCount) {
+  const historical = await readVerifiedLegacyFixtureMigrationPrefix();
+  if (targetCount === 41) return readMigrationManifest(migrationRoot).slice(0, targetCount);
+  assert.ok([38, 39].includes(targetCount));
+  return historical.slice(0, targetCount);
+}
+
+function fixtureTargetIdentity(targetCount) {
+  return targetCount === 41 ? WORK_REPORTS_TARGET_DATABASE_IDENTITY : TARGET_DATABASE_IDENTITY;
+}
+
+export async function createLegacyDatabasePackageFixture(installRoot, { targetCount = 39 } = {}) {
+  const manifest = await fixtureTargetManifest(targetCount);
   const sqlRoot = resolve(installRoot, 'resources/backend/dist/database/migrations');
   await mkdir(sqlRoot, { recursive: true });
   for (const entry of manifest) {
     await writeFile(resolve(sqlRoot, entry.fileName), entry.content, { flag: 'wx' });
   }
-  await writeLegacyDatabaseBuildInfoFixture(installRoot, { ...TARGET_DATABASE_IDENTITY,
+  await writeLegacyDatabaseBuildInfoFixture(installRoot, { ...fixtureTargetIdentity(targetCount),
     schemaVersion: 1, buildDirty: false, buildCreatedAt: timestamp });
 }
 
@@ -154,7 +186,7 @@ function seedLegacyFixture(database, pdf) {
 }
 
 export async function createLegacyDatabaseFixture(root, { longPath = false, targetCount = 39 } = {}) {
-  const manifest = await readVerifiedLegacyFixtureMigrationPrefix();
+  const manifest = await fixtureTargetManifest(targetCount);
   const sourceRoot = resolve(root, 'source');
   const targetRoot = longPath ? resolve(root, ...Array.from({ length: 12 }, (_, index) => `long-synthetic-component-${index}`), 'target') : resolve(root, 'target');
   const sourceProfile = createDesktopProfilePaths(sourceRoot);
@@ -175,11 +207,11 @@ export async function createLegacyDatabaseFixture(root, { longPath = false, targ
     seedLegacyFixture(database, pdf);
   } finally { database.close(); }
   await copyFile(resolve(paths.sourceDataRoot, 'eky.sqlite'), resolve(paths.targetDataRoot, 'eky.sqlite'));
-  if (targetCount === 39) {
+  if (targetCount > 38) {
     database = new DatabaseSync(toNamespacedPath(resolve(paths.targetDataRoot, 'eky.sqlite')));
     try {
       database.exec('PRAGMA foreign_keys = ON');
-      applyLegacyFixtureMigrations(database, manifest, TARGET_DATABASE_IDENTITY);
+      applyLegacyFixtureMigrations(database, manifest, fixtureTargetIdentity(targetCount));
     } finally { database.close(); }
   }
   return paths;
@@ -188,4 +220,8 @@ export async function createLegacyDatabaseFixture(root, { longPath = false, targ
 if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === '--write-contract') {
   await writeFile(new URL('./legacyUpgradeDatabase038To039.contract.json', import.meta.url),
     `${JSON.stringify(generateLegacyDatabaseContract(), null, 2)}\n`, { flag: 'wx' });
+}
+if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === '--write-work-reports-extension') {
+  await writeFile(new URL('./legacyUpgradeDatabase040To041.extension.json', import.meta.url),
+    `${JSON.stringify(generateLegacyWorkReportsExtension(), null, 2)}\n`, { flag: 'wx' });
 }

@@ -11,17 +11,20 @@ import { createPackageFromStreams } from '@electron/asar';
 
 import { createClosedDirectoryInventory, inventoriesMatch } from './closedDirectoryInventory.mjs';
 import { createLegacyDatabaseFixture, createLegacyDatabasePackageFixture, generateLegacyDatabaseContract,
-  LEGACY_FIXTURE_DOCUMENT_STORAGE_PATH, TARGET_DATABASE_IDENTITY, writeLegacyDatabaseBuildInfoFixture } from './legacyUpgradeDatabaseEvidence.fixture.mjs';
-import { readLegacyDatabaseContract, readLegacyDatabasePackageBinding, verifyLegacyUpgradeDatabaseEvidence } from './legacyUpgradeDatabaseEvidence.mjs';
+  generateLegacyWorkReportsExtension, LEGACY_FIXTURE_DOCUMENT_STORAGE_PATH, TARGET_DATABASE_IDENTITY,
+  WORK_REPORTS_TARGET_DATABASE_IDENTITY, writeLegacyDatabaseBuildInfoFixture } from './legacyUpgradeDatabaseEvidence.fixture.mjs';
+import { isLegacyDatabaseProof, readLegacyDatabaseContract, readLegacyDatabasePackageBinding,
+  readLegacyDatabaseTargetContract, verifyLegacyUpgradeDatabaseEvidence } from './legacyUpgradeDatabaseEvidence.mjs';
 
 async function fixture(t, options) {
   const root = await mkdtemp(resolve(tmpdir(), 'eky-legacy-database-proof-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const paths = await createLegacyDatabaseFixture(root, options);
-  const { contract, contractSha256 } = await readLegacyDatabaseContract();
   const count = options?.targetCount ?? 39;
+  const { contract, contractSha256 } = await readLegacyDatabaseTargetContract(count);
+  const identity = count === 41 ? WORK_REPORTS_TARGET_DATABASE_IDENTITY : TARGET_DATABASE_IDENTITY;
   return { root, paths, contract, input: { ...paths, packageBinding: {
-    ...TARGET_DATABASE_IDENTITY, contractSha256, migrationCount: count,
+    ...identity, contractSha256, migrationCount: count,
     migrationChainSha256: contract.migrations[count - 1].chainSha256,
   } } };
 }
@@ -103,6 +106,70 @@ test('same-chain proof preserves the whole database byte condition', async t => 
   changeDatabase(resolve(value.paths.targetDataRoot, 'eky.sqlite'), 'PRAGMA user_version = 99');
   await assert.rejects(verifyLegacyUpgradeDatabaseEvidence(value.input), /legacyDatabaseOriginalContentChanged/);
 });
+
+test('the 040/041 extension independently reproduces the exact schema additions', async () => {
+  const pinned = JSON.parse(await readFile(new URL('./legacyUpgradeDatabase040To041.extension.json', import.meta.url), 'utf8'));
+  assert.deepEqual(generateLegacyWorkReportsExtension(), pinned);
+  const historic = await readLegacyDatabaseContract();
+  const current = await readLegacyDatabaseTargetContract(41);
+  assert.deepEqual(current.contract.migrations.slice(0, 39), historic.contract.migrations);
+  assert.deepEqual(current.contract.sourceSchema, historic.contract.sourceSchema);
+  assert.notEqual(current.contractSha256, historic.contractSha256);
+});
+
+test('the current package binds the exact 038 to 041 readonly proof', async t => {
+  const value = await fixture(t, { targetCount: 41 });
+  const installRoot = resolve(value.root, 'package');
+  await createLegacyDatabasePackageFixture(installRoot, { targetCount: 41 });
+  const identity = { ...WORK_REPORTS_TARGET_DATABASE_IDENTITY, buildRevision: 'b'.repeat(40) };
+  const packageBinding = await readLegacyDatabasePackageBinding(installRoot, identity);
+  assert.deepEqual(packageBinding, value.input.packageBinding);
+  const proof = await verifyLegacyUpgradeDatabaseEvidence({ ...value.input, packageBinding });
+  assert.equal(proof.mode, 'migration038To041');
+  assert.equal(proof.targetChainSha256, value.contract.migrations[40].chainSha256);
+  assert.ok(isLegacyDatabaseProof(proof));
+});
+
+test('the current package rejects 040-only, modified or unknown migration chains', async t => {
+  const value = await fixture(t, { targetCount: 41 });
+  const installRoot = resolve(value.root, 'package');
+  await createLegacyDatabasePackageFixture(installRoot, { targetCount: 41 });
+  const sqlRoot = resolve(installRoot, 'resources/backend/dist/database/migrations');
+  const [workReports, clock] = value.contract.migrations.slice(39).map(entry => resolve(sqlRoot, entry.fileName));
+  const reject = () => assert.rejects(readLegacyDatabasePackageBinding(installRoot, WORK_REPORTS_TARGET_DATABASE_IDENTITY),
+    { message: 'legacyDatabasePackageBindingInvalid' });
+  const clockSql = await readFile(clock);
+  await rm(clock);
+  await reject();
+  await writeFile(clock, clockSql);
+  for (const file of [workReports, clock]) {
+    const sql = await readFile(file);
+    await writeFile(file, Buffer.concat([sql, Buffer.from('\n-- synthetic change\n')]));
+    await reject();
+    await writeFile(file, sql);
+  }
+  await writeFile(resolve(sqlRoot, '042_unknown.sql'), 'SELECT 1;');
+  await reject();
+});
+
+for (const [description, sql, code] of [
+  ['modified invoice data', "UPDATE invoice_drafts SET note = 'synthetic change'", 'legacyDatabaseOriginalContentChanged'],
+  ['unrecognized schema', 'CREATE TABLE synthetic_extra(id INTEGER)', 'legacyDatabaseSchemaInvalid'],
+  ['work report contents', `INSERT INTO work_reports(company_id, report_id, report_schema_version, original_json,
+    source_environment_id, source_cloud_company_id, submitted_by_uid, cloud_received_at, local_imported_at, original_title)
+    VALUES ('synthetic', '00000000-0000-4000-8000-000000000000', 1, '{}', 'synthetic', 'synthetic', 'synthetic',
+      '2026-09-04T08:00:00.000000Z', '2026-09-04T08:00:00.000Z', 'Synthetic report')`, 'legacyDatabaseOriginalContentChanged'],
+  ['deleted clock singleton', 'DELETE FROM work_report_receipt_elapsed_clock', 'legacyDatabaseOriginalContentChanged'],
+  ['changed clock singleton', 'UPDATE work_report_receipt_elapsed_clock SET observed_ms = 1', 'legacyDatabaseOriginalContentChanged'],
+  ['040 metadata from another build', "UPDATE schema_migration_metadata SET recorded_build_revision = 'cccccccccccc' WHERE migration_name LIKE '040_%'", 'legacyDatabaseLedgerInvalid'],
+  ['041 metadata from another release', "UPDATE schema_migration_metadata SET recorded_app_version = '0.2.7' WHERE migration_name LIKE '041_%'", 'legacyDatabaseLedgerInvalid'],
+]) {
+  test(`the 038 to 041 proof rejects ${description}`, async t => {
+    const value = await fixture(t, { targetCount: 41 });
+    changeDatabase(resolve(value.paths.targetDataRoot, 'eky.sqlite'), sql);
+    await assert.rejects(verifyLegacyUpgradeDatabaseEvidence(value.input), { message: code });
+  });
+}
 
 for (const [name, sql, cause] of [
   ['changed old draft value', "UPDATE invoice_drafts SET note = 'changed old value'", 'legacyDatabaseOriginalContentChanged'],
