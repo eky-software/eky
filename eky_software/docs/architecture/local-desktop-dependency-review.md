@@ -164,10 +164,11 @@ säilyvät. Override poistetaan vasta hyväksytyn upstream-ketjun korvatessa
 sen samalla näytöllä. Ajantasainen eteneminen on
 [M1:n jatkamiskohdassa](release-0.3.0-m1-preparation-plan.md#jatka-tästä).
 
-### Windows-paketoinnin tietoturvapäivitys 1.12.2026
+### Windows-paketoinnin tietoturvapäivitykset 1.–2.12.2026
 
 ASAR 4.2.1 käyttää sekä suoraan että glob 14.0.6:n kautta samaa minimatch
-11.0.5:tä. Sen hakutoteutus on lukittu versioon 1.1.0 paketista
+11.0.8:aa. Päivitys korvaa 1.12. lukitun version 11.0.5. Sen hakutoteutus
+on lukittu versioon 1.1.0 paketista
 `@isaacs/nonrecursive-glob-match`. Globin poissulkukuvioiden käsittelyn
 korjaus sisältyy versioon 14.0.6. Electron Packagerin käyttämä
 `@malept/cross-spawn-promise` 2.0.0 käyttää cross-spawn 7.1.0:aa, joka
@@ -177,6 +178,11 @@ testit kattavat molemmat glob-vientitavat ja pakattujen tiedostojen sisällön.
 
 [Globia koskeva ilmoitus](https://github.com/advisories/GHSA-qxr8-q827-836c)
 ja [cross-spawnia koskeva ilmoitus](https://github.com/advisories/GHSA-ghv9-86vm-4v8m).
+Minimatch 11.0.8 sisältää korjaukset ilmoituksiin
+[GHSA-cf2h-pxjq-68xw](https://github.com/advisories/GHSA-cf2h-pxjq-68xw),
+[GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4) ja
+[GHSA-hqmv-qgp3-jx75](https://github.com/advisories/GHSA-hqmv-qgp3-jx75).
+Sen lisenssi, Node-vaatimus ja aliriippuvuudet säilyvät.
 
 ### Electron 43.8.1 ja Undici 7.30.1
 
