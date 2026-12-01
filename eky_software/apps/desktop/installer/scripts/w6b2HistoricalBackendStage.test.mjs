@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,6 +8,15 @@ import { afterEach, test } from 'node:test';
 import { prepareW6b2HistoricalBackendStage } from './w6b2HistoricalBackendStage.mjs';
 
 const temporaryRoots = [];
+const sourceNames = [
+  ...Array.from({ length: 37 }, (_, index) => `${String(index + 1).padStart(3, '0')}_fixture.sql`),
+  '038_create_invoice_numbering_series_transitions.sql',
+];
+const targetSuffix = [
+  '039_add_invoice_content_revisions.sql',
+  '040_create_work_reports.sql',
+  '041_work_report_receipt_retention_clock.sql',
+];
 
 afterEach(async () => {
   await Promise.all(
@@ -16,31 +26,31 @@ afterEach(async () => {
   );
 });
 
-test('materializes an immutable historical prefix by removing only the latest staged migration', async () => {
-  const fixture = await createFixture([
-    '001_create_first.sql',
-    '002_create_second.sql',
-    '003_create_third.sql',
-  ]);
+test('cuts the source stage at the invoice seed schema for both the original and current target', async () => {
+  for (const suffix of [targetSuffix.slice(0, 1), targetSuffix]) {
+    const fixture = await createFixture([...sourceNames, ...suffix]);
+    const target = await createFixture([...sourceNames, ...suffix]);
 
-  const result = await prepareW6b2HistoricalBackendStage(fixture.root);
+    const result = await prepareW6b2HistoricalBackendStage(fixture.root);
 
-  assert.deepEqual(result, {
-    remainingMigrationCount: 2,
-    removedMigrationName: '003_create_third.sql',
-    removedMigrationSha256:
-      'dbbef190b0d1d4478cdb01d5e3eb9b7dcbe7ac85e218a006abd4f2ea33992939',
-  });
-  assert.deepEqual(await readMigrationNames(fixture.migrationsDirectory), [
-    '001_create_first.sql',
-    '002_create_second.sql',
-  ]);
+    assert.deepEqual(result, {
+      remainingMigrationCount: 38,
+      removedMigrations: suffix.map((fileName) => ({
+        fileName,
+        sourceSha256: createHash('sha256').update(`${fileName}\n`).digest('hex'),
+      })),
+    });
+    assert.deepEqual(await readMigrationNames(fixture.migrationsDirectory), sourceNames);
+    assert.deepEqual(await readMigrationNames(target.migrationsDirectory), [...sourceNames, ...suffix]);
+  }
 });
 
-test('rejects malformed and non-prefix migration sets without broad deletion', async () => {
+test('rejects a missing cutoff, missing suffix, gap and malformed name before deleting migration files', async () => {
   for (const names of [
-    ['001_only.sql'],
-    ['001_first.sql', 'latest.sql'],
+    [...sourceNames.slice(0, -1), '038_wrong_cutoff.sql', ...targetSuffix],
+    sourceNames,
+    [...sourceNames, ...targetSuffix.slice(1)],
+    [...sourceNames, targetSuffix[0], 'latest.sql'],
   ]) {
     const fixture = await createFixture(names);
     await assert.rejects(
@@ -53,15 +63,21 @@ test('rejects malformed and non-prefix migration sets without broad deletion', a
   }
 });
 
+test('rejects a non-file SQL entry before deleting the suffix', async () => {
+  const names = [...sourceNames, ...targetSuffix.slice(0, -1)];
+  const fixture = await createFixture(names);
+  await mkdir(join(fixture.migrationsDirectory, targetSuffix.at(-1)));
+  await assert.rejects(
+    () => prepareW6b2HistoricalBackendStage(fixture.root),
+    /W6B2_HISTORICAL_MIGRATION_SET_INVALID/u,
+  );
+  assert.deepEqual(await readMigrationNames(fixture.migrationsDirectory), [...sourceNames, ...targetSuffix]);
+});
+
 async function createFixture(names) {
   const root = await mkdtemp(join(tmpdir(), 'eky-w6b2-prefix-'));
   temporaryRoots.push(root);
-  const migrationsDirectory = join(
-    root,
-    'dist',
-    'database',
-    'migrations',
-  );
+  const migrationsDirectory = join(root, 'dist', 'database', 'migrations');
   await mkdir(migrationsDirectory, { recursive: true });
   for (const name of names) {
     await writeFile(join(migrationsDirectory, name), `${name}\n`, 'utf8');

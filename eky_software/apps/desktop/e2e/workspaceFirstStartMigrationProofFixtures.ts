@@ -15,6 +15,7 @@ import { pathToFileURL } from 'node:url';
 
 import { acquireDesktopWorkspaceReservation } from '../src/main/desktopComposition.js';
 import { assertProofSingleInstanceOwnership } from './workspaceManagementCompositionProofRuntime.js';
+import { workspaceFirstStartProofSeedMigration } from './workspaceFirstStartProofSeedSchema.js';
 import { createDesktopProfilePaths } from '../src/runtime/desktopProfilePaths.js';
 import { createProfileSnapshotRuntimePaths } from '../src/profileBackup/profileSnapshotRuntimePaths.js';
 import { validateWorkspaceCreationOperationId } from '../src/workspaces/creation/workspaceCreationOperationId.js';
@@ -508,9 +509,7 @@ async function createHistoricalMigrationPrefix(input: {
     .filter((entry) => entry.isFile() && entry.name.endsWith('.sql'))
     .map((entry) => entry.name)
     .sort();
-  // The invoice and PDF seed uses the schema before content revisions in 039.
-  const seedMigration = '038_create_invoice_numbering_series_transitions.sql';
-  const seedMigrationIndex = migrationNames.indexOf(seedMigration);
+  const seedMigrationIndex = migrationNames.indexOf(workspaceFirstStartProofSeedMigration);
   if (seedMigrationIndex < 0 || seedMigrationIndex === migrationNames.length - 1) {
     throw new Error('WORKSPACE_FIRST_START_PROOF_PREFIX_INVALID');
   }
