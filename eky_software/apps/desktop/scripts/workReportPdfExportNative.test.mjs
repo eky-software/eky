@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { copyFile, link, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import test from 'node:test';
+import { promisify } from 'node:util';
 import {
   locateWorkReportPdfMsbuild,
   prepareWorkReportPdfWriter,
@@ -13,6 +16,7 @@ import {
   workReportPdfWriterName,
 } from './prepareWorkReportPdfExportNative.mjs';
 
+const execute = promisify(execFile);
 const pdf = Buffer.from('%PDF-1.4\n%EKY synthetic work report\n%%EOF\n');
 function u32(n) { const bytes = Buffer.alloc(4); bytes.writeUInt32LE(n); return bytes; }
 function sized(bytes) { return Buffer.concat([u32(bytes.length), bytes]); }
@@ -110,28 +114,51 @@ test('the packaged writer commits once within the chosen local directory', { ski
   await mkdir(nested, { recursive: true });
   await mkdir(allowed);
   const candidate = join(allowed, 'Kylppäri 7,25 h.pdf');
-  function call(input, args = []) {
-    const run = spawnSync(exe, args, { input, encoding: 'utf8', windowsHide: true, timeout: 30_000 });
-    assert.equal(run.error, undefined);
-    assert.equal(run.status, 0);
-    assert.equal(run.stderr, '');
-    assert.match(run.stdout, /^(saved|exists|savedCleanupPending|failed|unknown|unsupportedDestination)\n$/u);
-    return run.stdout.trimEnd();
+  async function call(input, args = []) {
+    const timeout = 30_000;
+    const started = performance.now();
+    const run = execute(exe, args, {
+      cwd: runtime,
+      env: process.env.SystemRoot === undefined ? {} : { SystemRoot: process.env.SystemRoot },
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout,
+    });
+    const closed = new Promise(resolve => run.child.once('close', () => resolve(performance.now())));
+    const delivery = pipeline(Readable.from([input]), run.child.stdin);
+    const [execution, inputResult] = await Promise.allSettled([run, delivery]);
+    const elapsed = (await closed) - started;
+    if (execution.status === 'rejected') throw execution.reason;
+    assert.ok(elapsed < timeout, 'PDF writer did not close within 30 seconds');
+    const { stdout, stderr } = execution.value;
+    assert.equal(stderr, '');
+    assert.match(stdout, /^(saved|exists|savedCleanupPending|failed|unknown|unsupportedDestination)\n$/u);
+    const outcome = stdout.trimEnd();
+    if (inputResult.status === 'rejected') {
+      // A rejected request may close stdin before reading the entire frame.
+      assert.ok(['failed', 'exists', 'unsupportedDestination'].includes(outcome) &&
+        ['EPIPE', 'ERR_STREAM_PREMATURE_CLOSE'].includes(inputResult.reason?.code),
+      'PDF writer stdin failed without a request rejection');
+    }
+    return outcome;
   }
 
   await t.test('new file has the exact submitted bytes and no temporary sibling', async () => {
-    assert.equal(call(frame(candidate, [managed])), 'saved');
+    assert.equal(await call(frame(candidate, [managed])), 'saved');
     assert.deepEqual(await readFile(candidate), pdf);
     assert.deepEqual(await readdir(allowed), ['Kylppäri 7,25 h.pdf']);
   });
-  await t.test('an existing name keeps its bytes when the submitted content differs', async () => {
-    assert.equal(call(frame(candidate, [managed], Buffer.from('%PDF-different'))), 'exists');
+  await t.test('an existing name keeps its file and bytes when the submitted content differs', async () => {
+    const before = await stat(candidate, { bigint: true });
+    assert.equal(await call(frame(candidate, [managed], Buffer.from('%PDF-different'))), 'exists');
+    const after = await stat(candidate, { bigint: true });
+    assert.deepEqual([after.dev, after.ino, after.size, after.mtimeNs], [before.dev, before.ino, before.size, before.mtimeNs]);
     assert.deepEqual(await readFile(candidate), pdf);
     assert.deepEqual(await readdir(allowed), ['Kylppäri 7,25 h.pdf']);
   });
   await t.test('managed directory and descendant denied by identity', async () => {
     for (const target of [join(managed.toUpperCase(), 'report.pdf'), join(nested, 'report.pdf')]) {
-      assert.equal(call(frame(target, [managed])), 'unsupportedDestination');
+      assert.equal(await call(frame(target, [managed])), 'unsupportedDestination');
     }
     assert.deepEqual(await readdir(nested), []);
     assert.deepEqual(await readdir(managed), ['nested']);
@@ -142,7 +169,7 @@ test('the packaged writer commits once within the chosen local directory', { ski
     await writeFile(original, 'private synthetic sentinel');
     await link(original, existing);
     try {
-      assert.equal(call(frame(existing, [managed])), 'exists');
+      assert.equal(await call(frame(existing, [managed])), 'exists');
       assert.equal(await readFile(original, 'utf8'), 'private synthetic sentinel');
       assert.equal(await readFile(existing, 'utf8'), 'private synthetic sentinel');
     } finally {
@@ -161,27 +188,27 @@ test('the packaged writer commits once within the chosen local directory', { ski
       if (value && value.dev === real.dev && value.ino === real.ino) { alias = candidateAlias; break; }
     }
     if (!alias) { aliasTest.skip('NTFS test folder has no matching 8.3 alias'); return; }
-    assert.equal(call(frame(join(alias, 'nested', 'report.pdf'), [managed])), 'unsupportedDestination');
-    assert.equal(call(frame(join(nested, 'report.pdf'), [alias])), 'unsupportedDestination');
+    assert.equal(await call(frame(join(alias, 'nested', 'report.pdf'), [managed])), 'unsupportedDestination');
+    assert.equal(await call(frame(join(nested, 'report.pdf'), [alias])), 'unsupportedDestination');
     assert.deepEqual(await readdir(nested), []);
   });
   await t.test('missing protected root prevents publication', async () => {
-    assert.equal(call(frame(join(allowed, 'missing.pdf'), [managed, join(root, 'missing')])), 'unsupportedDestination');
+    assert.equal(await call(frame(join(allowed, 'missing.pdf'), [managed, join(root, 'missing')])), 'unsupportedDestination');
     assert.deepEqual(await readdir(allowed), ['Kylppäri 7,25 h.pdf']);
   });
   await t.test('a managed directory reached through a junction is blocked', async () => {
     const alias = join(root, 'joined');
     await symlink(managed, alias, 'junction');
-    assert.equal(call(frame(join(alias, 'nested', 'report.pdf'), [managed])), 'unsupportedDestination');
-    assert.equal(call(frame(join(allowed, 'skipped.pdf'), [alias])), 'unsupportedDestination');
+    assert.equal(await call(frame(join(alias, 'nested', 'report.pdf'), [managed])), 'unsupportedDestination');
+    assert.equal(await call(frame(join(allowed, 'skipped.pdf'), [alias])), 'unsupportedDestination');
     assert.deepEqual(await readdir(nested), []);
   });
-  await t.test('unsupported namespaces, empty components, streams and ambiguous names stay unwritten', () => {
+  await t.test('unsupported namespaces, empty components, streams and ambiguous names stay unwritten', async () => {
     for (const filename of ['..\\outside.pdf','CON.pdf','LPT¹.pdf','test:out.pdf','end .\\file.pdf','wrong.txt','\\bad.pdf']) {
-      assert.equal(call(frame(allowed + '\\' + filename, [managed])), 'unsupportedDestination');
+      assert.equal(await call(frame(allowed + '\\' + filename, [managed])), 'unsupportedDestination');
     }
     for (const path of ['\\\\localhost\\share\\file.pdf', '\\\\?\\C:\\file.pdf', 'C:relative.pdf']) {
-      assert.equal(call(frame(path, [managed])), 'unsupportedDestination');
+      assert.equal(await call(frame(path, [managed])), 'unsupportedDestination');
     }
   });
   await t.test('invalid frames fail closed before staging', async () => {
@@ -192,9 +219,9 @@ test('the packaged writer commits once within the chosen local directory', { ski
       Buffer.concat([Buffer.from('EKYPDF1\n'), u32(1), u32(32768)]),
       Buffer.concat([Buffer.from('EKYPDF1\n'), u32(1), sized(Buffer.from([0xff]))]),
       Buffer.concat([valid.subarray(0, -(pdf.length + 4)), u32(10 * 1024 * 1024 + 1)])]) {
-      assert.equal(call(input), 'failed');
+      assert.equal(await call(input), 'failed');
     }
-    assert.equal(call(valid, ['extra']), 'failed');
+    assert.equal(await call(valid, ['extra']), 'failed');
     assert.deepEqual(await readdir(allowed), ['Kylppäri 7,25 h.pdf']);
   });
   await t.test('repeated execution preserves the copy and the staged executable bytes', async () => {
