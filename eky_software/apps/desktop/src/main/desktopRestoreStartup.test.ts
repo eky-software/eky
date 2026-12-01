@@ -3658,11 +3658,15 @@ describe('selector installation-state startup wiring', () => {
             return publishOriginal.apply(this, args);
           });
         const observe = vi.fn();
-        const lifecycle = await lifetime.step('startup', () => f.fixture.start(observe).catch(error => {
-          throw observe.mock.calls[0]?.[0] ?? error;
-        }));
-        expect(lifecycle).toBeDefined();
-        try {
+        let lifecycle: DesktopLifecycleHandle | undefined;
+        await runRestoreStartupTestWithShutdown(async () => {
+          await lifetime.step('startup', async () => {
+            // Own the handle before the step checks cancellation on return.
+            lifecycle = await f.fixture.start(observe).catch(error => {
+              throw observe.mock.calls[0]?.[0] ?? error;
+            });
+          });
+          expect(lifecycle).toBeDefined();
           expect(observe).not.toHaveBeenCalled();
           expect(publish).toHaveBeenCalledOnce();
           expect(await f.fixture.acceptedBuild.inspectSlots()).toMatchObject({ current: { value: {
@@ -3679,7 +3683,7 @@ describe('selector installation-state startup wiring', () => {
           expect(await readFile(f.fixture.databasePath, 'utf8')).toBe(f.fixture.originalBytes);
           expect(await readFile(f.fixture.pdfPath, 'utf8')).toBe('%PDF-1.7 original pdf');
           expect(electronBoundary.createWindow).toHaveBeenCalledOnce();
-        } finally { await lifecycle?.shutdown(); }
+        }, async () => { await lifecycle?.shutdown(); });
       });
     }, passiveTransition ? restoreStartupCompositionTimeoutMs : undefined);
   }
