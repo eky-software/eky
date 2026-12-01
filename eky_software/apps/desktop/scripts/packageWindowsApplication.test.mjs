@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readApprovedWorkReportOfficeModule, stageWorkReportOfficeModule } from './stageWorkReportOfficeBuildProfile.mjs';
+import { readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -14,12 +15,20 @@ import { profileInspectionNativeContract } from '../../backend/src/database/conn
 import {
   createPackageBuildPhaseObserver,
   createPackageLayout,
+  packageBuildFailureSummary,
   packageWindowsApplication,
   stageDesktopUtilityRuntime,
 } from './packageWindowsApplication.mjs';
 
+const packageSource = readFileSync(new URL('./packageWindowsApplication.mjs', import.meta.url), 'utf8')
+  .replaceAll('\r\n', '\n');
+const buildSource = packageSource.slice(
+  packageSource.indexOf('async function buildWindowsApplication('),
+  packageSource.indexOf('export async function packageWindowsApplication('),
+);
+
 test('backend metadata wiring binds the source before deploy and normalizes after the hook', () => {
-  const source = packageWindowsApplication.toString().replaceAll('\r\n', '\n');
+  const source = buildSource;
   // Guard the real entry point without adding injectable build dependencies.
   const preparation = [
     "  observePhase('workspaceBuild');",
@@ -74,8 +83,45 @@ test('package phase observation is ordered, closed and never awaited', async () 
   await setImmediate();
 });
 
+test('package failure summaries accept only fixed phase and failure values', () => {
+  const base = {
+    schemaVersion: 1,
+    operation: 'windowsApplicationPackaging',
+    status: 'failed',
+  };
+  const summary = (error, phase = 'applicationPreparation') => packageBuildFailureSummary(phase, error);
+  assert.deepEqual(summary(Object.assign(new Error('synthetic private path'), { code: 'EPERM' })), {
+    ...base, packagePhase: 'applicationPreparation', failureCode: 'EPERM',
+  });
+  assert.deepEqual(summary(new Error('WR_PDF_NATIVE_TOOLCHAIN')), {
+    ...base, packagePhase: 'applicationPreparation', failureCode: 'WR_PDF_NATIVE_TOOLCHAIN',
+  });
+  assert.deepEqual(summary(new Error('DESKTOP_GOOGLE_DEPENDENCY_TREE_INVALID')), {
+    ...base, packagePhase: 'applicationPreparation', failureCode: 'DESKTOP_GOOGLE_DEPENDENCY_TREE_INVALID',
+  });
+  const privateValue = 'synthetic-private-value';
+  const dynamicError = Object.assign(new Error(`WR_PDF_NATIVE_TOOLCHAIN\r\n${privateValue}`, {
+    cause: Object.assign(new Error(privateValue), { code: 'ENOENT' }),
+  }), {
+    code: `EACCES-${privateValue}`,
+    path: privateValue,
+    stdout: privateValue,
+    stderr: privateValue,
+  });
+  assert.deepEqual(summary(dynamicError, `applicationPreparation\n${privateValue}`), {
+    ...base, packagePhase: null, failureCode: 'unclassifiedBuildFailure',
+  });
+  assert.deepEqual(summary(new Error('WR_PDF_NATIVE_UNKNOWN')), {
+    ...base, packagePhase: 'applicationPreparation', failureCode: 'unclassifiedBuildFailure',
+  });
+  const accessor = () => assert.fail('failure properties must be read as data');
+  assert.deepEqual(summary({ get code() { return accessor(); }, get message() { return accessor(); } }), {
+    ...base, packagePhase: 'applicationPreparation', failureCode: 'unclassifiedBuildFailure',
+  });
+});
+
 test('inspection native preparation and exact packaged verification do not replace the business driver gate', () => {
-  const source = packageWindowsApplication.toString();
+  const source = buildSource;
   const defaultRuntime = source.indexOf('await inspectStagedBetterSqliteRuntime({ backendStage })');
   const defaultDatabase = source.indexOf('await verifyStagedBetterSqliteDatabase({ backendStage })');
   const nativePreparation = source.indexOf('await prepareProfileInspectionNativeStage({');
@@ -97,6 +143,8 @@ test('real package preparation keeps its filesystem failure when observation fai
     stagingRoot: resolve(obstacle, 'stage'),
     outputDirectory: resolve(root, 'out'),
   });
+  const diagnostics = [];
+  const log = context.mock.method(console, 'error', (line) => diagnostics.push(JSON.parse(line)));
   const phases = [];
   let originalCode;
   await assert.rejects(packageWindowsApplication({ layout }), (error) => {
@@ -115,6 +163,10 @@ test('real package preparation keeps its filesystem failure when observation fai
     return true;
   });
   assert.deepEqual(phases, ['stagingPreparation']);
+  const summary = packageBuildFailureSummary('stagingPreparation', { code: originalCode });
+  assert.deepEqual(diagnostics, [summary, summary]);
+  log.mock.mockImplementation(() => { throw new Error('synthetic log failure'); });
+  await assert.rejects(packageWindowsApplication({ layout }), { code: originalCode });
   assert.equal(await readFile(obstacle, 'utf8'), 'preserved');
 });
 
@@ -175,7 +227,7 @@ test('pilot client staging admits only the build-pinned public ID and clears it 
     { message: 'WORK_REPORT_PILOT_GOOGLE_PROFILE_INVALID' });
   await write({ pilotBuild: false, approvedDigest: digest });
   assert.equal(await readFile(module, 'utf8'), disabledModule);
-  assert.ok(packageWindowsApplication.toString().includes(
+  assert.ok(buildSource.includes(
     'await stageWorkReportGoogleBuildPin({ applicationStage, repositoryRoot, pilotBuild, workReportPilot });',
   ));
 });
@@ -290,7 +342,7 @@ test('even matching input bytes cannot authorize another client, unsafe fields, 
 });
 
 test('the Windows entry validates reviewed inputs before staging and emits only inside the application inventory', () => {
-  const entry = packageWindowsApplication.toString();
+  const entry = buildSource;
   const check = entry.indexOf('await readApprovedWorkReportOfficeModule({ repositoryRoot, pilotBuild, workReportPilot })');
   const clean = entry.indexOf("observePhase('stagingPreparation')");
   const client = entry.indexOf('await stageWorkReportGoogleBuildPin(');

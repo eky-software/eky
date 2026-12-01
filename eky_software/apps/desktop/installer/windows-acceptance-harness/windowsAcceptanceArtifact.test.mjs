@@ -23,6 +23,7 @@ import {
 import { createLocalPilotReleaseBundle } from '../scripts/createLocalPilotReleaseBundle.mjs';
 import {
   buildWindowsAcceptanceArtifact,
+  cleanArtifactBuildFailureSummary,
   parseWindowsAcceptanceArtifactBuildArguments,
   runReleaseCandidateSmoke,
 } from './buildWindowsAcceptanceArtifact.mjs';
@@ -236,6 +237,7 @@ test('build orchestration invokes each package producer exactly once', async (te
   let applicationBuildCount = 0;
   let releaseBuildCount = 0;
   let bundleCount = 0;
+  const phases = [];
 
   const result = await buildWindowsAcceptanceArtifact({
     artifactRoot,
@@ -268,12 +270,17 @@ test('build orchestration invokes each package producer exactly once', async (te
       assert.deepEqual(await readFile(bundle.manifestPath), await readFile(source.manifestPath));
       return bundle;
     },
-  });
+  }, (phase) => phases.push(phase));
 
   assert.equal(gitStateReadCount, 1);
   assert.equal(applicationBuildCount, 1);
   assert.equal(releaseBuildCount, 1);
   assert.equal(bundleCount, 1);
+  assert.deepEqual(phases, [
+    'gitPreflight', 'applicationPackaging', 'packagedPayloadVerification',
+    'installerRelease', 'installerPayloadVerification', 'installerFixture',
+    'pilotBundle', 'sourceFixtureVerification',
+  ]);
   assert.equal(result.pilotBundleResultCode, 'pilotBundleVerified');
   assert.equal(result.releaseCandidateResultCode, 'notRequested');
   assert.equal(result.resultCode, 'windowsAcceptanceArtifactBuilt');
@@ -281,6 +288,62 @@ test('build orchestration invokes each package producer exactly once', async (te
   assert.deepEqual((await readdir(artifactRoot)).sort(), [
     'Eky-9.8.7-x64.msi', 'clean-install-artifact.json', 'installer.manifest.json',
   ]);
+});
+
+test('clean failure diagnostics distinguish application, payload and MSI release failures', async (t) => {
+  for (const phase of [
+    'applicationPackaging', 'packagedPayloadVerification',
+    'installerRelease', 'installerPayloadVerification',
+  ]) {
+    await t.test(phase, async () => {
+      const failure = new Error('WINDOWS_ACCEPTANCE_SYNTHETIC_PRIVATE_VALUE', {
+        cause: new Error('synthetic private cause'),
+      });
+      let phaseAtFailure;
+      const rejectSelectedPhase = () => {
+        if (phaseAtFailure === phase) throw failure;
+      };
+      await assert.rejects(buildWindowsAcceptanceArtifact({
+        artifactRoot: resolve('unused-clean-artifact'),
+        readReleaseGitState: async () => BUILD_REVISION,
+        packageApplication: async () => {
+          rejectSelectedPhase();
+          return createPackagedApplication();
+        },
+        inspectPayload: async () => {
+          rejectSelectedPhase();
+          return PAYLOAD;
+        },
+        createInstallerRelease: async () => {
+          rejectSelectedPhase();
+          return null;
+        },
+      }, (value) => { phaseAtFailure = value; }), (error) => error === failure);
+      assert.deepEqual(cleanArtifactBuildFailureSummary(phaseAtFailure, failure), {
+        schemaVersion: 1,
+        status: 'failed',
+        buildPhase: phase,
+        errorCode: 'WINDOWS_ACCEPTANCE_ARTIFACT_BUILD_FAILED',
+      });
+    });
+  }
+});
+
+test('clean failure summaries expose only exact known phases and codes', () => {
+  const base = { schemaVersion: 1, status: 'failed' };
+  const knownCode = 'WINDOWS_ACCEPTANCE_ARTIFACT_BUILD_IDENTITY_MISMATCH';
+  assert.deepEqual(cleanArtifactBuildFailureSummary('installerFixture', new Error(knownCode)), {
+    ...base, buildPhase: 'installerFixture', errorCode: knownCode,
+  });
+  const privateValue = 'synthetic-private-value';
+  const error = Object.assign(new Error(`${knownCode}\r\n${privateValue}`), {
+    path: privateValue,
+    code: privateValue,
+    stdout: privateValue,
+  });
+  assert.deepEqual(cleanArtifactBuildFailureSummary(`installerFixture\r\n${privateValue}`, error), {
+    ...base, buildPhase: null, errorCode: 'WINDOWS_ACCEPTANCE_ARTIFACT_BUILD_FAILED',
+  });
 });
 
 test('release producer verifies the once-built payload before creating the MSI', async (t) => {

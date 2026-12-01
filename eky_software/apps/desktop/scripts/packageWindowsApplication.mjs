@@ -83,8 +83,37 @@ const PACKAGE_BUILD_PHASES = new Set([
   'pilotManifest',
 ]);
 
+const SAFE_PACKAGE_PLATFORM_FAILURES = new Set([
+  'ENOENT', 'EEXIST', 'EACCES', 'EPERM', 'EBUSY', 'ENOSPC', 'EIO',
+  'ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN',
+]);
+
+const SAFE_PACKAGE_PREPARATION_FAILURES = new Set([
+  'DESKTOP_GOOGLE_DEPENDENCY_ENTRY_INVALID', 'DESKTOP_GOOGLE_DEPENDENCY_TREE_INVALID',
+  'WR_PDF_NATIVE_TOOLCHAIN', 'WR_PDF_NATIVE_PLATFORM', 'WR_PDF_NATIVE_SIZE',
+  'WR_PDF_NATIVE_IMAGE', 'WR_PDF_NATIVE_CHANGED', 'WR_PDF_NATIVE_INVENTORY',
+]);
+
 export function normalizePackageBuildPhase(phase) {
   return PACKAGE_BUILD_PHASES.has(phase) ? phase : null;
+}
+
+export function packageBuildFailureSummary(phase, error) {
+  const code = Object.getOwnPropertyDescriptor(error ?? {}, 'code')?.value;
+  const message = Object.getOwnPropertyDescriptor(error ?? {}, 'message')?.value;
+  let failureCode = 'unclassifiedBuildFailure';
+  if (SAFE_PACKAGE_PREPARATION_FAILURES.has(message)) {
+    failureCode = message;
+  } else if (SAFE_PACKAGE_PLATFORM_FAILURES.has(code)) {
+    failureCode = code;
+  }
+  return {
+    schemaVersion: 1,
+    operation: 'windowsApplicationPackaging',
+    status: 'failed',
+    packagePhase: normalizePackageBuildPhase(phase),
+    failureCode,
+  };
 }
 
 export function createPackageBuildPhaseObserver(observer) {
@@ -407,15 +436,14 @@ async function assertPackagedElectronVersion(packagedPath) {
   }
 }
 
-export async function packageWindowsApplication({
+async function buildWindowsApplication({
   layout,
-  onBuildPhase,
   pilotBuild,
   workReportPilot = false,
   prepareBackendStage,
   reportPackagedPath,
   releaseOverride,
-}) {
+}, observePhase) {
   const {
     applicationStage,
     backendStage,
@@ -426,7 +454,6 @@ export async function packageWindowsApplication({
     updateRuntimeStage,
   } = layout;
   const officeModule = await readApprovedWorkReportOfficeModule({ repositoryRoot, pilotBuild, workReportPilot });
-  const observePhase = createPackageBuildPhaseObserver(onBuildPhase);
   observePhase('stagingPreparation');
   await rm(stagingRoot, { force: true, recursive: true });
   await rm(outputDirectory, { force: true, recursive: true });
@@ -622,6 +649,25 @@ export async function packageWindowsApplication({
     packagedInventory,
     packagedPath,
   });
+}
+
+export async function packageWindowsApplication(options) {
+  const notifyPhase = createPackageBuildPhaseObserver(options.onBuildPhase);
+  let packagePhase = null;
+  function observePhase(phase) {
+    packagePhase = normalizePackageBuildPhase(phase);
+    notifyPhase(packagePhase);
+  }
+  try {
+    return await buildWindowsApplication(options, observePhase);
+  } catch (error) {
+    try {
+      console.error(JSON.stringify(packageBuildFailureSummary(packagePhase, error)));
+    } catch {
+      // Logging cannot change the packaging failure.
+    }
+    throw error;
+  }
 }
 
 export async function packageDefaultWindowsApplication(options) {

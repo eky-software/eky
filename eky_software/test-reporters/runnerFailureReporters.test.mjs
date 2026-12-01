@@ -239,7 +239,7 @@ test('stalled private writes have one bounded flush and do not prevent successfu
   await writeFile(file, `import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
-fs.writeFile = () => new Promise(() => {});
+fs.open = () => new Promise(() => {});
 syncBuiltinESMExports();
 const { createRunnerFailureSink } = await import(${JSON.stringify(sinkUrl)});
 const sink = createRunnerFailureSink({ tempRoot: process.cwd(), env: {} });
