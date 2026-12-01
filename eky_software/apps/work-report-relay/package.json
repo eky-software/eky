@@ -1,0 +1,21 @@
+{
+  "name": "@eky/work-report-relay",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.mjs",
+  "engines": {
+    "node": "24"
+  },
+  "scripts": {
+    "test": "node --test test/reportJson.test.mjs test/workReportV1.test.mjs test/readCursor.test.mjs test/rateLimits.test.mjs test/probeOperations.test.mjs test/pilotFunctionEntries.test.mjs test/ownerConfirmation.test.mjs test/ownerAttemptRetentionRun.test.mjs test/ownerRetentionHttp.test.mjs test/ownerRetentionDiagnostics.test.mjs",
+    "test:emulators": "node scripts/runEmulatorTests.mjs",
+    "test:owner": "node scripts/runEmulatorTests.mjs --owner",
+    "test:owner-http": "node scripts/runEmulatorTests.mjs --owner-http",
+    "test:pilot": "node scripts/runEmulatorTests.mjs --pilot"
+  },
+  "dependencies": {
+    "firebase-admin": "14.5.1",
+    "firebase-functions": "7.4.0"
+  }
+}

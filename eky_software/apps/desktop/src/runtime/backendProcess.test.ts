@@ -18,6 +18,21 @@ afterEach(() => {
 });
 
 describe('backend running observation', () => {
+  it('keeps the ready identity on the private handle and out of operational events', async () => {
+    vi.useFakeTimers();
+    const fixture = await createStartingFixture();
+    const identity = { companyId: 'synthetic-work-report-company', profileId: 'b'.repeat(64) };
+    fixture.process.emit('message', { ...readyMessage, workReportWorkspaceIdentity: identity });
+    const backend = await fixture.started;
+    expect(backend.workReportWorkspaceIdentity).toEqual(identity);
+    const events = JSON.stringify(fixture.write.mock.calls);
+    expect(events).not.toContain(identity.companyId);
+    expect(events).not.toContain(identity.profileId);
+    const stopped = backend.stop();
+    fixture.process.emit('exit', 0);
+    await stopped;
+  });
+
   it('observes ready repeatedly without new grants, messages, timers or callbacks', async () => {
     vi.useFakeTimers();
     const f = await createFixture();

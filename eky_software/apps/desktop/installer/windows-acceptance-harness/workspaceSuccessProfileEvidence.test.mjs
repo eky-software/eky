@@ -81,7 +81,7 @@ test('capture reads main startup and shutdown events from the real logger stream
   reportDesktopStarted({ identity, logger: { write(event) {
     writtenEvents.push(event);
     logger.write(event);
-  } }, startedAt: Date.now() });
+  } }, startupMonotonicMs: performance.now() });
   const shutdown = createDesktopOperationalEvent({ eventName: 'desktop.shutdownCompleted' }, identity);
   writtenEvents.push(shutdown);
   logger.write(shutdown);

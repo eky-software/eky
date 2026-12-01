@@ -337,6 +337,26 @@ function syntheticLifecycle(shutdown: () => Promise<void>) {
     isInstallerHandoffPending: () => false, deferQuitForInstallerHandoff: () => false };
 }
 
+it('index supplies the pilot owner port and reads the currently admitted lifecycle on demand', async context => {
+  const ownerPort = { readCloudCompany: vi.fn(), verifyApproval: vi.fn() };
+  const create = vi.fn<typeof import('./workReportPilotOwnerSetup.js').createWorkReportPilotMainOptions>()
+    .mockResolvedValue({ workReportOwnerSetup: ownerPort });
+  vi.doMock('./workReportPilotOwnerSetup.js', () => ({ createWorkReportPilotMainOptions: create }));
+  try {
+    const read = vi.fn().mockReturnValue(undefined);
+    const f = await fixture(context, { recoveryWork: async input => {
+      expect(input.workReportOwnerSetup).toBe(ownerPort);
+      expect(create.mock.calls[0]![2]()).toBeUndefined();
+      return { ...syntheticLifecycle(async () => undefined), readWorkReportOwnerOfficeSession: read };
+    } });
+    await f.finished();
+    expect(create).toHaveBeenCalledOnce();
+    expect(read).not.toHaveBeenCalled();
+    create.mock.calls[0]![2]();
+    expect(read).toHaveBeenCalledOnce();
+  } finally { vi.doUnmock('./workReportPilotOwnerSetup.js'); }
+});
+
 it('index does not latch recovery closure when installer handoff defers quit', async context => {
   let installerPending = true;
   const lifecycle = { ...syntheticLifecycle(async () => undefined),

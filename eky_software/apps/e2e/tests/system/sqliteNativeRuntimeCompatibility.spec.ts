@@ -22,7 +22,7 @@ test('DB-SQLITE-UPGRADE-001 @critical @recovery completes the invoicing lifecycl
       e2eBackend.paths.databaseFilePath,
       'SELECT COUNT(*) AS count FROM schema_migrations',
     ),
-  ).toEqual([{ count: 39 }]);
+  ).toEqual([{ count: 41 }]);
 
   const customerId = await seedPrerequisites(e2eBackend.api);
   const sourceInvoice = await createApprovedInvoice(

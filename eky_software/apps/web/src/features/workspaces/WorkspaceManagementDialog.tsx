@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 
 import type { WorkspaceDeletionRequest, WorkspaceManagementEntry } from '../../app/desktopWorkspaceManagement.js';
 import { uiText } from '../../i18n/fi.js';
@@ -31,6 +31,7 @@ interface WorkspaceManagementDialogProps {
   ) => void;
   readonly onRetry?: () => void;
   readonly onSubmit: () => void;
+  readonly restoreFocusTo?: HTMLElement | null;
   readonly supportBundleControl?: React.ReactNode;
 }
 
@@ -47,6 +48,7 @@ export function WorkspaceManagementDialog({
   onModeChange,
   onRetry,
   onSubmit,
+  restoreFocusTo,
   state,
   supportBundleControl,
 }: WorkspaceManagementDialogProps): React.JSX.Element {
@@ -67,11 +69,20 @@ export function WorkspaceManagementDialog({
     ? state.selectedWorkspaceId === recoveryStatus.target.workspaceId ? recoveryStatus.target : undefined
     : ordinarySelectedWorkspace;
 
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    const active = document.activeElement;
+    if (onClose !== undefined && dialog !== null && (!dialog.contains(active) || active?.matches(':disabled'))) {
+      // A status reply can replace or disable the focused dialog control.
+      dialog.focus({ preventScroll: true });
+    }
+  }, [onClose, state.loadState, state.status, state.mode, isBusy]);
+
   useEffect(() => {
     const dialog = dialogRef.current;
     if (dialog === null) return;
     const dialogElement: HTMLDivElement = dialog;
-    const previouslyFocused = document.activeElement;
+    const previouslyFocused = restoreFocusTo ?? document.activeElement;
     const animationFrame = window.requestAnimationFrame(() => {
       const autofocusTarget =
         dialogElement.querySelector<HTMLElement>('[data-autofocus]');
@@ -118,12 +129,13 @@ export function WorkspaceManagementDialog({
       document.removeEventListener('keydown', handleKeyDown);
       if (
         previouslyFocused instanceof HTMLElement &&
-        previouslyFocused.isConnected
+        previouslyFocused.isConnected &&
+        !dialogElement.contains(previouslyFocused)
       ) {
-        previouslyFocused.focus();
+        previouslyFocused.focus({ preventScroll: true });
       }
     };
-  }, [onClose]);
+  }, [onClose, restoreFocusTo]);
 
   useEffect(() => {
     if (state.mode === 'list') return;
@@ -212,15 +224,20 @@ export function WorkspaceManagementDialog({
           </>
         ) : null}
         {!state.deletionCompleted && !state.requiresRestart && state.loadState === 'ready' && state.mode === 'list' && ordinaryStatus !== undefined ? (
-          <WorkspaceList
-            canDeleteWorkspace={canDeleteWorkspace}
-            canReplaceActiveWorkspace={canReplaceActiveWorkspace}
-            duplicateWorkspaceLabelIds={ordinaryStatus.duplicateWorkspaceLabelIds ?? []}
-            isBusy={isBusy}
-            isRecoveryRequired={isRecoveryRequired}
-            onModeChange={onModeChange}
-            workspaces={ordinaryStatus.workspaces}
-          />
+          <>
+            <WorkspaceList
+              canDeleteWorkspace={canDeleteWorkspace}
+              canReplaceActiveWorkspace={canReplaceActiveWorkspace}
+              duplicateWorkspaceLabelIds={ordinaryStatus.duplicateWorkspaceLabelIds ?? []}
+              isBusy={isBusy}
+              isRecoveryRequired={isRecoveryRequired}
+              onModeChange={onModeChange}
+              workspaces={ordinaryStatus.workspaces}
+            />
+            {ordinaryStatus.operationState === 'busy' && !state.isSubmitting && !state.isRelaunching && onRetry !== undefined ? (
+              <button className="ghost-button" type="button" onClick={onRetry}>{uiText.workspaces.retry}</button>
+            ) : null}
+          </>
         ) : null}
         {!state.deletionCompleted && !state.requiresRestart && state.loadState === 'ready' && state.mode === 'confirmDelete' ? (
           canDeleteWorkspace && onBackupChoiceChange !== undefined && selectedWorkspace !== undefined ? (

@@ -112,7 +112,10 @@ export function createElectronE2eNativeAdapters(
             ? acceptedResponse
             : 0;
       record({ operation: 'showMessageBox', response });
-      return { checkboxChecked: false, response };
+      const checkboxChecked = config.scenarioId === 'DESK-WORK-REPORT-FETCH-001' && response === 1 &&
+        options.message === 'Vahvista Työraporttien yrityspari' &&
+        options.checkboxLabel === 'Salli paikallisen toimistokäyttäjän hakea raportteja tähän työtilaan';
+      return { checkboxChecked, response };
     },
     async showOpenDialog(
       _owner: BrowserWindow,
@@ -136,10 +139,17 @@ export function createElectronE2eNativeAdapters(
       options: SaveDialogOptions,
     ): Promise<SaveDialogReturnValue> {
       const deletionBackup = isWorkspaceDeletionBackupProofScenario(config.scenarioId);
+      const workReportPdf = config.scenarioId === 'DESK-WORK-REPORT-PDF-EXPORT-001';
       if (deletionBackup && (options.title !== 'Tallenna salattu Eky-varmuuskopio' ||
           options.filters?.length !== 1 || options.filters[0]?.extensions.length !== 1 ||
           options.filters[0]?.extensions[0] !== 'ekybackup' ||
           typeof options.defaultPath !== 'string' || !options.defaultPath.endsWith('.ekybackup'))) {
+        throw new Error('ELECTRON_E2E_SAVE_DIALOG_REJECTED');
+      }
+      if (workReportPdf && (options.title !== 'Tallenna PDF uutena tiedostona' ||
+          options.filters?.length !== 1 || options.filters[0]?.extensions.length !== 1 ||
+          options.filters[0]?.extensions[0] !== 'pdf' || typeof options.defaultPath !== 'string' ||
+          !/^Tyoraportti-[0-9a-f-]{36}-[0-9TZ-]+\.pdf$/u.test(options.defaultPath))) {
         throw new Error('ELECTRON_E2E_SAVE_DIALOG_REJECTED');
       }
       saveDialogCount += 1;
@@ -148,7 +158,8 @@ export function createElectronE2eNativeAdapters(
         canceled: false,
         filePath: deletionBackup
           ? workspaceDeletionProofBackupPath(config.paths.supportBundlePath)
-          : config.paths.supportBundlePath,
+          : workReportPdf ? join(dirname(config.paths.supportBundlePath), 'work-report-export.pdf')
+            : config.paths.supportBundlePath,
       };
     },
     snapshot() {

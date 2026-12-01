@@ -1,4 +1,4 @@
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 
 import { app, BrowserWindow, ipcMain, MessageChannelMain, protocol, utilityProcess } from 'electron';
 
@@ -33,6 +33,7 @@ import type { WorkspaceAdoptionAcceptanceProofReply } from './workspaceAdoptionA
 import type { WorkspaceOriginalInspectionProofReply } from './workspaceOriginalInspectionProof.js';
 import { readSelectorTestRelease, usesSelectorTestBackend } from './electronSelectorTestRelease.js';
 import { createElectronE2eRuntimeSessionFactory } from './electronE2eRuntimeSession.js';
+import { createElectronE2eWorkReportPdfExportRoots } from './electronE2eWorkReportPdfExportRoots.js';
 import { observeSelectorTestBackend } from './electronSelectorTestBackend.js';
 import { createWorkspaceDeletionProof } from './workspaceDeletionProof.js';
 import { createWorkspaceDeletionExecutionProof } from './workspaceDeletionExecutionProof.js';
@@ -87,6 +88,10 @@ const backendController = createElectronE2eBackendController(
   },
 );
 const nativeAdapters = createElectronE2eNativeAdapters(config);
+const fetchFixture = config.scenarioId === 'DESK-WORK-REPORT-FETCH-001'
+  ? (await import('./workReportFetchCloudFixture.js')).createWorkReportFetchCloudFixture(config) : undefined;
+const pdfExportRootProof = config.scenarioId === 'DESK-WORK-REPORT-PDF-EXPORT-001'
+  ? createElectronE2eWorkReportPdfExportRoots(config.paths) : undefined;
 const deletionProof = isWorkspaceDeletionProofScenario(config.scenarioId)
   ? createWorkspaceDeletionProof({ scenarioId: config.scenarioId, ipcMain,
     showMessageBox: nativeAdapters.showMessageBox, sessionSecret: config.backend.sessionSecret })
@@ -191,6 +196,15 @@ if (hasSingleInstanceLock) {
     async startRuntime() {
       startupObservation.record('compositionStarted');
       const compose = (recoveryPort?: DesktopRecoveryStartupPort) => startDesktopComposition({
+        ...(pdfExportRootProof === undefined ? {} : {
+          workReportPdfExport: {
+            executable: join(config.paths.resourcesPath, 'desktop-runtime', 'workReportPdfExport', 'EkyWorkReportPdfExport.exe'),
+            installationRoot: config.paths.resourcesPath,
+            applicationRoot: config.paths.applicationPath,
+            observeProtectedRoots: pdfExportRootProof.observe,
+          },
+        }),
+        ...fetchFixture,
         observeStartupStage: signal => startupObservation.recordMainStartup(signal),
         ...(recoveryPort === undefined ? {} : { recoveryStartup: recoveryPort }),
         observeStartupException: (error, stage, secrets) => startupException?.(error, stage, secrets),
@@ -220,6 +234,7 @@ if (hasSingleInstanceLock) {
           resolveActiveWorkspace: async (userDataRoot, options) => {
             startupObservation.record('workspaceResolutionStarted');
             const selection = await resolveElectronE2eWorkspaceStartup(userDataRoot, options);
+            if ('workspaceRoot' in selection) pdfExportRootProof?.bindWorkspace(selection.workspaceRoot);
             startupObservation.record('workspaceResolutionCompleted');
             return selection;
           },
@@ -256,6 +271,7 @@ if (hasSingleInstanceLock) {
           },
         },
         quitApplication: () => app.quit(),
+        requestWindowQuit: () => app.quit(),
         releaseInfo: selectorTestRelease,
         relaunchApplication() {
           if (config.relaunchMode !== 'playwrightManaged') {
@@ -314,17 +330,23 @@ const handleBeforeQuit = createDesktopBeforeQuitHandler({
   readLifecycle: () => readElectronE2eQuitLifecycle(lifecycle ?? recoveryStartup?.readLifecycle(),
     recoveryStartup === undefined ? undefined : deletionExecutionProof?.waitForPreparation),
   quitApplication: () => app.quit(),
+  captureWorkReportClose: () => (lifecycle ?? recoveryStartup?.readLifecycle())?.captureWorkReportClose?.(),
+  invalidateStartupReporting() {
+    deletionExecutionProof?.markPhaseShutdown();
+    deletionProof?.closeChannel();
+    deletionExecutionProof?.close();
+  },
 });
 app.on('before-quit', (event) => {
-  deletionExecutionProof?.markPhaseShutdown();
-  deletionProof?.closeChannel();
-  deletionExecutionProof?.close();
   void handleBeforeQuit(event);
 });
 app.on('window-all-closed', () => app.quit());
 
 Object.assign(globalThis, {
   __EKY_ELECTRON_E2E__: Object.freeze({
+    ...(pdfExportRootProof === undefined ? {} : {
+      verifiedWorkReportPdfExportAttempts: pdfExportRootProof.verifiedAttempts,
+    }),
     workspaceDeletionExecutionProof: deletionExecutionProof === undefined ? undefined : Object.freeze({
       execute: deletionExecutionProof.execute,
       snapshot: deletionExecutionProof.snapshot,

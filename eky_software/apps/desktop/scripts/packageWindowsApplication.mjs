@@ -5,6 +5,7 @@ import {
   readFile,
   readdir,
   rm,
+  stat,
   writeFile,
 } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -34,6 +35,14 @@ import {
   inspectStagedBetterSqliteRuntime,
   verifyStagedBetterSqliteDatabase,
 } from './staged-better-sqlite-runtime.mjs';
+import {
+  prepareWorkReportPdfWriter,
+  verifyWorkReportPdfWriter,
+  workReportPdfWriterDirectory,
+} from './prepareWorkReportPdfExportNative.mjs';
+import { desktopGoogleTree, stageDesktopGoogleDependencies } from './desktopGoogleDependencyStage.mjs';
+import { readApprovedWorkReportOfficeModule, stageWorkReportOfficeModule } from './stageWorkReportOfficeBuildProfile.mjs';
+import { stageWorkReportGoogleBuildPin } from './stageWorkReportGoogleBuildPin.mjs';
 import { preparePackageBackendStage } from './preparePackageBackendStage.mjs';
 import {
   prepareProfileInspectionNativeStage,
@@ -57,6 +66,13 @@ const profileSnapshotRuntimeFiles = [
   'profileSnapshotBrokerBackend.js',
   'profileSnapshotBrokerProtocol.js',
   'profileSnapshotBrokerTransport.js',
+];
+
+const workReportUtilityModules = [
+  'main/protocolPolicy.js',
+  'workspaces/registry/workspaceIdValidation.js',
+  'workspaces/registry/workspaceRegistryError.js',
+  'workspaces/registry/workspaceRegistryValueShape.js',
 ];
 
 const PACKAGE_BUILD_PHASES = new Set([
@@ -178,6 +194,49 @@ async function buildWorkspaceArtifacts(backendStage) {
   ]);
 }
 
+export async function stageDesktopUtilityRuntime(distribution, desktopRuntimeStage) {
+  await cp(
+    resolve(distribution, 'runtime'),
+    join(desktopRuntimeStage, 'runtime'),
+    {
+      recursive: true,
+    },
+  );
+  await cp(
+    resolve(distribution, 'secrets'),
+    join(desktopRuntimeStage, 'secrets'),
+    {
+      recursive: true,
+    },
+  );
+  await cp(
+    resolve(distribution, 'invoicePdfArchive'),
+    join(desktopRuntimeStage, 'invoicePdfArchive'),
+    {
+      recursive: true,
+    },
+  );
+  for (const modulePath of workReportUtilityModules) {
+    const destination = join(desktopRuntimeStage, modulePath);
+    await mkdir(dirname(destination), { recursive: true });
+    await cp(join(distribution, modulePath), destination);
+  }
+  await mkdir(join(desktopRuntimeStage, 'profileBackup'), {
+    recursive: true,
+  });
+  for (const fileName of profileSnapshotRuntimeFiles) {
+    await cp(
+      resolve(distribution, 'profileBackup', fileName),
+      join(desktopRuntimeStage, 'profileBackup', fileName),
+    );
+  }
+  await writeFile(
+    join(desktopRuntimeStage, 'package.json'),
+    `${JSON.stringify({ private: true, type: 'module' }, null, 2)}\n`,
+    'utf8',
+  );
+}
+
 async function prepareApplicationStage(
   layout,
   buildInfo,
@@ -195,41 +254,7 @@ async function prepareApplicationStage(
   await cp(resolve(repositoryRoot, 'apps/web/dist'), join(applicationStage, 'web'), {
     recursive: true,
   });
-  await cp(
-    resolve(desktopDirectory, 'dist/runtime'),
-    join(desktopRuntimeStage, 'runtime'),
-    {
-      recursive: true,
-    },
-  );
-  await cp(
-    resolve(desktopDirectory, 'dist/secrets'),
-    join(desktopRuntimeStage, 'secrets'),
-    {
-      recursive: true,
-    },
-  );
-  await cp(
-    resolve(desktopDirectory, 'dist/invoicePdfArchive'),
-    join(desktopRuntimeStage, 'invoicePdfArchive'),
-    {
-      recursive: true,
-    },
-  );
-  await mkdir(join(desktopRuntimeStage, 'profileBackup'), {
-    recursive: true,
-  });
-  for (const fileName of profileSnapshotRuntimeFiles) {
-    await cp(
-      resolve(desktopDirectory, 'dist/profileBackup', fileName),
-      join(desktopRuntimeStage, 'profileBackup', fileName),
-    );
-  }
-  await writeFile(
-    join(desktopRuntimeStage, 'package.json'),
-    `${JSON.stringify({ private: true, type: 'module' }, null, 2)}\n`,
-    'utf8',
-  );
+  await stageDesktopUtilityRuntime(resolve(desktopDirectory, 'dist'), desktopRuntimeStage);
   await writeFile(
     join(applicationStage, 'package.json'),
     `${JSON.stringify(
@@ -321,6 +346,7 @@ async function assertPackagedDiagnosticsArtifacts(layout, { hasReleaseInfo }) {
     'invoicePdfArchive/invoicePdfArchiveBrokerClient.js',
     'invoicePdfArchive/invoicePdfArchiveBrokerProtocol.js',
     'invoicePdfArchive/electronInvoicePdfArchiveBrokerTransport.js',
+    ...workReportUtilityModules,
     ...profileSnapshotRuntimeFiles.map(
       (fileName) => `profileBackup/${fileName}`,
     ),
@@ -385,6 +411,7 @@ export async function packageWindowsApplication({
   layout,
   onBuildPhase,
   pilotBuild,
+  workReportPilot = false,
   prepareBackendStage,
   reportPackagedPath,
   releaseOverride,
@@ -398,6 +425,7 @@ export async function packageWindowsApplication({
     stagingRoot,
     updateRuntimeStage,
   } = layout;
+  const officeModule = await readApprovedWorkReportOfficeModule({ repositoryRoot, pilotBuild, workReportPilot });
   const observePhase = createPackageBuildPhaseObserver(onBuildPhase);
   observePhase('stagingPreparation');
   await rm(stagingRoot, { force: true, recursive: true });
@@ -493,6 +521,12 @@ export async function packageWindowsApplication({
 
   observePhase('applicationPreparation');
   await prepareApplicationStage(layout, buildInfo, packageMode, releaseInfo);
+  await stageWorkReportGoogleBuildPin({ applicationStage, repositoryRoot, pilotBuild, workReportPilot });
+  await stageWorkReportOfficeModule(applicationStage, officeModule);
+  await stageDesktopGoogleDependencies({
+    applicationStage, deployDirectory: join(stagingRoot, 'desktop-production'), runPnpm,
+  });
+  const pdfWriterDigest = await prepareWorkReportPdfWriter(join(desktopRuntimeStage, workReportPdfWriterDirectory));
   observePhase('applicationValidation');
   await assertPackagedDiagnosticsArtifacts(layout, {
     hasReleaseInfo: pilotBuild,
@@ -543,6 +577,10 @@ export async function packageWindowsApplication({
 
   observePhase('electronVersion');
   await assertPackagedElectronVersion(packagedPath);
+  // The generic inventory also supports historical packages. This producer requires the SDK.
+  if ((await stat(join(packagedPath, 'resources', 'app.asar'))).size < desktopGoogleTree.bytes) {
+    throw Error('DESKTOP_GOOGLE_DEPENDENCY_TREE_INVALID');
+  }
   observePhase('electronFuses');
   await applyAndVerifyFuses(executablePath);
   observePhase('packagedInventory');
@@ -550,6 +588,7 @@ export async function packageWindowsApplication({
     root: packagedPath,
     stage: 'packagedApp',
   });
+  await verifyWorkReportPdfWriter(join(packagedPath, 'resources', 'desktop-runtime', workReportPdfWriterDirectory), pdfWriterDigest);
   await verifyPackagedProfileInspectionNative({
     packagedPath,
     expectedMetadata: inspectionNativeMetadata,
@@ -585,17 +624,13 @@ export async function packageWindowsApplication({
   });
 }
 
-export async function packageDefaultWindowsApplication({
-  pilotBuild,
-  reportPackagedPath,
-}) {
-  return packageWindowsApplication(
-    createDefaultPackageRequest({ pilotBuild, reportPackagedPath }),
-  );
+export async function packageDefaultWindowsApplication(options) {
+  return packageWindowsApplication(createDefaultPackageRequest(options));
 }
 
 export function createDefaultPackageRequest({
   pilotBuild,
+  workReportPilot = false,
   reportPackagedPath,
 }) {
   return Object.freeze({
@@ -604,6 +639,7 @@ export function createDefaultPackageRequest({
       stagingRoot: defaultStagingRoot,
     }),
     pilotBuild,
+    ...(workReportPilot ? { workReportPilot: true } : {}),
     reportPackagedPath,
   });
 }

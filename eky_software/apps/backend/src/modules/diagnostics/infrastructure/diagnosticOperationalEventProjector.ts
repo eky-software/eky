@@ -16,6 +16,13 @@ interface DesktopDiagnosticSpec {
   outcome: DiagnosticEventOutcome;
 }
 
+const localWorkReportReadEventName = 'workReportRead.transportFailed';
+const localWorkReportReadSpec = spec('transport', 'warn', 'failure');
+const localWorkReportReadFields = new Set([
+  'appVersion', 'buildRevision', 'category', 'component', 'errorCode', 'eventId',
+  'eventName', 'level', 'outcome', 'runtimeInstanceId', 'schemaVersion', 'stage', 'timestamp',
+]);
+
 const desktopDiagnosticSpecs = Object.freeze({
   'workspaceManagement.operationFailed': spec('workspaceManagement', 'error', 'failure'),
   ...diagnosticUpdateSpecs,
@@ -277,6 +284,29 @@ export function projectDiagnosticOperationalEvent(
   }
 }
 
+export function isValidLocalOnlyDiagnosticOperationalEvent(value: unknown): boolean {
+  if (!isRecord(value) || value.eventName !== localWorkReportReadEventName ||
+    Object.keys(value).some(key => !localWorkReportReadFields.has(key))) {
+    return false;
+  }
+
+  const { errorCode, stage } = value;
+  if (!(
+    (errorCode === 'WORK_REPORT_READ_TRANSPORT_INTERRUPTED' &&
+      (stage === 'responseHeaders' || stage === 'responseBody')) ||
+    (errorCode === 'WORK_REPORT_READ_RESPONSE_TOO_LARGE' && stage === 'responseBody')
+  )) {
+    return false;
+  }
+
+  try {
+    validateDesktopEvent(value, localWorkReportReadSpec);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function classifyDiagnosticOperationalEvent(value: unknown):
   | { kind: 'event'; event: DiagnosticEventItem }
   | { kind: 'excluded' }
@@ -414,6 +444,7 @@ function isCertificateFingerprint256(value: unknown): value is string {
 
 function validateDesktopEvent(
   value: Record<string, unknown>,
+  localOnlySpec?: DesktopDiagnosticSpec,
 ): Record<string, unknown> {
   if (Buffer.byteLength(JSON.stringify(value), 'utf8') > maximumEventBytes) {
     throw new Error('Diagnostic event is too large.');
@@ -438,13 +469,13 @@ function validateDesktopEvent(
 
   if (
     typeof value.eventName !== 'string' ||
-    !(value.eventName in desktopDiagnosticSpecs)
+    (localOnlySpec === undefined && !Object.hasOwn(desktopDiagnosticSpecs, value.eventName))
   ) {
     throw new Error('Diagnostic event name is unsupported.');
   }
 
   const eventSpec =
-    desktopDiagnosticSpecs[
+    localOnlySpec ?? desktopDiagnosticSpecs[
       value.eventName as keyof typeof desktopDiagnosticSpecs
     ];
   if (

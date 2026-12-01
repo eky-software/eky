@@ -102,7 +102,7 @@ test('smoke preserves failed evidence and only removes the successful root', asy
   const source = await readFile(new URL('./run-packaged-smoke.mjs', import.meta.url), 'utf8');
   assert.match(source, /phaseOutputs\.push\(observeSmokeOutput\(processHandle, expectedStage\)\)/u);
   assert.match(source, /smoke-output\.private\.json/u);
-  assert.match(source, /throw error;\s*\} finally \{\s*if \(smokeSucceeded && execution === undefined\) await rm/u);
+  assert.match(source, /throw error;\s*\} finally \{\s*if \(smokeSucceeded && execution === undefined && !ownedRecovery\) await rm/u);
   assert.equal(packagedSmokeTimeoutMilliseconds, 120_000);
   assert.equal(packagedSmokeWorkflowTimeoutMilliseconds, 300_000);
 });
@@ -132,6 +132,7 @@ function startSmokeDriver(t, readResult = async () => ({ stage: 'startup', statu
     },
     'node:child_process': {
       spawn: (_executable, argumentsList) => {
+        controls.onSpawn?.();
         const child = new EventEmitter();
         child.argumentsList = argumentsList;
         child.stdout = new EventEmitter();
@@ -147,11 +148,13 @@ function startSmokeDriver(t, readResult = async () => ({ stage: 'startup', statu
       appendFile: async () => { throw new Error('UNEXPECTED_SERIES_EXPORT'); },
       readFile: async () => JSON.stringify(await readResult()),
       writeFile: async (path, text, options) => { writes.push({ path, value: JSON.parse(text), options }); },
-      rm: async path => { removed.push(path); },
+      rm: async (path, options) => { removed.push(path); await controls.onRemove?.(options); },
     },
+    'node:timers/promises': { setTimeout: async milliseconds => { await controls.waitForRetry?.(milliseconds); } },
     '../dist/main/packagedSmoke.js': {
       createPackagedSmokeFailureMessage: (result, code) => `SYNTHETIC_FAILURE:${result?.code ?? 'unknown'}:${code}`,
       createPackagedSmokeTimeoutMessage: () => 'SYNTHETIC_TIMEOUT',
+      readPackagedSmokeBackend: (text, phase) => text === `synthetic-port:${phase}\n` ? 12345 : undefined,
       readPackagedSmokeResult: value => value,
       resolvePackagedSmokeTempPath: path => path,
       packagedSelectorVerificationPhase: 'selectorVerification',
@@ -164,8 +167,12 @@ function startSmokeDriver(t, readResult = async () => ({ stage: 'startup', statu
     './read-desktop-electron-version.mjs': { readDesktopElectronVersion: async () => 'synthetic-version' },
     './packagedPilotSeries.mjs': { packagedSeriesManifestVariable: 'EKY_PACKAGED_SERIES_MANIFEST_SHA256',
       requirePackagedSeriesPin: () => 'a'.repeat(64), inspectPackagedPilotSeries: async pin => {
-        await controls.onPilotInspection?.(pin); return { pin: 'a'.repeat(64) };
+        await controls.onPilotInspection?.(pin); return { pin: 'a'.repeat(64), manifest: { inventoryIdentity: 'b'.repeat(64) } };
       } },
+    './packagedSmokeJob.mjs': { runOwnedPackagedSmokePhase: (...args) => controls.runOwnedPhase(...args) },
+    '../installer/windows-acceptance-harness/workspaceEncryptedEvidence.mjs': {
+      ordinaryPath: async () => controls.readOwnedRoot?.() ?? { dev: 1, ino: 2 },
+    },
     './packaged-release-candidate.mjs': { preparePackagedReleaseCandidateSmoke: async input => {
       await controls.onReleasePreparation?.(input);
     } },
@@ -534,6 +541,138 @@ function closedWorkflowOutput(stage) {
   const stream = () => ({ text: '', truncated: false, readFailed: false, available: true,
     ended: true, changed: false, partial: false });
   return { phase: stage, stdout: stream(), stderr: stream() };
+}
+
+function startOwnedRecoveryDriver(t, transform = result => result, controls = {}) {
+  const previous = process.env.EKY_E2E;
+  process.env.EKY_E2E = '1';
+  t.after(() => {
+    if (previous === undefined) delete process.env.EKY_E2E;
+    else process.env.EKY_E2E = previous;
+  });
+  const calls = [], nonces = [], tokens = [];
+  const f = startSmokeDriver(t, undefined, {
+    seriesManifestSha256: 'a'.repeat(64),
+    workspaceRecoveryJobLifetime: controls.lifetime ?? createE2eFixtureLifetime(180_000),
+    workspaceRecoveryPreparation: {
+      async prepare({ smokeToken }) { tokens.push(smokeToken); calls.push('prepare'); },
+      async afterRestoreExit() { calls.push('compareBeforeRestart'); assert.equal(f.removed.length, 0); },
+      async verifySourcePreserved() { calls.push('compareAfterRestart'); assert.equal(f.removed.length, 0); },
+    },
+  }, { ...controls, onSpawn() { assert.fail('owned recovery must not launch ordinary smoke'); },
+    async runOwnedPhase(input, { environment, lifetime }) {
+      const { phase, runNonce, artifactDescriptorSha256 } = input;
+      assert.equal(artifactDescriptorSha256, 'b'.repeat(64));
+      assert.equal(environment.EKY_DESKTOP_SMOKE_TOKEN, tokens[0]);
+      assert.equal(input.startupException, true);
+      assert.match(runNonce, /^[a-f0-9]{64}$/u);
+      assert.ok(lifetime.readRemainingWorkMilliseconds() <= packagedSmokeTimeoutMilliseconds);
+      nonces.push(runNonce); calls.push(phase);
+      const output = closedWorkflowOutput(phase === 'initial' ? 'restoreRestart' : 'shutdown');
+      output.stdout.text = `synthetic-port:${phase}\n`;
+      return transform({ supervisorResult: { status: 'completed', processTreeAbsent: true, runNonce, artifactDescriptorSha256 },
+        diagnostic: { status: 'verified', phase: output }, portRelease: { status: 'verified' } }, phase);
+    },
+  });
+  return { ...f, calls, nonces };
+}
+
+test('owned Work Reports recovery compares only after the two separate verified phases, then cleans up', async t => {
+  const f = startOwnedRecoveryDriver(t);
+  assert.equal((await f.outcome).status, 'passed');
+  assert.deepEqual(f.calls, ['prepare', 'initial', 'compareBeforeRestart', 'restoredProfile', 'compareAfterRestart']);
+  assert.equal(new Set(f.nonces).size, 2);
+  assert.equal(f.removed.length, 1);
+});
+
+test('owned Work Reports recovery awaits an in-flight cleanup but rejects its late success', async t => {
+  let remaining = 90_000;
+  let notifyRemove, finishRemove;
+  const entered = new Promise(resolve => { notifyRemove = resolve; });
+  const removing = new Promise(resolve => { finishRemove = resolve; });
+  const f = startOwnedRecoveryDriver(t, undefined, {
+    lifetime: { readRemainingWorkMilliseconds: () => remaining },
+    async onRemove() { notifyRemove(); await removing; },
+  });
+  let outcome;
+  const settled = f.outcome.then(value => { outcome = value; });
+  await entered;
+  remaining = 0;
+  await nextTurn();
+  assert.equal(outcome, undefined);
+  finishRemove();
+  await settled;
+  assert.equal(outcome.status, 'failed');
+  assert.equal(outcome.error.message, 'PACKAGED_SMOKE_WORKFLOW_DEADLINE_EXCEEDED');
+  assert.equal(f.exceptions[0].error, outcome.error);
+  assert.equal(f.removed.length, 1);
+});
+
+test('owned Work Reports recovery retries a transient cleanup only after a fresh root check', async t => {
+  const first = Object.assign(new Error('SYNTHETIC_TRANSIENT_CLEANUP'), { code: 'EBUSY' });
+  const calls = [];
+  let removals = 0;
+  const f = startOwnedRecoveryDriver(t, undefined, {
+    readOwnedRoot() { calls.push('identity'); return { dev: 1, ino: 2 }; },
+    async onRemove(options) {
+      assert.deepEqual(options, { recursive: true, maxRetries: 0 });
+      calls.push('remove');
+      if (++removals === 1) throw first;
+    },
+    async waitForRetry(milliseconds) { calls.push(milliseconds); },
+  });
+  assert.equal((await f.outcome).status, 'passed');
+  assert.deepEqual(calls.slice(-5), ['identity', 'remove', 100, 'identity', 'remove']);
+  assert.equal(f.removed.length, 2);
+});
+
+for (const changed of ['deadline', 'root identity']) {
+  test(`owned Work Reports recovery refuses a cleanup retry after a changed ${changed}`, async t => {
+    const first = Object.assign(new Error('SYNTHETIC_FIRST_CLEANUP_FAILURE'), { code: 'EBUSY' });
+    let remaining = 75, inode = 2;
+    const waits = [];
+    const f = startOwnedRecoveryDriver(t, undefined, {
+      lifetime: { readRemainingWorkMilliseconds: () => remaining },
+      readOwnedRoot() { return { dev: 1, ino: inode }; },
+      async onRemove() { throw first; },
+      async waitForRetry(milliseconds) {
+        waits.push(milliseconds);
+        if (changed === 'deadline') remaining = 0;
+        else inode++;
+      },
+    });
+    const outcome = await f.outcome;
+    assert.equal(outcome.status, 'failed');
+    assert.equal(outcome.error.cause, first);
+    assert.equal(outcome.error.errors[0], first);
+    assert.equal(outcome.error.errors[1].message, changed === 'deadline'
+      ? 'PACKAGED_SMOKE_WORKFLOW_DEADLINE_EXCEEDED' : 'PACKAGED_SMOKE_JOB_UNVERIFIED');
+    assert.equal(f.exceptions[0].error, outcome.error);
+    assert.deepEqual(waits, [75]);
+    assert.equal(f.removed.length, 1);
+    assert.equal(f.writes.length, changed === 'deadline' ? 1 : 0);
+  });
+}
+
+for (const phase of ['initial', 'restoredProfile']) {
+  for (const missing of ['processTree', 'port', 'observation', 'diagnostic', 'freshBinding']) {
+    test(`owned Work Reports recovery retains evidence without ${phase} ${missing} proof`, async t => {
+      const f = startOwnedRecoveryDriver(t, (result, observed) => {
+        if (phase !== observed) return result;
+        if (missing === 'processTree') result.supervisorResult.processTreeAbsent = false;
+        if (missing === 'port') result.portRelease = { status: 'notStarted' };
+        if (missing === 'observation') result.diagnostic.phase.stdout.text = '';
+        if (missing === 'diagnostic') result.diagnostic = { status: 'unavailable' };
+        if (missing === 'freshBinding') result.supervisorResult.runNonce = 'e'.repeat(64);
+        return result;
+      });
+      assert.equal((await f.outcome).error.message, 'PACKAGED_SMOKE_JOB_UNVERIFIED');
+      assert.deepEqual(f.calls, phase === 'initial' ? ['prepare', 'initial'] :
+        ['prepare', 'initial', 'compareBeforeRestart', 'restoredProfile']);
+      assert.equal(f.removed.length, 0);
+      assert.equal(f.writes[0].value.cleanup, 'notVerified');
+    });
+  }
 }
 
 test('the owned deletion driver keeps both restore phases and three hooks without deleting its Job terminal root', async t => {

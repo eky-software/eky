@@ -24,6 +24,7 @@ for (const state of ['empty', 'ready', 'recoveryRequired'] as const) {
       await expect(e2eElectron.page.getByRole('button', { name: 'Lisää yritys Ekyyn' })).toBeVisible();
       await expect(e2eElectron.page.getByRole('button', { name: 'Tuo yritys varmuuskopiosta' })).toBeVisible();
       await expect(e2eElectron.page.getByRole('button', { name: 'Korvaa tiedot varmuuskopiosta' })).toHaveCount(0);
+      await expect(e2eElectron.page.getByRole('button', { name: 'Työraportit', exact: true })).toHaveCount(0);
       await assertNoBusinessRuntime(e2eElectron);
       const originalRegistry = readRegistry(e2eElectron);
       expect(JSON.parse(originalRegistry)).toMatchObject({ formatVersion: 2, activeWorkspaceId: null });

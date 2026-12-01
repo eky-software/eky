@@ -22,6 +22,21 @@ const options = {
 };
 
 describe('desktop operational event contracts', () => {
+  it('allowlists Work Reports read transport phases and reasons without extra payload', () => {
+    const event = createDesktopOperationalEvent({
+      eventName: 'workReportRead.transportFailed',
+      errorCode: 'WORK_REPORT_READ_RESPONSE_TOO_LARGE',
+      stage: 'responseBody',
+    }, options);
+    expect(validateDesktopOperationalEvent(event)).toEqual(event);
+    for (const change of [
+      { stage: 'responseHeaders' }, { stage: 'body\n' }, { stage: 'responseBody\n' }, { stage: undefined },
+      { errorCode: 'RAW_TRANSPORT_ERROR' }, { errorCode: undefined }, { errorCode: 'WORK_REPORT_READ_RESPONSE_TOO_LARGE ' },
+      { reportId: 'synthetic-report' }, { path: '/work-reports' }, { query: '?page=1' },
+      { runtimeSession: 'synthetic-session' }, { rawError: 'synthetic-error' }, { responseBody: 'synthetic report' },
+    ]) expect(() => validateDesktopOperationalEvent({ ...event, ...change })).toThrow(DesktopOperationalEventValidationError);
+  });
+
   const existingOperations = ['create', 'import', 'replace', 'switch', 'rename'] as const;
   const managementFailures = existingOperations.flatMap<ManagementFailureCase>(operation => [
     { operationId: workspaceManagementOperationIds[operation], errorCode: `WORKSPACE_MANAGEMENT_${operation.toUpperCase()}_FAILED`, stage: 'operation', retryable: false },

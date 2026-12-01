@@ -5,7 +5,8 @@ export type AppView =
   | 'companySettings'
   | 'customers'
   | 'diagnostics'
-  | 'invoicing';
+  | 'invoicing'
+  | 'workReports';
 
 export interface AppNavigationState {
   activeView: AppView;

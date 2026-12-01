@@ -54,6 +54,29 @@ query-parametreja, Content-Type-arvoa, request bodya, funktion argumentteja,
 poikkeuksen viestiä tai stackia. Reitti ilman tyypitettyä kontekstia käyttää
 edelleen geneeristä turvallista fallback-luokitusta.
 
+Työraporttien paikallinen lista, raporttinäkymä ja alkuperäinen käyttävät
+toimintoja `workReport.list`, `workReport.detail` ja `workReport.original`.
+Backend kirjaa `http.requestFailed`-tapahtuman vaiheella `read` ja koodilla
+`WR_LOCAL_READ_FAILED` tai vaiheella `serializeResponse` ja koodilla
+`WR_LOCAL_RESPONSE_TOO_LARGE`. Molemmat ovat vain luku -virheitä
+(`sideEffectState: none`); sisältöä tai yritys- ja raporttitunnisteita ei kirjata.
+
+Työraporttien kirjoittaja käyttää nykyistä `http.requestFailed`-tapahtumaa
+vaiheella `save`. Toiminto on `workReport.workingCopy`,
+`workReport.officeNotes` tai `workReport.handlingState`, ei operaation
+UUID. Vahvistetun rollbackin syy on `WR_SAVE_AUDIT_WRITE_FAILED` tai
+`WR_SAVE_RECEIPT_WRITE_FAILED` (`sideEffectState: rolledBack`).
+`WR_SAVE_COMMIT_UNKNOWN` käyttää tilaa `unknown`. Nykyinen
+HTTP-virheen turvallinen Diagnostics- ja tukipakettiprojektio säilyy.
+Uutta incident-tyyppiä tai rendererin lokikanavaa ei avata. Kuittauksen
+tulosluvun häiriö käyttää `workReport.saveResult` / `read` /
+`WR_LOCAL_READ_FAILED`, eikä sillä päätellä aiemman kirjoituksen tulosta.
+
+Työraportin PDF käyttää `workReport.pdf`-toimintoa. Vaihe `admission`
+erottaa estyneen ja varatun valmistelun, `read` / `WR_PDF_CONTENT_FAILED`
+aineiston lukuhäiriön ja `render` fontin, tavurajan, aikarajan, peruutuksen
+ja muodostusvirheen. Tekninen syy ei sisällä raportin revisioita tai tekstiä.
+
 ### Laskudokumentit ja toimitus
 
 - `invoicePdf.generationFailed`
@@ -167,6 +190,13 @@ turvallista TLS-yhteyttä virheeksi.
 - `operationalLog.retentionCompleted`
 - `businessAudit.retentionCompleted`
 - `businessAudit.retentionFailed`
+- `workReportReceipt.retentionDeferred`
+
+`workReportReceipt.retentionDeferred` on varoitus kuittaussiivouksen lykkäyksestä,
+ei todiste tallennuksen tuloksesta. Ainoa lisäkenttä on `errorCode`:
+`WR_RECEIPT_RETENTION_GUARD_LIMIT`, `WR_RECEIPT_RETENTION_CLOCK_UNCERTAIN`
+tai `WR_RECEIPT_RETENTION_FAILED`. Tapahtuma ei sisällä yritys-, raportti-,
+toimija- tai operaatiotunnistetta, kuittien sisältöä tai raakavirhettä.
 
 `operationalLog.capacityReached`- ja `operationalLog.writeFailed`-tilanteista
 kirjoitetaan enintään yksi prosessikohtainen, ei-rekursiivinen yhteenveto
@@ -200,6 +230,7 @@ on erillinen permission-suojatusta Diagnostics-lukuprojektiosta.
 - `applicationWindow.renderProcessGone`
 - `applicationWindow.navigationBlocked`
 - `applicationWindow.newWindowBlocked`
+- `workReportRead.transportFailed`
 - `electron.permissionDenied`
 - `electron.permissionRequestBlocked`
 - `pdfPreview.openFailed`
@@ -239,6 +270,33 @@ on erillinen permission-suojatusta Diagnostics-lukuprojektiosta.
 - `workspaceBackup.operationFailed`
 - `workspaceBackup.cleanupFailed`
 - `workspaceManagement.operationFailed`
+
+Työraportin muistiesikatselulla ei ole tiedostokirjoituksen tai
+levysiivouksen vaihetta. PDF-toiminnoista ei kirjata tiedostopolkua,
+katseluosoitetta, kahvaa, entiteettitunnistetta tai raakavirhettä.
+Työraportin viennin `export`-vaihe käyttää koodia
+`WR_PDF_EXPORT_OUTCOME_UNKNOWN` epäselvälle tulokselle ja
+`WR_PDF_EXPORT_CLEANUP_PENDING` todennetun julkaisun erilliselle
+siivousvirheelle. Native-dialogin peruutusta ei kirjata virheenä.
+
+Electron mainin `workReportRead.transportFailed` on paikallinen
+`transport` / `warn` / `failure` -tapahtuma. Vakiokenttien lisäksi
+sallitaan vain seuraavat `stage`- ja `errorCode`-yhdistelmät:
+
+| Vaihe | Syy |
+| --- | --- |
+| `responseHeaders` tai `responseBody` | `WORK_REPORT_READ_TRANSPORT_INTERRUPTED` |
+| `responseBody` | `WORK_REPORT_READ_RESPONSE_TOO_LARGE` |
+
+Tapahtuma kuvaa vain mainin havaitsemaa yhteys- tai lukukatkosta tai
+toteutuneiden vastaustavujen ylitystä. Ehjä backendin 5xx-vastaus,
+vanhentunut katselukonteksti ja peruttu pyyntö eivät tuota tapahtumaa.
+Tunnisteita, polkua, kyselyä, vastaussisältöä tai raakavirhettä ei lisätä.
+Tapahtuma jää paikalliseen `operationalWarningError`-lokiin: WR-01:n
+main-rajapinnan vianrajaus ei avaa uutta Diagnostics- tai
+tukipakettiprojektiota. Tapahtumaa ei viedä incident-indeksiin tai
+Activityyn: kyse ei ole pitkäaikaista seurantaa vaativasta havainnosta
+tai business-muutoksesta.
 
 `electron.permissionDenied` säilyy vain olemassa olevien lokien
 yhteensopivuuden vuoksi. Tavallinen Chromiumin permission check estetään

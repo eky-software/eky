@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pilot_app_label">EKY Työraportit – laitekoe</string>
+    <string name="pilot_sign_in_heading">Google-kirjautuminen</string>
+    <string name="pilot_sign_in">Kirjaudu Google-tilillä</string>
+    <string name="pilot_sign_out">Kirjaudu ulos</string>
+    <string name="pilot_sign_in_hint">Käytä ylläpidon ennakkoon hyväksymää testitiliä.</string>
+    <string name="pilot_session_saved">Laitteella on tallennettu Firebase-istunto.</string>
+    <string name="pilot_no_session">Laitteella ei ole Firebase-istuntoa.</string>
+    <string name="pilot_config_unavailable">Laitekokeen Firebase-asetukset puuttuvat tai eivät kelpaa. Pyydä ylläpidolta määritetty koonti.</string>
+    <string name="pilot_setup_failed">Firebase-yhteyden valmistelu epäonnistui. Käynnistä sovellus uudelleen tai ota yhteyttä ylläpitoon.</string>
+    <string name="pilot_choosing_google_account">Odotetaan Google-tilin valintaa…</string>
+    <string name="pilot_signing_in">Kirjaudutaan Firebaseen…</string>
+    <string name="pilot_signing_out">Kirjaudutaan ulos…</string>
+    <string name="pilot_signed_in">Firebase-kirjautuminen onnistui.</string>
+    <string name="pilot_sign_in_cancelled">Kirjautuminen peruttiin.</string>
+    <string name="pilot_google_account_unavailable">Google-tiliä ei saatu valittua. Tarkista, että testitili on käytettävissä laitteella.</string>
+    <string name="pilot_google_credential_failed">Google-kirjautumisen tietoja ei saatu. Tarkista Google Play -palvelut ja yritä uudelleen.</string>
+    <string name="pilot_sign_in_failed">Firebase-kirjautuminen epäonnistui. Tarkista, että käytät hyväksyttyä testitiliä, ja yritä uudelleen.</string>
+    <string name="pilot_network_failed">Verkkoyhteys katkesi. Tarkista yhteys ja yritä uudelleen.</string>
+    <string name="pilot_signed_out">Kirjauduit ulos.</string>
+    <string name="pilot_credential_state_not_cleared">Kirjauduit ulos Firebasesta. Googlen tilivalinnan tilan tyhjennys epäonnistui.</string>
+    <string name="pilot_sign_out_failed">Uloskirjautuminen keskeytyi. Tarkista istunnon tila ja yritä tarvittaessa uudelleen.</string>
+    <string name="pilot_draft_binding_storage_failed">Paikallisen raporttisidonnan poistaminen epäonnistui. Käynnistä sovellus uudelleen tai ota yhteyttä ylläpitoon.</string>
+    <string name="pilot_app_check_heading">Play Integrity -sovellustodiste</string>
+    <string name="pilot_app_check">Hae sovellustodiste</string>
+    <string name="pilot_app_check_idle">Sovellustodistetta ei ole pyydetty tällä avauskerralla.</string>
+    <string name="pilot_app_check_running">Haetaan sovellustodistetta…</string>
+    <string name="pilot_app_check_ready">Firebase App Check myönsi sovellustodisteen.</string>
+    <string name="pilot_app_check_failed">Sovellustodistetta ei saatu. Tarkista yhteys ja yritä uudelleen. Jos ongelma jatkuu, ota yhteyttä ylläpitoon.</string>
+    <string name="pilot_report_access_heading">Raporttioikeus</string>
+    <string name="pilot_report_access_sign_in">Kirjaudu ensin testitilillä.</string>
+    <string name="pilot_report_access_idle">Raporttioikeutta ei ole tarkistettu tällä istunnolla.</string>
+    <string name="pilot_report_access_check">Tarkista raporttioikeus</string>
+    <string name="pilot_report_access_running">Tarkistetaan raporttioikeutta…</string>
+    <string name="pilot_report_access_verified">Yrityksen työntekijän raporttioikeus vahvistettu.</string>
+    <string name="pilot_report_access_saved">Paikalliset raportit ovat käytettävissä. Tarkista raporttioikeus verkossa ennen lähettämistä.</string>
+    <string name="pilot_report_access_denied">Raporttioikeutta ei vahvistettu. Tarkista testitili ja ota tarvittaessa yhteyttä ylläpitoon.</string>
+    <string name="pilot_report_access_failed">Raporttioikeutta ei saatu tarkistettua. Tarkista yhteys ja yritä uudelleen.</string>
+    <string name="pilot_account">Tili</string>
+    <string name="pilot_retry_reports">Yritä uudelleen</string>
+    <string name="pilot_submit_unavailable">Lähetys ei ole käytettävissä tällä hetkellä.</string>
+</resources>

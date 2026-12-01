@@ -3,10 +3,81 @@ import { setImmediate as nextEventLoopTurn } from 'node:timers/promises';
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { createDesktopBeforeQuitHandler } from './desktopBeforeQuit.js';
+import { createDesktopBeforeQuitHandler, routeWorkReportWindowClose } from './desktopBeforeQuit.js';
+import type { WorkReportPreparedLeave } from './workReportPrepareLeave.js';
 import { terminateW6b2PackagedProofRuntime } from './w6b2PackagedProofTermination.js';
 
 describe('desktop before-quit handler', () => {
+  it('vetoes the X and overlapping application quit before any revocation, then closes cleanly on a later ready', async () => {
+    const windowClose = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+    const firstQuit = createEvent();
+    const concurrentQuit = createEvent();
+    let finish!: (result: WorkReportPreparedLeave) => void;
+    const prepare = vi.fn(() => new Promise<WorkReportPreparedLeave>(resolve => { finish = resolve; }));
+    const invalidateStartupReporting = vi.fn();
+    const closeStartupAdmission = vi.fn();
+    const shutdown = vi.fn(async () => undefined);
+    const finalQuit = vi.fn();
+    const handler = createDesktopBeforeQuitHandler({
+      captureWorkReportClose: () => prepare,
+      invalidateStartupReporting, closeStartupAdmission, readLifecycle: () => ({ shutdown }), quitApplication: finalQuit,
+    });
+    let fromWindow: Promise<void> | undefined;
+    routeWorkReportWindowClose(windowClose, () => true, () => { fromWindow = handler(firstQuit); });
+    expect(windowClose.defaultPrevented).toBe(true);
+    expect(firstQuit.preventDefault).toHaveBeenCalledOnce();
+    await handler(concurrentQuit);
+    expect(concurrentQuit.preventDefault).toHaveBeenCalledOnce();
+    expect(prepare).toHaveBeenCalledOnce();
+    finish({ result: 'blocked' });
+    await fromWindow;
+    for (const effect of [invalidateStartupReporting, closeStartupAdmission, shutdown, finalQuit]) {
+      expect(effect).not.toHaveBeenCalled();
+    }
+
+    const cancel = vi.fn();
+    prepare.mockResolvedValueOnce({ result: 'ready', isCurrent: () => true, cancel });
+    const cleanQuit = createEvent();
+    await handler(cleanQuit);
+    expect(cleanQuit.preventDefault).toHaveBeenCalledOnce();
+    expect(shutdown).toHaveBeenCalledOnce();
+    expect(finalQuit).toHaveBeenCalledOnce();
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
+  it('does not consume a stale ready or intercept a window with no live business document', async () => {
+    const cancel = vi.fn();
+    const prepare = vi.fn(async (): Promise<WorkReportPreparedLeave> => ({ result: 'ready', isCurrent: () => false, cancel }));
+    const windowClose = { defaultPrevented: false, preventDefault: vi.fn() };
+    const quitApplication = vi.fn();
+    routeWorkReportWindowClose(windowClose, () => false, quitApplication);
+    expect(windowClose.preventDefault).not.toHaveBeenCalled();
+    const shutdown = vi.fn(async () => undefined);
+    const closeStartupAdmission = vi.fn();
+    const handler = createDesktopBeforeQuitHandler({ captureWorkReportClose: () => prepare,
+      quitApplication, closeStartupAdmission, readLifecycle: () => ({ shutdown }) });
+    await handler(createEvent());
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(closeStartupAdmission).not.toHaveBeenCalled();
+    expect(shutdown).not.toHaveBeenCalled();
+    expect(quitApplication).not.toHaveBeenCalled();
+  });
+
+  it('lets the existing fault shutdown run if the live runtime disappears during preparation', async () => {
+    let complete!: (result: WorkReportPreparedLeave) => void;
+    const prepare = () => new Promise<WorkReportPreparedLeave>(resolve => { complete = resolve; });
+    const captureWorkReportClose = vi.fn<() => typeof prepare | undefined>(() => prepare);
+    const shutdown = vi.fn(async () => undefined);
+    const quitApplication = vi.fn();
+    const handler = createDesktopBeforeQuitHandler({ captureWorkReportClose, readLifecycle: () => ({ shutdown }), quitApplication });
+    const preparedQuit = handler(createEvent());
+    captureWorkReportClose.mockReturnValue(undefined);
+    await handler(createEvent());
+    complete({ result: 'blocked' });
+    await preparedQuit;
+    expect(shutdown).toHaveBeenCalledOnce();
+    expect(quitApplication).toHaveBeenCalledOnce();
+  });
   it('invalidates startup reporting synchronously before reading an absent lifecycle', async () => {
     let reportingClosed = false;
     const fixture = createFixture(async () => undefined, () => { reportingClosed = true; });
@@ -319,7 +390,7 @@ describe('desktop before-quit handler', () => {
       /await terminateW6b2PackagedProofRuntime\(\{\s*lifecycle: desktopLifecycle,\s*quitApplication\(\) \{\s*w6b2ProofShutdownCompleted = true;\s*app\.quit\(\);\s*\}/,
     );
     expect(source).toMatch(
-      /const handleBeforeQuit = createDesktopBeforeQuitHandler\(\{\s*invalidateStartupReporting,\s*closeStartupAdmission: \(\) => recoveryStartup\?\.beforeQuit\(\),\s*readLifecycle: \(\) => desktopLifecycle \?\? recoveryStartup\?\.readLifecycle\(\),\s*quitApplication: \(\) => app\.quit\(\),\s*\}\);/,
+      /const handleBeforeQuit = createDesktopBeforeQuitHandler\(\{\s*invalidateStartupReporting,\s*closeStartupAdmission: \(\) => recoveryStartup\?\.beforeQuit\(\),\s*readLifecycle: \(\) => desktopLifecycle \?\? recoveryStartup\?\.readLifecycle\(\),\s*quitApplication: \(\) => app\.quit\(\),\s*captureWorkReportClose: \(\) => \(desktopLifecycle \?\? recoveryStartup\?\.readLifecycle\(\)\)\?\.captureWorkReportClose\?\.\(\),\s*\}\);/,
     );
     expect(source).toMatch(
       /app\.on\('before-quit', \(event\) => \{\s*if \(w6b2ProofShutdownCompleted\) \{\s*invalidateStartupReporting\(\);\s*return;\s*\}\s*void handleBeforeQuit\(event\);\s*\}\);/,
@@ -339,11 +410,11 @@ describe('desktop before-quit handler', () => {
       "import { createDesktopBeforeQuitHandler } from '../src/main/desktopBeforeQuit.js';",
     );
     expect(source).toMatch(
-      /const handleBeforeQuit = createDesktopBeforeQuitHandler\(\{\s*closeStartupAdmission: \(\) => recoveryStartup\?\.beforeQuit\(\),\s*readLifecycle: \(\) => readElectronE2eQuitLifecycle\(lifecycle \?\? recoveryStartup\?\.readLifecycle\(\),\s*recoveryStartup === undefined \? undefined : deletionExecutionProof\?\.waitForPreparation\),\s*quitApplication: \(\) => app\.quit\(\),\s*\}\);/,
+      /captureWorkReportClose: \(\) => \(lifecycle \?\? recoveryStartup\?\.readLifecycle\(\)\)\?\.captureWorkReportClose\?\.\(\),\s*invalidateStartupReporting\(\) \{\s*deletionExecutionProof\?\.markPhaseShutdown\(\);\s*deletionProof\?\.closeChannel\(\);\s*deletionExecutionProof\?\.close\(\);/,
     );
     expect(source.match(/app\.on\('before-quit'/g)).toHaveLength(1);
     expect(source).toMatch(
-      /app\.on\('before-quit', \(event\) => \{\s*deletionExecutionProof\?\.markPhaseShutdown\(\);\s*deletionProof\?\.closeChannel\(\);\s*deletionExecutionProof\?\.close\(\);\s*void handleBeforeQuit\(event\);\s*\}\);/,
+      /app\.on\('before-quit', \(event\) => \{\s*void handleBeforeQuit\(event\);\s*\}\);/,
     );
     expect(source).not.toContain('shutdownStarted');
     expect(source).toContain("app.on('window-all-closed', () => app.quit());");

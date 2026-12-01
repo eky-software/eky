@@ -147,7 +147,7 @@ Vastuut:
 - kuka työn tekee tai vastaa siitä
 - työn tila
 - aikataulu
-- työmääräykseen liittyvät kirjaukset
+- viittaukset työmääräykseen liittyviin kirjauksiin
 
 Work Orders ei omista:
 
@@ -157,9 +157,31 @@ Work Orders ei omista:
 
 Work Orders on valinnainen toiminnanohjaus- ja kenttätyöpolku. Laskutus ei saa edellyttää työmääräystä.
 
+## Work Reports
+
+Work Reportsin omistajuus on hyväksytty; moduulin toteutus on suunnitteilla.
+
+Work Reports omistaa työraporttiasiakirjan ja sen toimistokäsittelyn:
+
+- muuttumaton työntekijän alkuperäinen ja raportin dokumenttirivit
+- valinnainen paikallinen sisältötyöversio työ- ja tarvikeriveineen
+- erilliset toimiston lisätiedot, paikallinen käsittelytila ja oma audit
+
+Raportin rivit eivät ole itsenäisiä työajanseuranta-, varasto- tai
+laskutustapahtumia. Work Reports ei omista asiakas- tai kohdemasteria,
+työmääräyksiä, itsenäisiä työaika- ja materiaalitapahtumia eikä laskuja.
+Raportti voi syntyä ilman työmääräystä tai kohdemasteriin tehtyä liitosta.
+Tulevat yhteydet kulkevat moduulien julkisten sopimusten kautta.
+
+[Work Reportsin vastuu](../modules/work-reports.md) ·
+[Työraporttien suunnitelma](work-reports/README.md)
+
 ## Work Entries
 
-Work Entries omistaa tunti- ja työaikakirjaukset.
+Work Entries omistaa itsenäiset operatiiviset tunti- ja työaikakirjaukset.
+Työraporttiasiakirjan sisäiset työrivit kuuluvat Work Reportsille;
+niiden mahdollinen myöhempi muuntaminen työaikatapahtumiksi tarvitsee
+oman sovitun sopimuksensa ja lähdeviitteen.
 
 Vastuut:
 
@@ -175,7 +197,10 @@ Work Entries ei muodosta lopullista laskua yksin.
 
 ## Material Entries
 
-Material Entries omistaa työmaalle kirjatut materiaalitapahtumat.
+Material Entries omistaa työmaalle kirjatut itsenäiset materiaalitapahtumat.
+Työraporttiasiakirjan sisäiset tarvikerivit kuuluvat Work Reportsille;
+niiden mahdollinen myöhempi muuntaminen materiaalitapahtumiksi tarvitsee
+oman sovitun sopimuksensa ja lähdeviitteen.
 
 Vastuut:
 

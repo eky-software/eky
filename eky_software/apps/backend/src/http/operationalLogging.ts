@@ -12,12 +12,14 @@ import {
   handleUnexpectedHttpError,
   type HttpRequestFailureObserver,
 } from './handleUnexpectedHttpError.js';
+import { workReportPdfHttpFailureCodes } from './httpRequestOperationalContext.js';
 import type { BackendEnvironment } from './runtimeTrust.js';
 
 export const correlationIdHeaderName = 'x-eky-correlation-id';
 
 const correlationIdPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const pdfFailureCodes = new Set<string>(workReportPdfHttpFailureCodes);
 
 export function createOperationalLoggingMiddleware(options: {
   httpRequestFailureObserver?: HttpRequestFailureObserver;
@@ -50,6 +52,14 @@ export function createOperationalLoggingMiddleware(options: {
 
     if (context.res.status >= 500) {
       const requestContext = context.get('httpRequestOperationalContext');
+      const readFailureCode = requestContext?.errorCode === 'WR_LOCAL_READ_FAILED' ||
+        requestContext?.errorCode === 'WR_LOCAL_RESPONSE_TOO_LARGE' ? requestContext.errorCode : undefined;
+      const pdfFailureCode = requestContext?.operationId === 'workReport.pdf' &&
+        requestContext.errorCode !== undefined && pdfFailureCodes.has(requestContext.errorCode)
+        ? requestContext.errorCode : undefined;
+      const saveFailureCode = requestContext?.errorCode === 'WR_SAVE_AUDIT_WRITE_FAILED' ||
+        requestContext?.errorCode === 'WR_SAVE_RECEIPT_WRITE_FAILED' ||
+        requestContext?.errorCode === 'WR_SAVE_COMMIT_UNKNOWN' ? requestContext.errorCode : undefined;
       const operationFields =
         requestContext === undefined
           ? { stage: context.get('httpHandlerFailed') ? 'handler' : 'response' }
@@ -60,12 +70,14 @@ export function createOperationalLoggingMiddleware(options: {
       writeHttpOperationalEvent(
         {
           correlationId,
-          errorCode: context.get('httpHandlerFailed')
+          errorCode: readFailureCode ?? pdfFailureCode ?? saveFailureCode ?? (context.get('httpHandlerFailed')
             ? 'HTTP_HANDLER_FAILED'
-            : 'HTTP_REQUEST_FAILED',
+            : 'HTTP_REQUEST_FAILED'),
           eventName: 'http.requestFailed',
           ...operationFields,
-          sideEffectState: 'unknown',
+          sideEffectState: readFailureCode !== undefined || pdfFailureCode !== undefined ? 'none' :
+            saveFailureCode === 'WR_SAVE_AUDIT_WRITE_FAILED' || saveFailureCode === 'WR_SAVE_RECEIPT_WRITE_FAILED'
+              ? 'rolledBack' : 'unknown',
         },
         options,
       );

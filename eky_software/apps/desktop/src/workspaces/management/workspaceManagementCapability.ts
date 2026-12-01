@@ -5,6 +5,7 @@ import type {
 } from 'electron';
 
 import type { BackupPasswordWindowController } from '../../profileBackup/passwordWindow/backupPasswordWindow.js';
+import { runWithWorkReportLeave, type CaptureWorkReportPrepareLeave } from '../../main/workReportPrepareLeave.js';
 import type { WorkspaceManagementService } from './workspaceManagementService.js';
 import type { WorkspaceDeletionCompletion, WorkspaceDeletionFailureOutcome } from './workspaceManagementService.js';
 import { mapWorkspaceManagementError, WorkspaceManagementError } from './workspaceManagementError.js';
@@ -58,6 +59,7 @@ interface WorkspaceManagementCapabilityOptions {
     | 'switchTo'
   > & Partial<Pick<WorkspaceManagementService, 'prepareDeletion' | 'deleteWorkspace' | 'getRecoveryManagementStatus'>>;
   readonly statusMode?: 'ordinary' | 'recoveryManagement';
+  readonly captureWorkReportPrepareLeave?: CaptureWorkReportPrepareLeave;
   readonly captureStatusPublication?: () => Readonly<{ assertCurrent(): void }>;
   readonly deletionRuntime?: Readonly<WorkspaceDeletionResultRuntime>;
   confirmActiveWorkspaceReplacement(workspaceLabel: string): Promise<boolean>;
@@ -151,14 +153,18 @@ export function createWorkspaceManagementCapability(
     },
   );
   if (!recoveryStatus) {
+    const cancelled = () => createWorkspaceOperationResult('cancelled');
     options.ipcMain.handle(
       createEmptyWorkspaceIpcChannel,
       (event, ...args: unknown[]) =>
-        runCapability(options, state, event, args, 1, () =>
+        runCapability(options, state, event, args, 1, assertCurrent =>
           runMutation(state, 'create', async () => {
             const request = parseWorkspaceLabelRequest(args[0]);
-            await options.service.createEmpty(request.workspaceLabel);
-            return createWorkspaceOperationResult('relaunching');
+            const prepare = options.captureWorkReportPrepareLeave?.('runtime-restart');
+            return runWithWorkReportLeave(prepare, assertCurrent, cancelled, async () => {
+              await options.service.createEmpty(request.workspaceLabel);
+              return createWorkspaceOperationResult('relaunching');
+            });
           }),
         ),
     );
@@ -168,6 +174,7 @@ export function createWorkspaceManagementCapability(
         runCapability(options, state, event, args, 1, assertCurrent =>
           runMutation(state, 'import', async () => {
             const request = parseWorkspaceLabelRequest(args[0]);
+            const prepare = options.captureWorkReportPrepareLeave?.('runtime-restart');
             const containerPath = await options.selectBackupSource();
             assertCurrent();
             if (containerPath === null) {
@@ -179,12 +186,10 @@ export function createWorkspaceManagementCapability(
             if (password === null) {
               return createWorkspaceOperationResult('cancelled');
             }
-            await options.service.importBackupAsNew({
-              containerPath,
-              password,
-              workspaceLabel: request.workspaceLabel,
+            return runWithWorkReportLeave(prepare, assertCurrent, cancelled, async () => {
+              await options.service.importBackupAsNew({ containerPath, password, workspaceLabel: request.workspaceLabel });
+              return createWorkspaceOperationResult('relaunching');
             });
-            return createWorkspaceOperationResult('relaunching');
           }),
         ),
     );
@@ -193,6 +198,7 @@ export function createWorkspaceManagementCapability(
       (event, ...args: unknown[]) =>
         runCapability(options, state, event, args, 0, assertCurrent =>
           runMutation(state, 'replace', async () => {
+            const prepare = options.captureWorkReportPrepareLeave?.('restore');
             const status = parseWorkspaceStatusResult(
               await options.service.getStatus(),
             );
@@ -242,12 +248,10 @@ export function createWorkspaceManagementCapability(
             if (!confirmed) {
               return createWorkspaceOperationResult('cancelled');
             }
-            await options.service.replaceActiveFromBackup({
-              containerPath,
-              password,
-              targetWorkspaceId: activeWorkspace.workspaceId,
+            return runWithWorkReportLeave(prepare, assertCurrent, cancelled, async () => {
+              await options.service.replaceActiveFromBackup({ containerPath, password, targetWorkspaceId: activeWorkspace.workspaceId });
+              return createWorkspaceOperationResult('relaunching');
             });
-            return createWorkspaceOperationResult('relaunching');
           }),
         ),
     );
@@ -257,6 +261,7 @@ export function createWorkspaceManagementCapability(
         runCapability(options, state, event, args, 1, assertCurrent =>
           runMutation(state, 'switch', async () => {
             const request = parseWorkspaceIdRequest(args[0]);
+            const prepare = options.captureWorkReportPrepareLeave?.('workspace-switch');
             const before = parseWorkspaceStatusResult(
               await options.service.getStatus(),
             );
@@ -264,8 +269,10 @@ export function createWorkspaceManagementCapability(
             if (before.activeWorkspaceId === request.workspaceId) {
               return createWorkspaceOperationResult('completed');
             }
-            await options.service.switchTo(request.workspaceId);
-            return createWorkspaceOperationResult('relaunching');
+            return runWithWorkReportLeave(prepare, assertCurrent, cancelled, async () => {
+              await options.service.switchTo(request.workspaceId);
+              return createWorkspaceOperationResult('relaunching');
+            });
           }),
         ),
     );
@@ -299,6 +306,7 @@ export function createWorkspaceManagementCapability(
     sealAdmission();
   };
   const invalidateDocument = () => { state.documentEpoch += 1; };
+  const onClose = (event?: Electron.Event) => { if (!event?.defaultPrevented) invalidateDocument(); };
   const navigationStarted = (details: { isMainFrame: boolean }) => {
     if (details.isMainFrame) invalidateDocument();
   };
@@ -308,7 +316,7 @@ export function createWorkspaceManagementCapability(
   documentEvents.on('did-start-loading', invalidateDocument);
   documentEvents.on('render-process-gone', invalidateDocument);
   documentEvents.on('destroyed', invalidateDocument);
-  options.mainWindow.on('close', invalidateDocument);
+  options.mainWindow.on('close', onClose);
 
   const dispose = () => {
     if (state.disposed) return;
@@ -319,11 +327,12 @@ export function createWorkspaceManagementCapability(
     documentEvents.off('did-start-loading', invalidateDocument);
     documentEvents.off('render-process-gone', invalidateDocument);
     documentEvents.off('destroyed', invalidateDocument);
-    options.mainWindow.off('close', invalidateDocument);
+    options.mainWindow.off('close', onClose);
   };
   const runDeletionRequest = <Result>(
     event: IpcMainInvokeEvent,
     args: readonly unknown[],
+    cancelledOutcome: unknown,
     execute: (request: Readonly<WorkspaceDeletionRequest>, lifetime: WorkspaceDeletionPreparationLifetime) => Promise<unknown>,
     validate: (result: unknown, assertCurrent: () => void) => Result | Promise<Result>,
   ): Promise<Result> => {
@@ -354,10 +363,17 @@ export function createWorkspaceManagementCapability(
           }
         });
         try {
-          lifetime.assertCurrent();
-          const outcome = await execute(request, lifetime);
-          lifetime.assertCurrent();
-          return await validate(outcome, lifetime.assertCurrent.bind(lifetime));
+          const assertCurrent = lifetime.assertCurrent.bind(lifetime);
+          // A live deletion request can stop this runtime even when deleting another workspace.
+          const prepare = options.captureWorkReportPrepareLeave?.('runtime-restart');
+          return await runWithWorkReportLeave(prepare, assertCurrent,
+            () => { assertCurrent(); return validate(cancelledOutcome, assertCurrent); },
+            async () => {
+              assertCurrent();
+              const outcome = await execute(request, lifetime);
+              assertCurrent();
+              return await validate(outcome, assertCurrent);
+            });
         } finally {
           active = false;
           if (state.retainedDeletion === lifetime) delete state.retainedDeletion;
@@ -378,7 +394,7 @@ export function createWorkspaceManagementCapability(
   const capability: WorkspaceManagementCapability = Object.freeze({
     closeAdmission,
     prepareDeletion(event: IpcMainInvokeEvent, ...args: unknown[]) {
-      return runDeletionRequest(event, args, async (request, lifetime) => {
+      return runDeletionRequest(event, args, 'cancelled', async (request, lifetime) => {
         if (options.service.prepareDeletion === undefined) {
           throw new WorkspaceManagementError('WORKSPACE_MANAGEMENT_INVALID', 'delete');
         }
@@ -391,7 +407,7 @@ export function createWorkspaceManagementCapability(
       });
     },
     deleteWorkspace(event: IpcMainInvokeEvent, ...args: unknown[]) {
-      return runDeletionRequest(event, args, async (request, lifetime) => {
+      return runDeletionRequest(event, args, createWorkspaceOperationResult('cancelled'), async (request, lifetime) => {
         if (options.service.deleteWorkspace === undefined || deletionRuntime === undefined) {
           throw new WorkspaceManagementError('WORKSPACE_MANAGEMENT_INVALID', 'delete');
         }

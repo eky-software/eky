@@ -6,13 +6,14 @@ export const selectorCreateScenarioId = 'DESK-SELECTOR-CREATE-001';
 export const selectorImportScenarioId = 'DESK-SELECTOR-IMPORT-001';
 
 export function usesSelectorTestBackend(scenarioId: string): boolean {
-  return scenarioId === selectorCreateScenarioId || scenarioId === selectorImportScenarioId ||
+  return scenarioId === 'DESK-WORK-REPORT-FETCH-001' || scenarioId === selectorCreateScenarioId || scenarioId === selectorImportScenarioId ||
     isWorkspaceDeletionProofScenario(scenarioId) || isWorkspaceDeletionExecutionProofScenario(scenarioId);
 }
 
 // Synthetic identity matching the registry-only fixture. Production build
 // admission still runs; ordinary development scenarios retain no release input.
 export function readSelectorTestRelease(scenarioId: string): Readonly<DesktopReleaseInfo> | undefined {
+  if (scenarioId === 'DESK-WORK-REPORT-FETCH-001') return undefined;
   if (scenarioId !== selectorRecoveryScenarioId && !usesSelectorTestBackend(scenarioId)) return undefined;
   return Object.freeze({
     schemaVersion: 1, appIdentity: 'Eky', appVersion: '0.2.0',

@@ -150,10 +150,59 @@ export function isAllowedBackendRequest(method: string, pathname: string): boole
 
   const normalizedMethod = method.toUpperCase();
 
-  return backendRoutes.some(
+  return getWorkReportReadResponseLimit(method, pathname) !== undefined ||
+    getWorkReportSaveRequestLimit(method, pathname) !== undefined ||
+    getWorkReportFetchRequestLimit(method, pathname) !== undefined || backendRoutes.some(
     (route) =>
       route.methods.has(normalizedMethod) && route.pathname.test(pathname),
   );
+}
+
+const canonicalWorkReportUuid = '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
+const workReportUuidPattern = new RegExp(`^${canonicalWorkReportUuid}$`);
+const workReportByIdPath = new RegExp(`^/work-reports/${canonicalWorkReportUuid}(/original)?$`);
+const workReportSavePath = new RegExp(`^/work-reports/${canonicalWorkReportUuid}/(working-copy|office-notes|handling-state)$`);
+const workReportSaveResultPath = new RegExp(`^/work-reports/${canonicalWorkReportUuid}/save-results/${canonicalWorkReportUuid}(/close)?$`);
+const kibibyte = 1024;
+export const workReportSaveResponseLimit = 4 * kibibyte;
+
+export function isCanonicalWorkReportUuid(value: string | null): value is string {
+  return value?.length === 36 && workReportUuidPattern.test(value);
+}
+
+const fetchRoot = '/work-report-fetches';
+const fetchOperationPath = new RegExp(`^/work-report-fetches/(${canonicalWorkReportUuid})(/cancel)?$`);
+
+export function getWorkReportFetchRequestLimit(method: string, pathname: string): number | undefined {
+  if (method === 'POST' && (pathname === fetchRoot || pathname === fetchRoot + '/start-permit')) return kibibyte;
+  if (method === 'GET' && pathname === fetchRoot + '/current') return 0;
+  const operation = fetchOperationPath.exec(pathname);
+  if (operation?.[0] !== pathname) return undefined;
+  return method === (operation[2] === undefined ? 'GET' : 'POST') ? 0 : undefined;
+}
+
+export function getWorkReportReadResponseLimit(method: string, pathname: string): number | undefined {
+  if (method !== 'GET') return undefined;
+  if (pathname === '/work-reports') return 1024 * kibibyte;
+  const report = workReportByIdPath.exec(pathname);
+  if (report?.[0] !== pathname) return undefined;
+  return report[1] === undefined ? 768 * kibibyte : 384 * kibibyte;
+}
+
+// Zero is the bodyless command/read contract, not an unbounded request.
+export function getWorkReportSaveRequestLimit(method: string, pathname: string): number | undefined {
+  if (method === 'PUT') {
+    const save = workReportSavePath.exec(pathname);
+    if (save?.[0] !== pathname) return undefined;
+    if (save[1] === 'working-copy') return 384 * kibibyte;
+    if (save[1] === 'office-notes') return 64 * kibibyte;
+    return kibibyte;
+  }
+  if (method === 'GET' || method === 'POST') {
+    const result = workReportSaveResultPath.exec(pathname);
+    if (result?.[0] === pathname && (result[1] === undefined ? method === 'GET' : method === 'POST')) return 0;
+  }
+  return undefined;
 }
 
 export function createBackendRequestHeaders(

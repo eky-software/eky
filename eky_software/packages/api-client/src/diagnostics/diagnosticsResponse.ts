@@ -8,6 +8,7 @@ import { isDiagnosticReadState } from './diagnosticsReadState.js';
 import {
   diagnosticEventNames,
   maximumDiagnosticEventLimit,
+  workReportReceiptRetentionDeferred,
   type DiagnosticEventComponent,
   type DiagnosticEventDirection,
   type DiagnosticEventItem,
@@ -52,6 +53,11 @@ const workspaceBackupFailureCauses = new Set([
   'WORKSPACE_CANDIDATE_DATABASE_INVALID',
   'WORKSPACE_CANDIDATE_DATABASE_CLOSE_FAILED',
   'WORKSPACE_CANDIDATE_OPERATION_CANCELLED',
+]);
+const workReportReceiptRetentionCauses = new Set([
+  'WR_RECEIPT_RETENTION_GUARD_LIMIT',
+  'WR_RECEIPT_RETENTION_CLOCK_UNCERTAIN',
+  'WR_RECEIPT_RETENTION_FAILED',
 ]);
 
 export function readDiagnosticsResponse(
@@ -265,13 +271,14 @@ function readDiagnosticEvent(value: unknown): DiagnosticEventItem {
     !isOptionalExactValue(value.smtpProfile, 'dnaSmtp') ||
     !isOptionalTlsVersion(value.tlsVersion) ||
     !isNullableSafeIdentifier(value.errorCode, 120) ||
+    !isWorkReportReceiptRetentionProjection(value) ||
     !isWorkspaceBackupFailureProjection(value) ||
     !isProfileRecoveryProjection(value) ||
     !isInvoiceArchiveProjection(value) ||
     !isUpdateProjection(value) ||
     !isWorkspaceManagementProjection(value)
   ) {
-    throw invalidResponse(value);
+    throw new EkyApiError('Invalid diagnostics response.');
   }
 
   return {
@@ -330,6 +337,22 @@ function readDiagnosticEvent(value: unknown): DiagnosticEventItem {
       ? {}
       : { tlsVersion: value.tlsVersion }),
   };
+}
+
+function isWorkReportReceiptRetentionProjection(
+  value: Record<string, unknown>,
+): boolean {
+  return value.eventName !== workReportReceiptRetentionDeferred || (
+    hasOnlyKeys(value, [
+      'appVersion', 'buildRevision', 'category', 'component', 'errorCode',
+      'eventName', 'id', 'level', 'occurredAt', 'outcome', 'runtimeInstanceId',
+    ]) &&
+    value.component === 'backend' &&
+    value.category === 'database' &&
+    value.level === 'warn' &&
+    value.outcome === 'blocked' &&
+    isMember(value.errorCode, workReportReceiptRetentionCauses)
+  );
 }
 
 function isWorkspaceBackupFailureProjection(

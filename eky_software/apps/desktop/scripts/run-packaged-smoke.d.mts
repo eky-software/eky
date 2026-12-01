@@ -14,6 +14,7 @@ export function runPackagedSmoke(options?: {
   seriesManifestSha256?: string;
   legacyPreparation?: SmokePreparation;
   workspaceRecoveryPreparation?: SmokePreparation;
+  workspaceRecoveryJobLifetime?: import('../../e2e/src/environment/e2eFixtureLifetime.js').E2eFixtureLifetime;
   workspaceDeletionPreparation?: {
     prepareAfterRestoredExit(context: SmokePreparationContext): Promise<void>;
     verifyAfterRecoveryExit(context: SmokePreparationContext): Promise<void>;

@@ -86,6 +86,15 @@ Omistajan uudempi kielto, tauko tai rajaus on aina ensisijainen. Lupa ei
 laajenna Goalia eikä ohita riippuvuus-, arkkitehtuuri-, tietosuoja-,
 julkaisu- tai muita erillisiä päätösportteja.
 
+### Pilviasetusten muutoslupa
+
+Ennen kuin muutat asetusta EKYn Firebase- tai Google Cloud -ympäristössä,
+kerro projektin omistajalle, mihin projektiin muutos kohdistuu, mitä aiot
+muuttaa ja miten se vaikuttaa. Pyydä lupa ja odota omistajan nimenomaista
+hyväksyntää juuri sille muutokselle. Sama sääntö koskee konsolia, CLI:tä,
+APIa sekä asetuksia muuttavia julkaisuja, automaatioita ja aliagentteja.
+Tehtävään kuuluvat asetusten lukutarkistukset voi tehdä ilman erillistä muutoslupaa.
+
 ## Ohjeiden etusija ja ristiriitatilanteet
 
 Jos kaksi projektin ohjetta vaikuttavat ristiriitaisilta, noudata seuraavaa etusijajärjestystä:
@@ -144,6 +153,11 @@ Sen ehdolliset lukemisvelvoitteet ovat osa tätä aloitusporttia. Moduulirajan
 ylityksessä luetaan molempien osapuolten sopimukset. Kohdepolun oma
 `AGENTS.md` luetaan erikseen ennen muutoksia; alihakemistoja ja linkkien
 kohteita ei oleteta automaattisesti ladatuiksi.
+
+Työraporttien, niiden pilvivälityksen ja Android-sovelluksen suunnittelu
+alkaa [Työraporttien suunnittelukansiosta](docs/architecture/work-reports/README.md).
+Pilotin käyttöönotossa ja ylläpidossa lue lisäksi Gitistä ohitettu
+`.eky-local/work-reports/README.md`, jos se on saatavilla tässä työpuussa.
 
 ## Pakollinen turvallisuusportti
 

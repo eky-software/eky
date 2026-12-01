@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { link, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { prepareWorkReportPdfWriter, verifyWorkReportPdfWriter, workReportPdfWriterName } from './prepareWorkReportPdfExportNative.mjs';
+
+const pdf = Buffer.from('%PDF-1.4\n%EKY synthetic work report\n%%EOF\n');
+function u32(n) { const bytes = Buffer.alloc(4); bytes.writeUInt32LE(n); return bytes; }
+function sized(bytes) { return Buffer.concat([u32(bytes.length), bytes]); }
+function frame(destination, roots, content = pdf) {
+  return Buffer.concat([Buffer.from('EKYPDF1\n'), u32(roots.length), sized(Buffer.from(destination)),
+    ...roots.map((root) => sized(Buffer.from(root))), sized(content)]);
+}
+
+test('the packaged writer commits once within the chosen local directory', { skip: process.platform !== 'win32' }, async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'eky-pdf-native-test-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const stage = join(root, 'stage');
+  const digest = await prepareWorkReportPdfWriter(stage);
+  const exe = join(stage, workReportPdfWriterName);
+  const allowed = join(root, 'Työraportit');
+  const managed = join(root, 'EKY managed long folder');
+  const nested = join(managed, 'nested');
+  await mkdir(nested, { recursive: true });
+  await mkdir(allowed);
+  const candidate = join(allowed, 'Kylppäri 7,25 h.pdf');
+  function call(input, args = []) {
+    const run = spawnSync(exe, args, { input, encoding: 'utf8', windowsHide: true, timeout: 30_000 });
+    assert.equal(run.error, undefined);
+    assert.equal(run.status, 0);
+    assert.equal(run.stderr, '');
+    assert.match(run.stdout, /^(saved|exists|savedCleanupPending|failed|unknown|unsupportedDestination)\n$/u);
+    return run.stdout.trimEnd();
+  }
+
+  await t.test('new file has the exact submitted bytes and no temporary sibling', async () => {
+    assert.equal(call(frame(candidate, [managed])), 'saved');
+    assert.deepEqual(await readFile(candidate), pdf);
+    assert.deepEqual(await readdir(allowed), ['Kylppäri 7,25 h.pdf']);
+  });
+  await t.test('an existing name keeps its bytes when the submitted content differs', async () => {
+    assert.equal(call(frame(candidate, [managed], Buffer.from('%PDF-different'))), 'exists');
+    assert.deepEqual(await readFile(candidate), pdf);
+    assert.deepEqual(await readdir(allowed), ['Kylppäri 7,25 h.pdf']);
+  });
+  await t.test('managed directory and descendant denied by identity', async () => {
+    for (const target of [join(managed.toUpperCase(), 'report.pdf'), join(nested, 'report.pdf')]) {
+      assert.equal(call(frame(target, [managed])), 'unsupportedDestination');
+    }
+    assert.deepEqual(await readdir(nested), []);
+    assert.deepEqual(await readdir(managed), ['nested']);
+  });
+  await t.test('an existing external hardlink to managed data is preserved', async () => {
+    const original = join(managed, 'protected.pdf');
+    const existing = join(allowed, 'also-protected.pdf');
+    await writeFile(original, 'private synthetic sentinel');
+    await link(original, existing);
+    try {
+      assert.equal(call(frame(existing, [managed])), 'exists');
+      assert.equal(await readFile(original, 'utf8'), 'private synthetic sentinel');
+      assert.equal(await readFile(existing, 'utf8'), 'private synthetic sentinel');
+    } finally {
+      await rm(existing);
+      await rm(original);
+    }
+  });
+  await t.test('a real NTFS short alias cannot bypass protected-root containment', async (aliasTest) => {
+    // Use an observed identity match on the fresh test root. Some volumes have
+    // 8.3 creation disabled; a case-only spelling is not a valid substitute.
+    const real = await stat(managed, { bigint: true });
+    let alias;
+    for (let index = 1; index <= 9; index += 1) {
+      const candidateAlias = join(root, 'EKYMAN~' + index);
+      const value = await stat(candidateAlias, { bigint: true }).catch(() => undefined);
+      if (value && value.dev === real.dev && value.ino === real.ino) { alias = candidateAlias; break; }
+    }
+    if (!alias) { aliasTest.skip('NTFS test folder has no matching 8.3 alias'); return; }
+    assert.equal(call(frame(join(alias, 'nested', 'report.pdf'), [managed])), 'unsupportedDestination');
+    assert.equal(call(frame(join(nested, 'report.pdf'), [alias])), 'unsupportedDestination');
+    assert.deepEqual(await readdir(nested), []);
+  });
+  await t.test('missing protected root prevents publication', async () => {
+    assert.equal(call(frame(join(allowed, 'missing.pdf'), [managed, join(root, 'missing')])), 'unsupportedDestination');
+    assert.deepEqual(await readdir(allowed), ['Kylppäri 7,25 h.pdf']);
+  });
+  await t.test('a managed directory reached through a junction is blocked', async () => {
+    const alias = join(root, 'joined');
+    await symlink(managed, alias, 'junction');
+    assert.equal(call(frame(join(alias, 'nested', 'report.pdf'), [managed])), 'unsupportedDestination');
+    assert.equal(call(frame(join(allowed, 'skipped.pdf'), [alias])), 'unsupportedDestination');
+    assert.deepEqual(await readdir(nested), []);
+  });
+  await t.test('unsupported namespaces, empty components, streams and ambiguous names stay unwritten', () => {
+    for (const filename of ['..\\outside.pdf','CON.pdf','LPT¹.pdf','test:out.pdf','end .\\file.pdf','wrong.txt','\\bad.pdf']) {
+      assert.equal(call(frame(allowed + '\\' + filename, [managed])), 'unsupportedDestination');
+    }
+    for (const path of ['\\\\localhost\\share\\file.pdf', '\\\\?\\C:\\file.pdf', 'C:relative.pdf']) {
+      assert.equal(call(frame(path, [managed])), 'unsupportedDestination');
+    }
+  });
+  await t.test('invalid frames fail closed before staging', async () => {
+    const never = join(allowed, 'never.pdf');
+    const valid = frame(never, [managed]);
+    for (const input of [valid.subarray(0, -1), Buffer.concat([valid, Buffer.from([0])]),
+      frame(never, []), frame(never, Array(257).fill(managed)), valid.subarray(0, 4),
+      Buffer.concat([Buffer.from('EKYPDF1\n'), u32(1), u32(32768)]),
+      Buffer.concat([Buffer.from('EKYPDF1\n'), u32(1), sized(Buffer.from([0xff]))]),
+      Buffer.concat([valid.subarray(0, -(pdf.length + 4)), u32(10 * 1024 * 1024 + 1)])]) {
+      assert.equal(call(input), 'failed');
+    }
+    assert.equal(call(valid, ['extra']), 'failed');
+    assert.deepEqual(await readdir(allowed), ['Kylppäri 7,25 h.pdf']);
+  });
+  await t.test('the inventory pins exactly the built x64 executable', async () => {
+    const bytes = await readFile(exe);
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), digest);
+    await verifyWorkReportPdfWriter(stage, digest);
+    await assert.rejects(verifyWorkReportPdfWriter(stage, '0'.repeat(64)), /WR_PDF_NATIVE_INVENTORY/u);
+    await writeFile(join(stage, 'unexpected.dll'), '');
+    await assert.rejects(verifyWorkReportPdfWriter(stage, digest), /WR_PDF_NATIVE_INVENTORY/u);
+  });
+});

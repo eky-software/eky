@@ -18,7 +18,14 @@ describe('desktop secret broker boundaries', () => {
 
     expect(preloadSource).not.toMatch(/safeStorage|secretBroker|MessagePort/i);
     expect(preloadSource).not.toMatch(/node:fs|shell|process\.|openUrl|openFile|rawIpc/i);
-    expect(preloadSource.match(/ipcRenderer\.invoke/g)).toHaveLength(25);
+    expect(preloadSource.match(/ipcRenderer\.invoke/g)).toHaveLength(31);
+    expect(preloadSource).toContain('ipcRenderer.invoke(openWorkReportOwnerSetupChannel)');
+    expect(preloadSource).toContain('ipcRenderer.invoke(configureWorkReportOAuthChannel)');
+    expect(preloadSource).toContain('ipcRenderer.invoke(saveWorkReportPdfIpcChannel, request)');
+    expect(preloadSource).toContain('ipcRenderer.invoke(openWorkReportPdfIpcChannel, request)');
+    expect(preloadSource).toContain('ipcRenderer.invoke(readWorkReportViewContextIpcChannel)');
+    expect(preloadSource).toContain('ipcRenderer.invoke(workReportCompletePrepareLeaveIpcChannel, { ...request, result })');
+    expect(preloadSource).toContain('onWorkReportPrepareLeave');
     expect(preloadSource).toContain('getOperationalLogFailureStatus');
     expect(preloadSource).toContain('onOperationalLogFailure');
     expect(preloadSource).toContain('invoicePdfPreviewIpcChannel');

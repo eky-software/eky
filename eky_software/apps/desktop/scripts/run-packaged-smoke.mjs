@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { appendFile, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
+import { setTimeout as waitForRetry } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 import {
@@ -10,6 +11,7 @@ import {
   createPackagedSmokeTimeoutMessage,
   packagedSelectorVerificationPhase,
   packagedSelectorVerificationSwitch,
+  readPackagedSmokeBackend,
   readPackagedSmokeResult,
   resolvePackagedSmokeTempPath,
   writePackagedSmokeResult,
@@ -19,6 +21,7 @@ import { preparePackagedReleaseCandidateSmoke } from './packaged-release-candida
 import { capturePackagedSmokePhaseOutput, observeSmokeOutput, prepareSmokeExceptionEvidence } from './packagedSmokeFailureEvidence.mjs';
 import { packagedSmokeTimeoutMilliseconds as smokeTimeoutMilliseconds } from './packagedSmokeLimits.mjs';
 import { inspectPackagedPilotSeries, packagedSeriesManifestVariable, requirePackagedSeriesPin } from './packagedPilotSeries.mjs';
+import { createE2eFixtureLifetime } from '../../e2e/src/environment/e2eFixtureLifetime.ts';
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const executablePath = resolve(
@@ -27,12 +30,19 @@ const executablePath = resolve(
 );
 export { smokeTimeoutMilliseconds as packagedSmokeTimeoutMilliseconds };
 export async function runPackagedSmoke({ releaseCandidateSmoke = false, legacyPreparation, workspaceRecoveryPreparation,
+  workspaceRecoveryJobLifetime,
   workspaceDeletionPreparation, workspaceDeletionExecution,
   seriesManifestSha256 = process.env[packagedSeriesManifestVariable] } = {}) {
   if (releaseCandidateSmoke && seriesManifestSha256 !== undefined) throw new Error('PACKAGED_SMOKE_PREPARATION_CONFLICT');
   if ([legacyPreparation, workspaceRecoveryPreparation, workspaceDeletionPreparation].filter(value => value !== undefined).length > 1) {
     throw new Error('PACKAGED_SMOKE_PREPARATION_CONFLICT');
   }
+  const ownedRecovery = workspaceRecoveryJobLifetime !== undefined;
+  if (ownedRecovery && (workspaceRecoveryPreparation == null || releaseCandidateSmoke || workspaceDeletionExecution !== undefined ||
+      process.env.EKY_E2E !== '1' || typeof workspaceRecoveryJobLifetime?.readRemainingWorkMilliseconds !== 'function')) {
+    throw new Error('PACKAGED_SMOKE_PREPARATION_INVALID');
+  }
+  if (ownedRecovery) requirePackagedSeriesPin({ [packagedSeriesManifestVariable]: seriesManifestSha256 });
   let deletion;
   if (workspaceDeletionPreparation !== undefined) {
     const names = ['prepareAfterRestoredExit', 'verifyAfterRecoveryExit', 'verifyAfterRestartExit'];
@@ -56,8 +66,9 @@ export async function runPackagedSmoke({ releaseCandidateSmoke = false, legacyPr
   const preparation = legacyPreparation ?? workspaceRecoveryPreparation;
   const childEnvironment = { ...process.env };
   const smokeToken = execution?.smokeToken ?? randomBytes(16).toString('hex');
+  const smokeTempDirectory = resolvePackagedSmokeTempPath(tmpdir());
   const smokeRootDirectory = resolve(
-    resolvePackagedSmokeTempPath(tmpdir()),
+    smokeTempDirectory,
     'eky-desktop-smoke',
     smokeToken,
   );
@@ -70,14 +81,20 @@ export async function runPackagedSmoke({ releaseCandidateSmoke = false, legacyPr
   let smokeSucceeded = false;
   let exceptionEvidence;
   let exceptionDelivery = 'notPrepared';
+  let recoveryArtifactIdentity, recoveryRoot;
 
   delete childEnvironment.ELECTRON_RUN_AS_NODE;
   childEnvironment.ELECTRON_ENABLE_SECURITY_WARNINGS = 'true';
   childEnvironment.EKY_DESKTOP_SMOKE_TOKEN = smokeToken;
 
   try {
-    if (seriesManifestSha256 !== undefined) await inspectPackagedPilotSeries(seriesManifestSha256);
+    if (seriesManifestSha256 !== undefined) {
+      const pilot = await inspectPackagedPilotSeries(seriesManifestSha256,
+        ownedRecovery ? { assertCurrent: assertRecoveryTime } : undefined);
+      if (ownedRecovery) recoveryArtifactIdentity = pilot.manifest.inventoryIdentity;
+    }
     await preparation?.prepare({ smokeToken, smokeRootDirectory });
+    if (ownedRecovery) await assertRecoveryRoot();
     if (releaseCandidateSmoke) {
       await preparePackagedReleaseCandidateSmoke({
         desktopDirectory: resolve(scriptDirectory, '..'),
@@ -104,7 +121,7 @@ export async function runPackagedSmoke({ releaseCandidateSmoke = false, legacyPr
     } catch {
       exceptionDelivery = 'unavailable';
       console.error('PACKAGED_SMOKE_PRIVATE_EVIDENCE_UNAVAILABLE');
-      if (execution !== undefined) throw new Error('PACKAGED_SMOKE_PRIVATE_EVIDENCE_UNAVAILABLE');
+      if (execution !== undefined || ownedRecovery) throw new Error('PACKAGED_SMOKE_PRIVATE_EVIDENCE_UNAVAILABLE');
     }
     const scenarioSwitches = legacyPreparation === undefined ? [] : ['--desktop-smoke-legacy-invoice'];
     await runSmokePhase(['--desktop-smoke', ...scenarioSwitches], 'restoreRestart', 'initial');
@@ -123,6 +140,7 @@ export async function runPackagedSmoke({ releaseCandidateSmoke = false, legacyPr
       await runSelectorVerificationPhase('selectorRestart');
       await deletion.verifyAfterRestartExit(context);
     }
+    if (ownedRecovery) await removeOwnedRecoveryRoot();
     console.log('Packaged Windows smoke check passed.');
     smokeSucceeded = true;
   } catch (error) {
@@ -131,18 +149,66 @@ export async function runPackagedSmoke({ releaseCandidateSmoke = false, legacyPr
       if (exceptionEvidence) exceptionDelivery = await exceptionEvidence.capture.waitForDelivery();
     } catch { exceptionDelivery = 'failed'; }
     try {
+      if (ownedRecovery) {
+        if (recoveryRoot === undefined) throw new Error('PACKAGED_SMOKE_JOB_UNVERIFIED');
+        await assertRecoveryRoot(false);
+      }
       await writeFile(resolve(smokeRootDirectory, 'smoke-output.private.json'), JSON.stringify({
         schemaVersion: 1, cleanup: 'notVerified', exceptionDelivery, phases: phaseOutputs.map(read => read()),
       }), { flag: 'wx', mode: 0o600 });
     } catch { console.error('PACKAGED_SMOKE_PRIVATE_EVIDENCE_UNAVAILABLE'); }
     throw error;
   } finally {
-    if (smokeSucceeded && execution === undefined) await rm(smokeRootDirectory, {
+    if (smokeSucceeded && execution === undefined && !ownedRecovery) await rm(smokeRootDirectory, {
       force: true,
       maxRetries: 20,
       recursive: true,
       retryDelay: 100,
     });
+  }
+
+  function assertRecoveryTime() {
+    const remaining = workspaceRecoveryJobLifetime.readRemainingWorkMilliseconds();
+    if (!Number.isSafeInteger(remaining) || remaining <= 0) {
+      throw new Error('PACKAGED_SMOKE_WORKFLOW_DEADLINE_EXCEEDED');
+    }
+    return remaining;
+  }
+
+  async function assertRecoveryRoot(withinDeadline = true) {
+    const { ordinaryPath } = await import('../installer/windows-acceptance-harness/workspaceEncryptedEvidence.mjs');
+    if (withinDeadline) assertRecoveryTime();
+    const { dev, ino } = await ordinaryPath(smokeTempDirectory, smokeRootDirectory, true);
+    if (withinDeadline) assertRecoveryTime();
+    if (recoveryRoot !== undefined && (recoveryRoot.dev !== dev || recoveryRoot.ino !== ino)) {
+      throw new Error('PACKAGED_SMOKE_JOB_UNVERIFIED');
+    }
+    recoveryRoot ??= { dev, ino };
+  }
+
+  async function removeOwnedRecoveryRoot() {
+    let firstRemovalFailure;
+    try {
+      // Each settled attempt relinquishes permission to delete the root again.
+      for (let attempt = 0; ; attempt++) {
+        await assertRecoveryRoot();
+        try { await rm(smokeRootDirectory, { recursive: true, maxRetries: 0 }); }
+        catch (error) {
+          firstRemovalFailure ??= { error };
+          const remaining = assertRecoveryTime();
+          if (attempt >= 20 || !['EBUSY', 'EMFILE', 'ENFILE', 'ENOTEMPTY', 'EPERM'].includes(error?.code)) throw error;
+          await waitForRetry(Math.min((attempt + 1) * 100, remaining));
+          continue;
+        }
+        assertRecoveryTime();
+        return;
+      }
+    } catch (error) {
+      if (firstRemovalFailure === undefined || firstRemovalFailure.error === error) throw error;
+      throw new AggregateError([firstRemovalFailure.error, error], 'PACKAGED_SMOKE_RECOVERY_CLEANUP_FAILED', {
+        cause: firstRemovalFailure.error,
+      });
+    }
   }
 
   async function runSelectorVerificationPhase(phase) {
@@ -154,6 +220,29 @@ export async function runPackagedSmoke({ releaseCandidateSmoke = false, legacyPr
   }
 
   async function runSmokePhase(argumentsList, expectedStage, phase) {
+    if (ownedRecovery) {
+      const { runOwnedPackagedSmokePhase } = await import('./packagedSmokeJob.mjs');
+      await assertRecoveryRoot();
+      const phaseLifetime = createE2eFixtureLifetime(smokeTimeoutMilliseconds);
+      const runNonce = randomBytes(32).toString('hex');
+      const result = await runOwnedPackagedSmokePhase({ schemaVersion: 1, phase, runNonce,
+        artifactDescriptorSha256: recoveryArtifactIdentity, startupException: exceptionEvidence !== undefined,
+      }, { environment: childEnvironment, lifetime: { readRemainingWorkMilliseconds: () => Math.min(
+        phaseLifetime.readRemainingWorkMilliseconds(), assertRecoveryTime(),
+      ) } });
+      const report = result.supervisorResult;
+      if (report?.status !== 'completed' || report.processTreeAbsent !== true || report.runNonce !== runNonce ||
+          report.artifactDescriptorSha256 !== recoveryArtifactIdentity || result.portRelease?.status !== 'verified' ||
+          result.diagnostic?.status !== 'verified') throw new Error('PACKAGED_SMOKE_JOB_UNVERIFIED');
+      const output = capturePackagedSmokePhaseOutput(result.diagnostic.phase, expectedStage);
+      phaseOutputs.push(() => output);
+      if (!output.stdout.available || !output.stdout.ended || output.stdout.partial || output.stdout.truncated ||
+          output.stdout.changed || output.stdout.readFailed || readPackagedSmokeBackend(output.stdout.text, phase) === undefined) {
+        throw new Error('PACKAGED_SMOKE_JOB_UNVERIFIED');
+      }
+      await assertRecoveryRoot();
+      return;
+    }
     if (execution !== undefined) {
       const output = await execution.runPhase(Object.freeze({ phase,
         environment: Object.freeze({ ...childEnvironment }), startupException: exceptionEvidence !== undefined }));

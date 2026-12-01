@@ -10,14 +10,14 @@ import {
 interface DesktopStartupEventOptions {
   readonly identity: DesktopOperationalIdentity;
   readonly logger: DesktopOperationalLogger;
-  readonly startedAt: number;
+  readonly startupMonotonicMs: number;
 }
 
 export function reportDesktopStarted(options: DesktopStartupEventOptions): void {
   options.logger.write(
     createDesktopOperationalEvent(
       {
-        durationMs: Date.now() - options.startedAt,
+        durationMs: Math.round(performance.now() - options.startupMonotonicMs),
         eventName: 'desktop.started',
       },
       options.identity,

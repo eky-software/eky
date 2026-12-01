@@ -327,12 +327,15 @@ Invoicing omistaa:
 - laskulla käytetyt lähettäjä- ja asiakastiedot snapshotteina, jos ne päätetään tallentaa laskulle
 - hyväksytylle laskulle tallennettavan maksutietojen snapshotin
 
-Work Orders ja Work Entries omistavat:
+Työhön liittyvät vastuut jakautuvat [moduulirajojen](../architecture/module-boundaries.md) mukaan:
 
-- työt
-- tunnit
-- mahdolliset työkohtaiset kirjaukset
-- mahdolliset työkohtaiset hintapäätökset, jos sellainen sääntö myöhemmin päätetään
+- Work Orders omistaa työmääräykset ja työn suunnittelun.
+- Work Entries omistaa itsenäiset operatiiviset työaikakirjaukset.
+- Material Entries omistaa itsenäiset materiaalitapahtumat.
+- [Work Reports](work-reports.md) omistaa työraporttiasiakirjan, dokumenttirivit ja toimistokäsittelyn.
+
+Mahdolliset työkohtaiset hintapäätökset ja niiden omistajuus sovitaan
+erikseen, jos tällainen sääntö myöhemmin päätetään.
 
 Toinen moduuli ei saa muuttaa Company Settings -dataa suoraan.
 

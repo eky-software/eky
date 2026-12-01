@@ -1,4 +1,6 @@
+import { desktopBusinessUrl } from './desktopWorkReportContext.js';
 import type { ApprovedInvoiceEmailPreview } from '@eky/api-client';
+import type { DesktopWorkReportPdfExportRequest, DesktopWorkReportPdfRequest } from './desktopWorkReportPdf.js';
 import type { WorkspaceDeletionRequest } from './desktopWorkspaceManagement.js';
 
 export interface EkyDesktopApi {
@@ -29,6 +31,15 @@ export interface EkyDesktopApi {
   ): Promise<void>;
   openInvoicePdfArchiveDirectory(): Promise<void>;
   openOperationalLogFolder(): Promise<void>;
+  openWorkReportOwnerSetup?(): Promise<unknown>;
+  configureWorkReportDesktopOAuth?(): Promise<unknown>;
+  readWorkReportViewContext?(): Promise<unknown>;
+  openWorkReportPdf?(input: DesktopWorkReportPdfRequest): Promise<unknown>;
+  saveWorkReportPdf?(input: DesktopWorkReportPdfExportRequest): Promise<unknown>;
+  onWorkReportPrepareLeave?(
+    prepare: (request: unknown) => Promise<'ready' | 'blocked'>,
+    cancel: (request: unknown) => void,
+  ): () => void;
   onOperationalLogFailure?(callback: () => void): () => void;
   retryPendingInvoicePdfArchiveTasks(): Promise<unknown>;
   renameWorkspace(input: {
@@ -400,6 +411,37 @@ export function getDesktopSupportBundleCreator(
       throw new Error('Invalid support bundle result.');
     }
     return result;
+  };
+}
+
+export type OpenWorkReportOwnerSetup = () => Promise<'confirmed' | 'confirmedWithFetch' | 'bindingConfirmedFetchUnavailable' | 'cancelled' | 'unavailable'>;
+
+export function getDesktopWorkReportOwnerSetup(
+  target: Pick<Window, 'location' | 'ekyDesktop'> = window,
+): OpenWorkReportOwnerSetup | undefined {
+  const open = target.ekyDesktop?.openWorkReportOwnerSetup;
+  if (target.location?.href !== desktopBusinessUrl || typeof open !== 'function') return undefined;
+  return async () => {
+    try {
+      const result = await open();
+      if (result === 'confirmed' || result === 'confirmedWithFetch' || result === 'bindingConfirmedFetchUnavailable' || result === 'cancelled') return result;
+    } catch { /* The bridge may close during navigation. */ }
+    return 'unavailable';
+  };
+}
+
+export type ConfigureWorkReportDesktopOAuth = () => Promise<'configured' | 'alreadyConfigured' | 'cancelled' | 'setupUnavailable'>;
+
+export function getDesktopWorkReportOAuthSetup(
+  target: Pick<Window, 'location' | 'ekyDesktop'> = window,
+): ConfigureWorkReportDesktopOAuth | undefined {
+  const choose = target.ekyDesktop?.configureWorkReportDesktopOAuth;
+  if (target.location?.href !== desktopBusinessUrl || typeof choose !== 'function') return undefined;
+  return async () => {
+    try {
+      const result = await choose();
+      return result === 'configured' || result === 'alreadyConfigured' || result === 'cancelled' ? result : 'setupUnavailable';
+    } catch { return 'setupUnavailable'; }
   };
 }
 

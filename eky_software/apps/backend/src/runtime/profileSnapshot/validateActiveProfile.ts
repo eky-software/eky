@@ -3,7 +3,6 @@ import { createReadStream, promises as fileSystem } from 'node:fs';
 import { isAbsolute, posix, resolve } from 'node:path';
 
 import type { DatabaseConnection } from '../../database/connection/createDatabaseConnection.js';
-import { readLocalRuntimeIdentity } from '../../database/localRuntimeIdentityReader.js';
 import type { MigrationHistoryInspection } from '../../database/migration/migrationMetadata.js';
 import { selectInvoiceBackupArtifactCatalogSchema } from '../../modules/invoicing/infrastructure/selectInvoiceBackupArtifactCatalogSchema.js';
 import { SqliteInvoiceBackupArtifactCatalog } from '../../modules/invoicing/infrastructure/sqliteInvoiceBackupArtifactCatalog.js';
@@ -16,6 +15,7 @@ import type {
   ActiveProfileValidationService,
 } from './profileSnapshotTypes.js';
 import { createProfileBackupIdentity } from './inspectSqliteProfileDatabase.js';
+import { validateAttestedProfileDatabaseContent } from './validateAttestedProfileDatabaseContent.js';
 
 const maximumInvoicePdfBytes = 10 * 1024 * 1024;
 const maximumProfileArtifactBytes = 20 * 1024 * 1024 * 1024;
@@ -40,17 +40,7 @@ export class CurrentActiveProfileValidationService
 
   async validateActiveProfile(): Promise<ActiveProfileValidationMetadata> {
     try {
-      const integrityResult: unknown = this.database.pragma(
-        'integrity_check',
-        { simple: true },
-      );
-      const foreignKeyFailure = this.database.prepare('PRAGMA foreign_key_check').get();
-      if (integrityResult !== 'ok' || foreignKeyFailure !== undefined) {
-        throw new Error('ACTIVE_PROFILE_VALIDATION_FAILED');
-      }
-
-      const history = this.readMigrationHistory();
-      const identity = readLocalRuntimeIdentity(this.database);
+      const { history, identity } = validateAttestedProfileDatabaseContent(this.database, this.readMigrationHistory);
       const artifacts =
         await new SqliteInvoiceBackupArtifactCatalog(
           this.database,

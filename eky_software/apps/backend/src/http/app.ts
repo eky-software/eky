@@ -7,8 +7,20 @@ import {
   type RuntimeTrust,
 } from './runtimeTrust.js';
 
+import { workReportFetchMaintenanceResponse, workReportFetchPath } from '../modules/workReports/http/workReportFetchStartRoutes.js';
+import { createWorkReportFetchRuntime } from './workReportFetchRuntime.js';
 import type { DatabaseConnection } from '../database/connection/createDatabaseConnection.js';
 import { readLocalRuntimeIdentity } from '../database/localRuntimeIdentityReader.js';
+import {
+  createConfirmedWorkReportViewReader,
+  createWorkReportsComposition,
+  type ReadConfirmedWorkReportRecipient,
+  type WorkReportPdfOwnerOptions,
+} from '../composition/workReportsComposition.js';
+import {
+  createWorkReportReceptionComposition, type OpenDesktopWorkReportOffice, type ReadDesktopWorkReportFetchGrant, type WorkReportReceptionOptions,
+} from '../composition/workReportReceptionComposition.js';
+import type { RunWorkReportReceiptRetentionBatch } from '../modules/workReports/application/workReportReceiptRetention.js';
 import { resolveMigrationsDirectory, runMigrations } from '../database/migration/runMigrations.js';
 import { MigrationRunError } from '../database/migration/migrationRunError.js';
 import {
@@ -62,10 +74,13 @@ import { SqliteCompanySettingsAuditRetention } from '../modules/companySettings/
 import { SqliteCustomerAuditRetention } from '../modules/customers/infrastructure/sqliteCustomerAuditRetention.js';
 import { SqliteInvoiceSettingsAuditRetention } from '../modules/invoicing/infrastructure/sqliteInvoiceSettingsAuditRetention.js';
 import { createProfileMaintenanceMiddleware } from './profileMaintenance.js';
+import { workReportMaintenanceResponse } from '../modules/workReports/http/workReportMutationRoutes.js';
+import { workReportPdfMaintenanceResponse, workReportPdfRoutePath } from '../modules/workReports/http/workReportPdfRoutes.js';
 import { ProfileMaintenanceState } from '../runtime/profileMaintenance/profileMaintenanceState.js';
 import { createConsistentProfileSnapshotService } from '../runtime/profileSnapshot/createConsistentProfileSnapshot.js';
 import type { ProfileSnapshotServiceRegistration } from '../runtime/profileSnapshot/profileSnapshotTypes.js';
 import { createActiveProfileInspectionContextReader } from '../runtime/profileSnapshot/activeProfileInspectionContext.js';
+import { createProfileBackupIdentity } from '../runtime/profileSnapshot/inspectSqliteProfileDatabase.js';
 import { SqliteInvoiceBackupArtifactCatalog } from '../modules/invoicing/infrastructure/sqliteInvoiceBackupArtifactCatalog.js';
 import {
   selectInvoiceBackupArtifactCatalogSchema,
@@ -73,6 +88,10 @@ import {
 } from '../modules/invoicing/infrastructure/selectInvoiceBackupArtifactCatalogSchema.js';
 
 const defaultAppVersion = '0.0.0';
+
+export type CreateWorkReportReception = (
+  options: Omit<WorkReportReceptionOptions, 'maintenance' | 'readDesktopWorkReportFetchGrant' | 'readDesktopViewRevision'>,
+) => ReturnType<typeof createWorkReportReceptionComposition>;
 
 export interface CreateAppOptions {
   appVersion?: string;
@@ -101,6 +120,15 @@ export interface CreateAppOptions {
   profileMaintenanceState?: ProfileMaintenanceState;
   profileSnapshotServiceRegistration?: ProfileSnapshotServiceRegistration;
   runtimeTrust?: RuntimeTrust;
+  registerWorkReportWorkspaceIdentity?: (identity: Readonly<{ companyId: string; profileId: string }>) => void;
+  openDesktopWorkReportOffice?: OpenDesktopWorkReportOffice;
+  readDesktopWorkReportFetchGrant?: ReadDesktopWorkReportFetchGrant;
+  readDesktopWorkReportConfirmedView?: (purpose?: 'fetch') => Readonly<{ companyId: string; profileId: string; revision: string; workspaceId?: string }> | undefined;
+  registerWorkReportFetchShutdown?: (close: () => Promise<void>) => void;
+  registerWorkReportReceptionRuntime?: (create: CreateWorkReportReception) => void;
+  confirmedWorkReportRecipient?: ReadConfirmedWorkReportRecipient;
+  workReportPdf?: WorkReportPdfOwnerOptions;
+  registerWorkReportReceiptRetention?: (runBatch: RunWorkReportReceiptRetentionBatch, checkpointOnClose?: () => void) => void;
   beforeMigrations?: (
     inspection: Readonly<MigrationStartupInspection>,
   ) => Promise<void>;
@@ -351,6 +379,38 @@ export async function createApp(
   }
 
   const localRuntimeIdentity = readLocalRuntimeIdentity(database);
+  const runtimeTrust = resolveRuntimeTrust(options.runtimeTrust);
+  const isWorkReportLocalSession = runtimeTrust.mode === 'localSession';
+  const readDesktopView = options.readDesktopWorkReportConfirmedView;
+  const readConfirmedWorkReportRecipient: ReadConfirmedWorkReportRecipient | undefined = !isWorkReportLocalSession
+    ? undefined
+    : readDesktopView === undefined ? options.confirmedWorkReportRecipient : () => {
+      const confirmed = readDesktopView();
+      if (confirmed === undefined || confirmed.companyId !== localRuntimeIdentity.companyId ||
+          confirmed.profileId !== createProfileBackupIdentity(localRuntimeIdentity.companyId)) return undefined;
+      return { databaseFilePath: database.name, companyId: confirmed.companyId, revision: confirmed.revision };
+    };
+  let fetchRuntime: ReturnType<typeof createWorkReportFetchRuntime> | undefined;
+  if (isWorkReportLocalSession) {
+    options.registerWorkReportWorkspaceIdentity?.(Object.freeze({
+      companyId: localRuntimeIdentity.companyId,
+      profileId: createProfileBackupIdentity(localRuntimeIdentity.companyId),
+    }));
+    const readGrant = options.readDesktopWorkReportFetchGrant;
+    const reception: CreateWorkReportReception = receptionOptions => createWorkReportReceptionComposition(database, {
+      ...receptionOptions,
+      maintenance: profileMaintenanceState,
+      ...(readGrant === undefined ? {} : {
+        readDesktopViewRevision: createConfirmedWorkReportViewReader(database, readConfirmedWorkReportRecipient),
+        readDesktopWorkReportFetchGrant: (scope, expectedWrite) => scope.generationId === operationalIdentity.runtimeInstanceId
+          ? readGrant(scope, expectedWrite) : Promise.resolve(undefined),
+      }),
+    });
+    options.registerWorkReportReceptionRuntime?.(reception);
+    fetchRuntime = createWorkReportFetchRuntime(database, operationalIdentity.runtimeInstanceId,
+      profileMaintenanceState, readConfirmedWorkReportRecipient, options, reception);
+    options.registerWorkReportFetchShutdown?.(fetchRuntime.close);
+  }
   const app = new Hono<BackendEnvironment>();
   app.onError((error, context) =>
     handleUnexpectedHttpError(error, context, options.httpRequestFailureObserver),
@@ -366,10 +426,18 @@ export async function createApp(
       operationalLogger,
     }),
   );
+  app.use(workReportFetchPath + '/*', async (context, next) => {
+    context.header('Cache-Control', 'no-store');
+    await next();
+  });
+  app.use(workReportPdfRoutePath, async (context, next) => {
+    context.header('Cache-Control', 'no-store');
+    await next();
+  });
   app.use(
     '*',
     createRuntimeTrustMiddleware(
-      resolveRuntimeTrust(options.runtimeTrust),
+      runtimeTrust,
       localRuntimeIdentity,
       {
         invalidSession(correlationId) {
@@ -387,7 +455,8 @@ export async function createApp(
       },
     ),
   );
-  app.use('*', createProfileMaintenanceMiddleware(profileMaintenanceState));
+  app.use('*', createProfileMaintenanceMiddleware(profileMaintenanceState, context =>
+    workReportPdfMaintenanceResponse(context) ?? workReportFetchMaintenanceResponse(context) ?? workReportMaintenanceResponse(context)));
 
   app.get('/health', (context) => {
     return context.json({ status: 'ok' });
@@ -417,8 +486,18 @@ export async function createApp(
     companySettingsComposition.assertEmailSecretOperationsSettled,
   );
 
+  if (fetchRuntime) app.route('/', fetchRuntime.routes);
   app.route('/', customersComposition.routes);
   app.route('/', companySettingsComposition.routes);
+  app.route('/', createWorkReportsComposition(database,
+    readConfirmedWorkReportRecipient,
+    isWorkReportLocalSession && options.registerWorkReportReceiptRetention !== undefined ? {
+      identity: localRuntimeIdentity,
+      maintenance: profileMaintenanceState,
+      register: options.registerWorkReportReceiptRetention,
+    } : undefined,
+    isWorkReportLocalSession ? options.workReportPdf : undefined,
+  ));
 
   const invoicingComposition = createInvoicingComposition({
     schema: invoiceCatalogSchema,

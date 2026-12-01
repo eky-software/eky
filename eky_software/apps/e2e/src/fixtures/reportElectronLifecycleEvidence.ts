@@ -24,7 +24,7 @@ export interface ElectronCleanupResult {
 }
 
 export interface ElectronPreparationFailureEvidence {
-  readonly stage: 'workspaceBackup' | 'legacyInvoiceProfile';
+  readonly stage: 'workspaceBackup' | 'legacyInvoiceProfile' | 'workReportProfile';
   readonly backend: E2eBackendStartupFailureEvidence | null;
 }
 

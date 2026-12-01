@@ -27,6 +27,8 @@ async function fixture() {
   roots.push(root);
   const emptyDirectory = join(root, 'empty-build-directory');
   const emptyFile = join(root, 'empty-build-file.js');
+  const backendStage = join(root, 'backend-stage');
+  await mkdir(backendStage);
   const nativeStage = join(root, 'native-stage');
   const runtimeStage = join(root, 'runtime-stage');
   await mkdir(emptyDirectory);
@@ -44,9 +46,11 @@ async function fixture() {
     ['apps/desktop/dist/preload', emptyDirectory],
     ['apps/desktop/dist/profileBackup/passwordWindow/backupPasswordPreload.cjs', emptyFile],
     ['apps/web/dist', emptyDirectory],
-    ['apps/desktop/e2e-backend-stage', emptyDirectory],
+    ['apps/desktop/e2e-backend-stage', backendStage],
     ['apps/desktop/e2e-inspection-native-stage', nativeStage],
     ['apps/desktop/dist/runtime', runtimeStage],
+    ...['main/protocolPolicy', 'workspaces/registry/workspaceIdValidation', 'workspaces/registry/workspaceRegistryError',
+      'workspaces/registry/workspaceRegistryValueShape'].map(name => [`apps/desktop/dist/${name}.js`, emptyFile]),
     ...['secrets', 'invoicePdfArchive'].map(name => [`apps/desktop/dist/${name}`, emptyDirectory]),
     ...['electronProfileSnapshotBrokerTransport', 'profileSnapshotBrokerBackend',
       'profileSnapshotBrokerProtocol', 'profileSnapshotBrokerTransport']
@@ -73,7 +77,7 @@ async function fixture() {
       runtimeConfigPath: join(workerRoot, 'runtime.json'),
     };
   }
-  return { bytes, nativeStage, runtimeStage, paths };
+  return { backendStage, bytes, nativeStage, runtimeStage, paths };
 }
 
 describe('Electron E2E inspection resource isolation', () => {
@@ -116,6 +120,11 @@ describe('Electron E2E inspection resource isolation', () => {
     const config = JSON.parse(fileSystem.readFileSync(runtime.configPath, 'utf8')) as {
       paths: { applicationPath: string; resourcesPath: string };
     };
+    const desktopRuntime = join(config.paths.resourcesPath, 'desktop-runtime');
+    for (const module of ['main/protocolPolicy.js', 'workspaces/registry/workspaceIdValidation.js',
+      'workspaces/registry/workspaceRegistryError.js', 'workspaces/registry/workspaceRegistryValueShape.js']) {
+      expect(fileSystem.readFileSync(join(desktopRuntime, module), 'utf8')).toBe('export {};\n');
+    }
     for (const name of ['profileInspectionRunner', 'profileInspectionMessages', 'workspaceProcessReservation']) {
       const source = join(f.runtimeStage, `${name}.js`);
       const applicationFile = join(config.paths.applicationPath, 'dist', 'runtime', `${name}.js`);
@@ -127,6 +136,29 @@ describe('Electron E2E inspection resource isolation', () => {
       fileSystem.writeFileSync(applicationFile, 'export const changed = true;\n');
       expect(fileSystem.readFileSync(source)).toEqual(original);
       expect(fileSystem.readFileSync(backendFile)).toEqual(original);
+    }
+  });
+
+  it('stages fresh backend resources on restart when the deployment contains a pnpm link', async () => {
+    const f = await fixture();
+    const paths = f.paths('restart');
+    const installed = join(f.backendStage, 'installed-module');
+    await mkdir(installed);
+    await writeFile(join(installed, 'index.js'), 'export {};');
+    fileSystem.symlinkSync(installed, join(f.backendStage, 'module'), process.platform === 'win32' ? 'junction' : 'dir');
+    const launch = { backendPort: 12345, paths, scenarioId: 'backend-link-restart' };
+    const first = createElectronE2eRuntime(launch);
+    const config = () => JSON.parse(fileSystem.readFileSync(first.configPath, 'utf8')) as {
+      paths: { resourcesPath: string; userDataPath: string };
+    };
+    const old = config().paths;
+    const second = createElectronE2eRuntime({ ...launch, backendPort: 12346, afterRuntimeShutdown: true });
+    const fresh = config().paths;
+    expect(second.runtimeInstanceId).not.toBe(first.runtimeInstanceId);
+    expect(fresh.userDataPath).toBe(old.userDataPath);
+    expect(fresh.resourcesPath).not.toBe(old.resourcesPath);
+    for (const root of [old.resourcesPath, fresh.resourcesPath]) {
+      expect(fileSystem.readFileSync(join(root, 'backend/module/index.js'), 'utf8')).toBe('export {};');
     }
   });
 

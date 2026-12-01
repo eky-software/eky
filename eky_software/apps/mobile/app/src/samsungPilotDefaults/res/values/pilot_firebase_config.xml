@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Private Samsung builds supply these resources from the ignored pilot directory. -->
+    <string name="pilot_firebase_app_id" translatable="false" />
+    <string name="pilot_firebase_api_key" translatable="false" />
+    <string name="pilot_firebase_project_id" translatable="false" />
+    <string name="pilot_google_web_client_id" translatable="false" />
+    <string name="pilot_expected_company_id" translatable="false" />
+</resources>

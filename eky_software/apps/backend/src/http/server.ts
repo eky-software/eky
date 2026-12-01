@@ -1,8 +1,10 @@
 import { serve, type ServerType } from '@hono/node-server';
 import type { Socket } from 'node:net';
 
-import { createApp, type CreateAppOptions } from './app.js';
+import { createApp, type CreateAppOptions, type CreateWorkReportReception } from './app.js';
 import type { RuntimeTrust } from './runtimeTrust.js';
+import type { RunWorkReportReceiptRetentionBatch } from '../modules/workReports/application/workReportReceiptRetention.js';
+import { createWorkReportReceiptRetentionSchedule } from '../runtime/workReportReceiptRetentionSchedule.js';
 export { CompanyEmailSecretStoreError } from '../modules/companySettings/ports/companyEmailSecretStoreError.js';
 import { createBackendOperationalEvent } from '../observability/createOperationalEvent.js';
 import { createBackendOperationalLogger } from '../observability/infrastructure/createBackendOperationalLogger.js';
@@ -50,6 +52,7 @@ export interface StartedServer {
   close(): Promise<void>;
   hostname: string;
   port: number;
+  readonly createWorkReportReception?: CreateWorkReportReception;
 }
 
 function closeServer(server: ServerType): Promise<void> {
@@ -94,7 +97,11 @@ export async function startServer(
   }
 
   let assertEmailSecretOperationsSettled: (() => void) | undefined;
+  let closeWorkReportFetch: (() => Promise<void>) | undefined;
   let closeDiagnosticReader: (() => Promise<void>) | undefined;
+  let runReceiptRetentionBatch: RunWorkReportReceiptRetentionBatch | undefined;
+  let checkpointReceiptElapsedOnClose: (() => void) | undefined;
+  let createWorkReportReception: CreateWorkReportReception | undefined;
   const app = await createApp({
     ...appOptions,
     registerCompanyEmailSecretShutdown(assertSettled) {
@@ -105,11 +112,24 @@ export async function startServer(
       closeDiagnosticReader = close;
       appOptions.registerDiagnosticShutdown?.(close);
     },
+    registerWorkReportReceiptRetention(runBatch, checkpointOnClose) {
+      runReceiptRetentionBatch = runBatch;
+      checkpointReceiptElapsedOnClose = checkpointOnClose;
+    },
+    registerWorkReportFetchShutdown(close) {
+      closeWorkReportFetch = close;
+      appOptions.registerWorkReportFetchShutdown?.(close);
+    },
+    registerWorkReportReceptionRuntime(create) {
+      if (appOptions.readDesktopWorkReportFetchGrant !== undefined) createWorkReportReception = create;
+      appOptions.registerWorkReportReceptionRuntime?.(create);
+    },
   });
 
   return new Promise((resolveStart, rejectStart) => {
     const unusedConnections = new Set<Socket>();
     let closing = false;
+    let receiptRetention: ReturnType<typeof createWorkReportReceiptRetentionSchedule> | undefined;
     const server = serve(
       {
         fetch: app.fetch,
@@ -126,18 +146,33 @@ export async function startServer(
             operationalIdentity,
           ),
         );
+        if (runReceiptRetentionBatch !== undefined) {
+          receiptRetention = createWorkReportReceiptRetentionSchedule({
+            runBatch: runReceiptRetentionBatch,
+            observeDeferred(reasonCode) {
+              operationalLogger.write(createBackendOperationalEvent({
+                eventName: 'workReportReceipt.retentionDeferred',
+                errorCode: reasonCode,
+              }, operationalIdentity));
+            },
+          });
+          receiptRetention.start();
+        }
         resolveStart({
           async close() {
             const shutdownStartedAt = Date.now();
+            closing = true;
+            const receiptRetentionClosed = receiptRetention?.close();
             operationalLogger.write(
               createBackendOperationalEvent(
                 { eventName: 'backend.shutdownStarted' },
                 operationalIdentity,
               ),
             );
-            closing = true;
             const closed = Promise.allSettled([
+              closeWorkReportFetch?.(),
               closeServer(server),
+              receiptRetentionClosed,
               Promise.resolve().then(() => {
                 if (closeDiagnosticReader === undefined) throw new Error('DIAGNOSTIC_READER_SHUTDOWN_UNAVAILABLE');
                 return closeDiagnosticReader();
@@ -152,6 +187,14 @@ export async function startServer(
               throw new Error('COMPANY_EMAIL_SECRET_SHUTDOWN_UNAVAILABLE');
             }
             assertEmailSecretOperationsSettled();
+            try {
+              checkpointReceiptElapsedOnClose?.();
+            } catch {
+              operationalLogger.write(createBackendOperationalEvent({
+                eventName: 'workReportReceipt.retentionDeferred',
+                errorCode: 'WR_RECEIPT_RETENTION_FAILED',
+              }, operationalIdentity));
+            }
             operationalLogger.write(
               createBackendOperationalEvent(
                 {
@@ -164,6 +207,7 @@ export async function startServer(
           },
           hostname,
           port: info.port,
+          ...(createWorkReportReception === undefined ? {} : { createWorkReportReception }),
         });
       },
     );
@@ -185,7 +229,11 @@ export async function startServer(
         }
       });
     });
-    server.once('error', rejectStart);
+    server.once('error', error => {
+      void closeWorkReportFetch?.();
+      void receiptRetention?.close();
+      rejectStart(error);
+    });
   });
 }
 

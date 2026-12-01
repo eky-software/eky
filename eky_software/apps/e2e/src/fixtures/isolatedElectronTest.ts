@@ -60,6 +60,10 @@ import { reportFixtureProcessOutput, reportStartupProcessOutput } from './report
 import type { FirstStartProofCapture } from '../../../desktop/e2e/workspaceFirstStartProofObservation.js';
 import { recordElectronEvidenceFailure } from '../../scripts/electronLifecycleProjection.mjs';
 import { createLegacyInvoiceProfile, type LegacyInvoiceProfile } from '../data/createLegacyInvoiceProfile.js';
+import { createWorkReportWorkspaceA } from '../data/createWorkReportProfile.js';
+import { receiveWorkReportJointDemo } from '../data/receiveWorkReportJointDemo.js';
+import { readWorkReportJointOfficeControl } from '../data/workReportJointHandoff.js';
+import { e2eWorkReportJointDemoScenario, isE2eWorkReportRecipientScenario } from '../../../backend/e2e/e2eWorkReportRecipient.js';
 import {
   reportElectronLifecycleEvidence,
   type ElectronCleanupResult,
@@ -89,7 +93,7 @@ export interface IsolatedElectronHarness {
     previousRuntimeInstanceId: string;
     previousSessionSecret: string;
   }>;
-  restart(): Promise<{
+  restart(options?: { afterStop?: () => void }): Promise<{
     previousRuntimeInstanceId: string;
     previousSessionSecret: string;
   }>;
@@ -97,6 +101,7 @@ export interface IsolatedElectronHarness {
   runtime: ElectronE2eRuntime;
   workspaceBackupFixture?: Readonly<ElectronWorkspaceBackupFixture>;
   legacyInvoiceProfile?: Readonly<LegacyInvoiceProfile>;
+  jointWorkReportOriginals?: Awaited<ReturnType<typeof receiveWorkReportJointDemo>>;
 }
 
 interface IsolatedElectronFixtures {
@@ -115,6 +120,7 @@ interface IsolatedElectronOptions {
     | 'workspaceBackupReplacement';
   e2eWorkspaceBackupFixture: 'activeReplacement' | 'none' | 'synthetic';
   e2eLegacyInvoiceProfile: 'none' | 'sent';
+  e2eWorkReportProfile: 'none' | 'received' | 'jointDemo' | 'fetch';
   e2eSelectorProfile: 'none' | ElectronSelectorProfileState;
 }
 
@@ -135,6 +141,7 @@ export const test = base.extend<
   e2eNativeOpenDialogPurpose: ['invoicePdfArchive', { option: true }],
   e2eWorkspaceBackupFixture: ['none', { option: true }],
   e2eLegacyInvoiceProfile: ['none', { option: true }],
+  e2eWorkReportProfile: ['none', { option: true }],
   e2eSelectorProfile: ['none', { option: true }],
   e2eElectron: async (
     {
@@ -146,6 +153,7 @@ export const test = base.extend<
       e2eNativeOpenDialogPurpose,
       e2eWorkspaceBackupFixture,
       e2eLegacyInvoiceProfile,
+      e2eWorkReportProfile,
       e2eSelectorProfile,
     },
     use,
@@ -156,6 +164,20 @@ export const test = base.extend<
       e2eContainmentTimeoutMilliseconds === undefined ? testInfo.timeout : e2eContainmentTimeoutMilliseconds,
     );
     const scenarioId = readE2eScenarioId(testInfo.title);
+    const fetchScenario = scenarioId === 'DESK-WORK-REPORT-FETCH-001';
+    if (fetchScenario !== (e2eWorkReportProfile === 'fetch')) throw new Error('WORK_REPORT_FETCH_SCENARIO_REQUIRED');
+    const jointDemo = e2eWorkReportProfile === 'jointDemo';
+    if (jointDemo !== (scenarioId === e2eWorkReportJointDemoScenario)) {
+      throw new Error('WR_JOINT_SCENARIO_REQUIRED');
+    }
+    const jointInput = jointDemo ? readWorkReportJointOfficeControl() : undefined;
+    if (e2eWorkReportProfile !== 'none' &&
+      ((!fetchScenario && !isE2eWorkReportRecipientScenario(scenarioId)) ||
+        e2eLegacyInvoiceProfile !== 'none' ||
+        e2eWorkspaceBackupFixture !== 'none' || e2eSelectorProfile !== 'none' ||
+        e2eElectronStartupMode !== 'normal' || e2eBackendStartupFault !== 'none')) {
+      throw new Error('WORK_REPORT_PROFILE_FIXTURE_CONFLICT');
+    }
     const runRoot = createE2eRunRoot();
     const paths = createE2eWorkerPaths(runRoot, scenarioId);
     if (e2eLegacyInvoiceProfile !== 'none' && e2eWorkspaceBackupFixture !== 'none') {
@@ -253,6 +275,24 @@ export const test = base.extend<
         });
       },
     });
+    const workReportRecipient = e2eWorkReportProfile === 'none' ? undefined
+      : await prepareElectronFixture({
+        stage: 'workReportProfile',
+        prepare: () => createWorkReportWorkspaceA({
+          backendConfigPath: paths.runtimeConfigPath,
+          runRoot,
+          userDataPath: runtime.userDataPath,
+          startEmpty: jointDemo || fetchScenario,
+        }),
+        async report(preparation) {
+          await reportElectronLifecycleEvidence(testInfo, {
+            launch: [],
+            observationsTruncated: false,
+            cleanup: { api: 'notStarted', runtime: 'notStarted', port: 'notStarted', runRoot: 'retained' },
+            preparation,
+          });
+        },
+      });
     let api: APIRequestContext | undefined;
     let electronApp: ElectronApplication | undefined;
     let windowsBridge: OwnedWindowsElectronBridge | undefined;
@@ -405,6 +445,12 @@ export const test = base.extend<
     }
 
     try {
+      const jointWorkReportOriginals = jointInput !== undefined && workReportRecipient !== undefined
+        ? await receiveWorkReportJointDemo({
+          ...jointInput, recipient: workReportRecipient, runRoot,
+          signal: AbortSignal.timeout(lifetime.readRemainingWorkMilliseconds()),
+        })
+        : undefined;
       if (e2eSelectorProfile !== 'none') {
         await prepareElectronSelectorProfile(
           { runRoot, userDataPath: runtime.userDataPath, state: e2eSelectorProfile },
@@ -417,6 +463,7 @@ export const test = base.extend<
       async function prepareNextRuntime(): Promise<void> {
         backendPort = await reserveLoopbackPort();
         runtime = createElectronE2eRuntime({
+          ...(fetchScenario ? { afterRuntimeShutdown: true } : {}),
           startupMode: e2eElectronStartupMode,
           backendPort,
           backendStartupFault: e2eBackendStartupFault,
@@ -527,13 +574,14 @@ export const test = base.extend<
           await launchNextRuntime();
           return { previousRuntimeInstanceId, previousSessionSecret };
         },
-        async restart() {
+        async restart(options) {
           const previousRuntimeInstanceId = runtime.runtimeInstanceId;
           const previousSessionSecret = runtime.sessionSecret;
 
           await harness.api.dispose();
           await closeCurrentRuntime();
           await releaseCurrentPort();
+          options?.afterStop?.();
           await launchNextRuntime();
 
           return { previousRuntimeInstanceId, previousSessionSecret };
@@ -541,6 +589,7 @@ export const test = base.extend<
         runRoot,
         runtime,
         ...(legacyInvoiceProfile === undefined ? {} : { legacyInvoiceProfile }),
+        ...(jointWorkReportOriginals === undefined ? {} : { jointWorkReportOriginals }),
         ...(workspaceBackupFixture === undefined
           ? {}
           : { workspaceBackupFixture }),

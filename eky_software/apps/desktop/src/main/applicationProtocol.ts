@@ -2,13 +2,21 @@ import { readFile } from 'node:fs/promises';
 
 import { net, protocol } from 'electron';
 
+import { createDesktopOperationalEvent } from '../observability/createDesktopOperationalEvent.js';
+import type { DesktopOperationalIdentity } from '../observability/desktopOperationalEvent.js';
+import type { DesktopOperationalLogger } from '../observability/desktopOperationalLogger.js';
 import {
   createBackendRequestHeaders,
   createBackendResponseHeaders,
   getStaticContentType,
+  getWorkReportFetchRequestLimit,
+  getWorkReportReadResponseLimit,
+  getWorkReportSaveRequestLimit,
   isAllowedBackendRequest,
+  isCanonicalWorkReportUuid,
   maximumBackendRequestBodyBytes,
   resolveStaticResourcePath,
+  workReportSaveResponseLimit,
 } from './protocolPolicy.js';
 import {
   readSmtpTestPreparationConfirmation,
@@ -20,6 +28,8 @@ import {
   type InvoiceEmailPreparationConfirmation,
 } from './invoiceEmailConfirmation.js';
 import type { BackendRequestAdmission } from './backendRequestQuiescence.js';
+import { proxyWorkReportRequest, workReportTransportError, workReportViewContextHeaderName } from './workReportReadProtocol.js';
+import type { CaptureWorkReportViewContext } from './workReportViewContext.js';
 
 const contentSecurityPolicy = [
   "default-src 'self'",
@@ -38,6 +48,13 @@ interface BusinessApplicationProtocolOptions {
   mode?: 'business';
   backendOrigin: string;
   backendRequestAdmission?: BackendRequestAdmission;
+  captureWorkReportViewContext?: CaptureWorkReportViewContext;
+  captureWorkReportFetchSignal?: (viewContext: string) => AbortSignal | undefined;
+  captureWorkReportOpeningDocument?: (viewContext: string) => string | undefined;
+  workReportReadDiagnostics?: {
+    identity: DesktopOperationalIdentity;
+    logger: DesktopOperationalLogger;
+  };
   confirmSmtpTestPreparation?(
     preparation: SmtpTestPreparationConfirmation,
   ): Promise<boolean>;
@@ -225,6 +242,35 @@ export function registerApplicationProtocol(
       if (options.mode === 'selector') {
         return jsonError(503, 'Avaa yritys ennen tämän toiminnon käyttämistä.');
       }
+      const workReportReadLimit = getWorkReportReadResponseLimit(request.method, requestUrl.pathname);
+      const workReportSaveLimit = getWorkReportSaveRequestLimit(request.method, requestUrl.pathname);
+      const fetchLimit = getWorkReportFetchRequestLimit(request.method, requestUrl.pathname);
+      const boundedBodyLimit = workReportSaveLimit ?? fetchLimit;
+      const workReportResponseLimit = workReportReadLimit ??
+        (boundedBodyLimit === undefined ? undefined : workReportSaveResponseLimit);
+      let fetchContextSignal: AbortSignal | undefined;
+      let openingDocument: string | undefined;
+      let isWorkReportContextCurrent: (() => boolean) | undefined;
+      if (workReportResponseLimit !== undefined) {
+        if (requestUrl.protocol !== 'eky:' || requestUrl.host !== 'app' || requestUrl.username || requestUrl.password) {
+          return new Response('Not found', { status: 404 });
+        }
+        // Fetch coalesces duplicate headers; the joined value cannot be a canonical UUID.
+        const viewContext = request.headers.get(workReportViewContextHeaderName);
+        if (!isCanonicalWorkReportUuid(viewContext)) return workReportTransportError('WR_INVALID_REQUEST');
+        isWorkReportContextCurrent = options.captureWorkReportViewContext?.(viewContext);
+        if (isWorkReportContextCurrent === undefined) return workReportTransportError('WR_CONTEXT_CHANGED');
+        if (fetchLimit !== undefined) {
+          fetchContextSignal = options.captureWorkReportFetchSignal?.(viewContext);
+          if (!fetchContextSignal || fetchContextSignal.aborted) return workReportTransportError('WR_CONTEXT_CHANGED');
+        }
+        if (request.method === 'POST' && requestUrl.pathname === '/work-report-fetches') {
+          openingDocument = options.captureWorkReportOpeningDocument?.(viewContext);
+        }
+        if (boundedBodyLimit !== undefined && (requestUrl.href.includes('?') || requestUrl.href.includes('#'))) {
+          return workReportTransportError('WR_INVALID_REQUEST');
+        }
+      }
       const requestLease = options.backendRequestAdmission?.begin(
         request.method,
       );
@@ -232,6 +278,12 @@ export function registerApplicationProtocol(
         options.backendRequestAdmission !== undefined &&
         requestLease === undefined
       ) {
+        if (fetchLimit !== undefined) {
+          return workReportTransportError(fetchLimit > 0 ? 'WR_FETCH_UNAVAILABLE' : 'WR_FETCH_STATUS_UNAVAILABLE');
+        }
+        if (workReportSaveLimit !== undefined && request.method !== 'GET') {
+          return workReportTransportError('WR_WRITE_UNAVAILABLE');
+        }
         return jsonError(503, 'Paikallinen palvelu valmistautuu vaihtoon.');
       }
       const targetUrl = new URL(
@@ -240,6 +292,27 @@ export function registerApplicationProtocol(
       );
 
       try {
+        if (workReportResponseLimit !== undefined && isWorkReportContextCurrent !== undefined) {
+          const { response, failure } = await proxyWorkReportRequest(
+            request, options.runtimeSessionSecret, targetUrl, workReportResponseLimit, isWorkReportContextCurrent,
+            boundedBodyLimit, openingDocument, fetchContextSignal,
+          );
+          if (!isWorkReportContextCurrent() || fetchContextSignal?.aborted) {
+            void response.body?.cancel().catch(() => undefined);
+            return workReportTransportError('WR_CONTEXT_CHANGED');
+          }
+          const diagnostics = options.workReportReadDiagnostics;
+          if (failure !== undefined && !request.signal.aborted && diagnostics !== undefined) {
+            try {
+              diagnostics.logger.write(createDesktopOperationalEvent({
+                eventName: 'workReportRead.transportFailed', ...failure,
+              }, diagnostics.identity));
+            } catch {
+              // Diagnostics must not replace the response or affect request admission.
+            }
+          }
+          return response;
+        }
         return await proxyBackendRequest(
           request,
           options.runtimeSessionSecret,

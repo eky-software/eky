@@ -43,7 +43,7 @@ test('real memory channel validates seven new sessions and rejects every retaine
     try {
       const result = await runPackagedDesktopStartupProof({
         configuration: { controlFormatVersion: 1, sessionProbeNonce: channel.nonce, phase },
-        controllerAvailable: true, identity, startedAt: Date.now(),
+        controllerAvailable: true, identity, startupMonotonicMs: performance.now(),
         logger: { write(event) { assert.equal(sessionValidated, true); events.push(event); } },
         async validateSession() {
           await client(channel, phase, current, identity.runtimeInstanceId);

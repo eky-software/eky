@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import {
   chmod,
-  cp,
+  copyFile,
   lstat,
   mkdir,
   mkdtemp,
@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { readMigrationManifest } from '../../database/migration/migrationManifest.js';
 import { runMigrations } from '../../database/migration/runMigrations.js';
 import { ProfileMaintenanceState } from '../profileMaintenance/profileMaintenanceState.js';
 import {
@@ -230,23 +231,11 @@ describe('SQLite profile snapshot', () => {
       new URL('../../database/migrations/', import.meta.url),
     );
     const stagingRoot = join(root, 'staging');
-    await cp(currentMigrationsDirectory, historicalMigrationsDirectory, {
-      recursive: true,
-    });
-    const migrationNames = (
-      await readdir(historicalMigrationsDirectory, {
-        withFileTypes: true,
-      })
-    )
-      .filter((entry) => entry.isFile() && entry.name.endsWith('.sql'))
-      .map((entry) => entry.name)
-      .sort();
-    const latestMigration = migrationNames.at(-1);
-    expect(latestMigration).toBeDefined();
-    if (latestMigration === undefined) {
-      throw new Error('TEST_HISTORICAL_MIGRATION_MISSING');
+    await mkdir(historicalMigrationsDirectory);
+    for (const { fileName } of readMigrationManifest(currentMigrationsDirectory)) {
+      if (fileName > '039_add_invoice_content_revisions.sql') break;
+      await copyFile(join(currentMigrationsDirectory, fileName), join(historicalMigrationsDirectory, fileName));
     }
-    await rm(join(historicalMigrationsDirectory, latestMigration));
     await mkdir(stagingRoot, { mode: 0o700 });
     await chmod(stagingRoot, 0o700);
 

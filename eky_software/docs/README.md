@@ -39,6 +39,7 @@ Valitse tarvittavat reitit: [yhteiset lähteet](#yhteiset-lähteet),
 [moduulit](#moduulit), [diagnostiikka](#diagnostiikka),
 [backup ja palautus](#backup-ja-palautus), [asennin](#asennin),
 [testaus](#testaus), [rakenne](#rakenne), [runtime ja identiteetti](#runtime-ja-identiteetti),
+[työraportit, pilvivälitys ja Android](#työraportit-pilvivälitys-ja-android),
 [tietokanta](#tietokanta), [asiakkaat ja web](#asiakkaat-ja-web),
 [Oma yritys](#oma-yritys), [laskutus](#laskutus),
 [siivous ja julkaisu](#siivous-ja-julkaisu), [UI ja virheet](#ui-ja-virheet).
@@ -186,6 +187,33 @@ PDFKitin yhteensopivuuden todentamista, lue myös
 Jos työ koskee Electron-version, `better-sqlite3`-version, N-API-paketoinnin
 tai desktopin native-runtimen yhteensopivuuden muuttamista, lue lisäksi
 [architecture/electron-43-better-sqlite3-13-compatibility-plan.md](architecture/electron-43-better-sqlite3-13-compatibility-plan.md).
+
+### Työraportit, pilvivälitys ja Android
+
+Aloita [Työraporttien suunnitelmasta](architecture/work-reports/README.md).
+Valitse toteutusalueen mukaan
+[Android-projektin sijainti (ADR-0012)](decisions/ADR-0012-android-app-project-location.md),
+[pilvivälityksen Firebase-valinta (ADR-0013)](decisions/ADR-0013-work-reports-cloud-relay.md)
+tai [desktopin Työraportit-moduuli (ADR-0014)](decisions/ADR-0014-desktop-work-reports-module.md).
+Ympäristökohtaisessa käyttöönotossa ja ylläpidossa lue myös sovellusjuuren
+`.eky-local/work-reports/README.md`, jos se on saatavilla tässä työpuussa.
+Hyväksyttyä moduulirajaa omistaa [Work Reports](modules/work-reports.md);
+paikallista mallia ja vastaanottoa tarkentavat suunnittelukansion omat dokumentit.
+Lue vaikutusalueen mukaan [moduuli ja desktop](architecture/work-reports/module-and-desktop.md),
+[pilvivälitys](architecture/work-reports/cloud-relay.md) ja
+[Android](architecture/work-reports/android.md) ja sen hyväksytty
+[offline-jonon ja pilvikuittauksen sopimus](architecture/work-reports/android-delivery.md).
+Desktopin [SQLite ja palautus](architecture/work-reports/desktop-storage-and-recovery.md) on hyväksytty.
+Myös [desktopin näkymät ja elinkaari](architecture/work-reports/desktop-views-and-lifecycle.md)
+sekä [nimi-/profiilimalli](architecture/work-reports/android.md#oma-nimi-profiili-ja-raportin-tekijänimi) on hyväksytty.
+Myös [PDF:n tekninen sopimus](architecture/work-reports/pdf-preview-contract.md) on hyväksytty:
+muodostus vain Avaa PDF -painalluksesta, esikatselu vain muistissa,
+ei automaattista laskuarkistokopiota. [Koko ketjun katselmus](architecture/work-reports/README.md#koko-ketjun-katselmus) kokoaa yhteisen esimerkin ja pilotin mitoitustarkistuksen.
+Noudata lisäksi yllä olevia
+rakenne-, runtime- ja identiteettireittejä sekä tarvittaessa tietokanta- ja
+backup-reittejä. Jos suunnittelet myöhempää laskutusliitosta, lue myös
+[laskutuksen työnkulkurajat](architecture/invoicing-workflow-boundaries.md)
+ja [Invoicingin vastuut](modules/invoicing.md).
 
 ### Tietokanta
 

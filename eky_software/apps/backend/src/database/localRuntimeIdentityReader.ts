@@ -13,6 +13,14 @@ interface LocalRuntimeIdentityRow {
 export function readLocalRuntimeIdentity(
   database: DatabaseConnection,
 ): LocalRuntimeIdentity {
+  const identity = findLocalRuntimeIdentity(database);
+  if (identity === undefined) throw new Error('Local runtime identity is not configured.');
+  return identity;
+}
+
+export function findLocalRuntimeIdentity(
+  database: DatabaseConnection,
+): LocalRuntimeIdentity | undefined {
   const row = database
     .prepare<[], LocalRuntimeIdentityRow>(
       `
@@ -23,9 +31,7 @@ export function readLocalRuntimeIdentity(
     )
     .get();
 
-  if (row === undefined) {
-    throw new Error('Local runtime identity is not configured.');
-  }
+  if (row === undefined) return undefined;
 
   return createLocalRuntimeIdentity({
     actorId: row.actor_id,

@@ -361,8 +361,12 @@ test('preparation delegates to existing build and staging owners', () => {
     desktop.scripts['e2e:prepare-electron-runtime'],
     'pnpm exec install-electron --no && node scripts/assert-electron-development-runtime.mjs',
   );
-  assert.equal(backend.scripts['e2e:build'],
-    'node scripts/clean-e2e-dist.mjs && tsc -p tsconfig.e2e.json && node scripts/copy-e2e-migrations.mjs');
+  assert.equal(backend.scripts['e2e:build'], [
+    'node scripts/clean-e2e-dist.mjs',
+    'tsc -p tsconfig.e2e.json',
+    'node scripts/copy-e2e-migrations.mjs',
+    'node scripts/copy-work-report-pdf-fonts.mjs e2e-dist/src',
+  ].join(' && '));
 });
 
 test('initial and restarted Electron API contexts use the already verified real backend port', () => {

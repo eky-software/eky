@@ -7,6 +7,7 @@ import type {
 } from 'electron';
 
 import type { DesktopReleaseInfo } from '../release/desktopReleaseInfo.js';
+import { runWithWorkReportLeave, type PrepareWorkReportLeave } from '../main/workReportPrepareLeave.js';
 import type { LocalUpdateHandoffCoordinator } from './localUpdateHandoffCoordinator.js';
 import type {
   LocalUpdatePackageCache,
@@ -37,6 +38,7 @@ const forbiddenErrorCode = 'LOCAL_UPDATE_OPERATION_FORBIDDEN';
 const failedErrorCode = 'LOCAL_UPDATE_OPERATION_FAILED';
 
 interface LocalUpdateSelectionCapabilityOptions {
+  captureWorkReportRestart?(): PrepareWorkReportLeave | undefined;
   cache: Pick<
     LocalUpdatePackageCache,
     'discardCandidate' | 'getPackageStatus' | 'stageSelectedPackage'
@@ -114,7 +116,8 @@ export function createLocalUpdateSelectionCapability(
   );
   registerHandler(
     confirmLocalUpdateIpcChannel,
-    async (): Promise<LocalUpdateConfirmationResult> => {
+    async (_feedback, assertCurrent): Promise<LocalUpdateConfirmationResult> => {
+      const prepare = options.captureWorkReportRestart?.();
       const status = await readSafeStatus(options);
       assertCandidateCanBeChanged(status);
       if (
@@ -131,9 +134,13 @@ export function createLocalUpdateSelectionCapability(
       if (!confirmed) {
         return Object.freeze({ status: 'cancelled' });
       }
-      await options.handoffCoordinator.prepareConfirmedUpdate();
-      await options.handoffCoordinator.handoffPreparedUpdate();
-      return Object.freeze({ status: 'handoffStarted' });
+      return runWithWorkReportLeave<LocalUpdateConfirmationResult>(prepare, assertCurrent,
+        () => Object.freeze({ status: 'cancelled' }), async () => {
+          assertCurrent();
+          await options.handoffCoordinator.prepareConfirmedUpdate();
+          await options.handoffCoordinator.handoffPreparedUpdate();
+          return Object.freeze({ status: 'handoffStarted' });
+        });
     },
   );
   registerHandler(
@@ -144,7 +151,7 @@ export function createLocalUpdateSelectionCapability(
 
   function registerHandler(
     channel: string,
-    operation: (feedback: { reason?: LocalUpdatePackageCacheError['reason'] }) => Promise<unknown>,
+    operation: (feedback: { reason?: LocalUpdatePackageCacheError['reason'] }, assertCurrent: () => void) => Promise<unknown>,
   ): void {
     options.ipcMain.removeHandler(channel);
     options.ipcMain.handle(
@@ -162,7 +169,9 @@ export function createLocalUpdateSelectionCapability(
         operationActive = true;
         const feedback: Parameters<typeof operation>[0] = {};
         try {
-          return await operation(feedback);
+          return await operation(feedback, () => {
+            if (disposed || !isTrustedMainWindowRequest(origin, options.mainWindow)) throw new Error(forbiddenErrorCode);
+          });
         } catch (error) {
           if (
             error instanceof Error &&

@@ -1,0 +1,11 @@
+Source Sans 3 Regular and Bold
+Version 3.052, original Adobe release 3.052R
+https://github.com/adobe-fonts/source-sans/releases/tag/3.052R
+Source revision: ed1808970eb3c7301c9a523bee26473ba0bb62fa
+
+Copyright 2010-2022 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+Copyright © 2023 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+Source is a trademark of Adobe in the United States and/or other countries.
+
+These original fonts are licensed under the SIL Open Font License, Version 1.1.
+The full license and upstream notice are provided in LICENSE.md alongside the fonts.

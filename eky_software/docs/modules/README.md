@@ -44,7 +44,12 @@ Dokumentoidut myöhemmät moduulit:
 - [sales](sales.md): tarjoushallinta, mukaan lukien tarjousten laatiminen ja lähettäminen
 - [inventory](inventory.md)
 - [work-orders](work-orders.md)
+- [work-reports](work-reports.md): hyväksytty raporttidokumentin ja toimistokäsittelyn vastuu; toteutus suunnitteilla
 - [reporting](reporting.md)
+
+Työraporttien omistajuuden määrittelee [Work Reportsin vastuudokumentti](work-reports.md).
+Desktopin, pilvivälityksen ja Androidin suunnittelu alkaa
+[Työraporttien suunnittelukansiosta](../architecture/work-reports/README.md).
 
 Mahdollisia myöhempiä moduuleja:
 

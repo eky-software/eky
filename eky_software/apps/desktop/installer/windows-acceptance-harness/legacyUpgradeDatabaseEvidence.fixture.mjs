@@ -10,7 +10,7 @@ import { createPackage } from '@electron/asar';
 
 import { readMigrationManifest } from '../../../backend/src/database/migration/migrationManifest.ts';
 import { createDesktopProfilePaths } from '../../src/runtime/desktopProfilePaths.ts';
-import { snapshotLegacyDatabaseSchema } from './legacyUpgradeDatabaseEvidence.mjs';
+import { readLegacyDatabaseContract, snapshotLegacyDatabaseSchema } from './legacyUpgradeDatabaseEvidence.mjs';
 
 // Native TypeScript stripping does not remap emitted .js imports to source .ts.
 const metadataUrl = new URL('../../../backend/src/database/migration/migrationMetadata.ts', import.meta.url);
@@ -33,6 +33,26 @@ export const LEGACY_FIXTURE_DOCUMENT_STORAGE_PATH = 'id-synthetic-company/id-inv
 const migrationRoot = fileURLToPath(new URL('../../../backend/src/database/migrations/', import.meta.url));
 const timestamp = '2026-09-04T08:00:00.000Z';
 
+function readLegacyFixtureMigrationPrefix() {
+  // Validate ordering with the current manifest reader, then stop at the historical target.
+  const manifest = readMigrationManifest(migrationRoot).slice(0, 39);
+  assert.equal(manifest.length, 39);
+  assert.equal(manifest.at(-1).fileName, '039_add_invoice_content_revisions.sql');
+  return manifest;
+}
+
+function migrationIdentities(manifest) {
+  return manifest.map(({ fileName, sourceSha256, chainSha256 }) =>
+    ({ fileName, sourceSha256, chainSha256 }));
+}
+
+async function readVerifiedLegacyFixtureMigrationPrefix() {
+  const manifest = readLegacyFixtureMigrationPrefix();
+  const { contract } = await readLegacyDatabaseContract();
+  assert.deepEqual(migrationIdentities(manifest), contract.migrations);
+  return manifest;
+}
+
 function transaction(database, operation) {
   database.exec('BEGIN');
   try { operation(); database.exec('COMMIT'); }
@@ -54,8 +74,7 @@ export function applyLegacyFixtureMigrations(database, manifest, identity) {
 }
 
 export function generateLegacyDatabaseContract() {
-  const manifest = readMigrationManifest(migrationRoot);
-  assert.equal(manifest.length, 39);
+  const manifest = readLegacyFixtureMigrationPrefix();
   const database = new DatabaseSync(':memory:');
   try {
     database.exec('PRAGMA foreign_keys = ON');
@@ -67,15 +86,15 @@ export function generateLegacyDatabaseContract() {
     const revisionCopyFields = targetSchema.find(object => object.name === 'invoice_content_revisions').columns
       .map(column => column.name).filter(name => !['id', 'company_id'].includes(name) && invoiceColumns.includes(name));
     assert.equal(revisionCopyFields.length, 64);
-    return { schemaVersion: 1, migrations: manifest.map(({ fileName, sourceSha256, chainSha256 }) =>
-      ({ fileName, sourceSha256, chainSha256 })), sourceSchema, targetSchema, revisionCopyFields };
+    return { schemaVersion: 1, migrations: migrationIdentities(manifest), sourceSchema, targetSchema, revisionCopyFields };
   } finally { database.close(); }
 }
 
 export async function createLegacyDatabasePackageFixture(installRoot) {
+  const manifest = await readVerifiedLegacyFixtureMigrationPrefix();
   const sqlRoot = resolve(installRoot, 'resources/backend/dist/database/migrations');
   await mkdir(sqlRoot, { recursive: true });
-  for (const entry of readMigrationManifest(migrationRoot)) {
+  for (const entry of manifest) {
     await writeFile(resolve(sqlRoot, entry.fileName), entry.content, { flag: 'wx' });
   }
   await writeLegacyDatabaseBuildInfoFixture(installRoot, { ...TARGET_DATABASE_IDENTITY,
@@ -135,6 +154,7 @@ function seedLegacyFixture(database, pdf) {
 }
 
 export async function createLegacyDatabaseFixture(root, { longPath = false, targetCount = 39 } = {}) {
+  const manifest = await readVerifiedLegacyFixtureMigrationPrefix();
   const sourceRoot = resolve(root, 'source');
   const targetRoot = longPath ? resolve(root, ...Array.from({ length: 12 }, (_, index) => `long-synthetic-component-${index}`), 'target') : resolve(root, 'target');
   const sourceProfile = createDesktopProfilePaths(sourceRoot);
@@ -148,7 +168,6 @@ export async function createLegacyDatabaseFixture(root, { longPath = false, targ
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, pdf);
   }
-  const manifest = readMigrationManifest(migrationRoot);
   let database = new DatabaseSync(toNamespacedPath(resolve(paths.sourceDataRoot, 'eky.sqlite')));
   try {
     database.exec('PRAGMA foreign_keys = ON');

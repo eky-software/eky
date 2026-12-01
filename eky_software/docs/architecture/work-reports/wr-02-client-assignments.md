@@ -1,0 +1,22 @@
+# WR-02 · Raportin käsittely toimistossa ja Androidin taustalähetys
+
+Omistaja hyväksyi molemmat työpaketit 25.11.2026. Koordinoija antaa EKY-chatille ja Mobile kotlin -chatille saman lähtöcommitin. Se sisältää WR-01:n desktop-vastaanoton, Androidin testatun jonon, vanhan yhteenvedon korjauksen ja yhteiskokeen viestiraporttitestin. Kumpikin tarkistaa oman haaransa lähtörevision ennen ensimmäistä muutosta.
+
+Lue juuren ja sovelluksen AGENTS-ohjeet, [työraporttien lukureitti](README.md#lukureitti-ja-vastuut), muutettavan alueen omat ohjeet sekä paikalliset ylläpito- ja työkaluohjeet. Tekijät voivat käyttää agentteja harkintansa mukaan. Esittäkää sopimus-, oikeus- ja riippuvuuskysymykset koordinoijalle. Koordinoija kokoaa omistajan päätöstä vaativat kysymykset ja välittää ratkaisun molemmille, jos se koskee yhteistä sopimusta.
+
+## EKY-chat · Paikallinen toimistomuokkaus
+
+- Kytke kolme sovittua paikallista tallennusta samaan raporttiin: sisältötyöversio, **Toimiston lisätiedot** ja **Käsittelemätön / Käsitelty**. Säilytä työntekijän alkuperäinen ja viesti luettavina. Toteuta [muokkaus ja automaattitallennus](module-and-desktop.md#automaattitallennus-ja-poistuminen), [tallennussopimus](content-save.md) ja [paikallinen rajapinta](local-api.md) nykyisten moduulirajojen kautta.
+- Toteuta [hyväksytty paikallinen muokkausoikeus](../local-runtime-trust-and-authorization-plan.md#yhteinen-actor-context) varmennetulle toimistokäyttäjälle vahvistetussa vastaanottajatyötilassa. Backend tarkistaa kontekstin jokaisessa kirjoituksessa. Kata väärä työtila, vanhentunut istunto ja keskeneräinen tallennus yritystä vaihdettaessa. WR-01:n synteettinen vahvistus kuuluu E2E-käynnistykseen. Tuotannon pysyvä yrityssidonta ja pilvihakukyky käsitellään myöhemmin.
+- Näytä muokkaustoiminnot [avausvastauksen oikeustiedon](local-read-contract.md#raportin-avaamisen-vastaus) perusteella. Varmista myös lukutila vanhalla vastauksella ja vanhentuneesta näkymästä aloitetun tallennuksen esto työtilan tai istunnon vaihduttua.
+- **Valmistumisehto.** Toimisto korjaa kylppäriraportin tunnit, lisää oman huomion ja merkitsee käsitellyksi. Uudelleenkäynnistys ja [paketoitu varmistus–palautuskoe](desktop-storage-and-recovery.md#toteutuksen-rinnalla-kerättävä-näyttö) säilyttävät muutokset, alkuperäisen, tallennuskuitit ja auditin. Vertaa myös viiden aiemmin kattamattoman taulun sisältöä. Osoita kadonneen tallennusvastauksen turvallinen uusinta ja toisen yrityksen kirjoitusesto.
+
+## Mobile kotlin · Jonon tilat ja taustalähetys
+
+- Aloita näyttämällä **Omat raportit** -listassa ja raporttia avattaessa [pysyvän lähetysjonon tila](android-delivery.md#jonon-tilat-ja-taustatyö) ja tarvittava käyttäjätoimi. Käytä nykyistä Room-jonoa. Kohdista tila oikeaan työntekijään ja yritykseen. Pilvivastaanotto näkyy vasta kelvollisen kuittauksen paikallisen tallennuksen jälkeen.
+- **Paikallinen WorkManager-koe.** Omistaja hyväksyi AndroidX-riippuvuuden `androidx.work:work-runtime:2.12.0` debug-koontiin (`debugImplementation`), synteettiseen emulaattorikokeeseen ja eristettyyn riippuvuusauditointiin. Tarkista ratkenneet transitiiviset riippuvuudet sekä vaikutus debug- ja release-koontien manifesteihin, oikeuksiin ja APK:ihin. Room omistaa jonon ja kuittauksen. Anna ajastimelle vain paikallinen jonotunniste ja käytä samaa toimituspolkua kuin etualan lähetyksessä. Release-käyttö ratkaistaan erikseen. Käsittele aiemmat Kotlin- ja AGP-rakennustyökalujen auditointihavainnot ennen jaettua CI:tä tai jakelua.
+- **Valmistumisehto.** Työntekijä lukitsee raportin verkotta ja poistuu sovelluksesta. Verkon palattua taustatyö toimittaa saman raportin emulaattorireleelle. Kadonneen kuittauksen ja prosessin uudelleenkäynnistyksen jälkeen syntyy yksi alkuperäinen. Testaa myös tilin vaihtuminen ja tilanne, jossa käyttäjän täytyy itse korjata kirjautuminen. Käytä synteettisiä tunnisteita paikallisessa koeympäristössä. Oikean APK:n Auth- ja App Check -koe sovitaan erikseen.
+
+## Katselmus ja kuittaus
+
+Tekijä ilmoittaa koordinoijalle revision tai lähdemanifestin, toimivan käyttäjäpolun, ajetun testin tuloksen sekä avoimen havainnon. Koordinoija tarkastaa koodista tietoturvan ja ylläpidettävyyden: käyttöoikeudet ja yrityseristyksen, turvallisen virhe- ja lokipolun, moduulien vastuut ja uudelleenkäytön. Pienin vaikutuksen todentava testi ensin. Laajempi näyttö kerätään muutetusta tallennus- tai toimituspolusta. Koordinoija katselmoi myös korjaukset ennen paketin hyväksymistä.

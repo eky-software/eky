@@ -31,6 +31,7 @@ const localOwnerPermissions = Object.freeze([
 export interface BackendEnvironment {
   Variables: {
     actorContext: ActorContext;
+    verifiedLocalSession?: true;
     correlationId: string;
     httpHandlerFailed?: boolean;
     httpRequestOperationalContext?: HttpRequestOperationalContext;
@@ -110,6 +111,9 @@ export function createRuntimeTrustMiddleware(
     }
 
     context.set('actorContext', actorContext);
+    if (runtimeTrust.mode === 'localSession') {
+      context.set('verifiedLocalSession', true);
+    }
     await next();
   };
 }

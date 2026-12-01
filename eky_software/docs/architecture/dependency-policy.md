@@ -76,6 +76,10 @@ nimenomaisesti.
 
 ## Kerroskohtaiset säännöt
 
+### Työraporttien paikallinen oikeuskoe
+
+Omistaja hyväksyi 24.11.2026 kaksi suoraa riippuvuutta pakettiin `apps/work-report-relay`. Googlen ylläpitämä `firebase-functions@7.4.0` (MIT) tarjoaa Functions-ajoympäristön HTTPS-käsittelijän ja `firebase-admin@14.5.1` (Apache-2.0) Firebase-istunnon palvelinvarmennuksen ja Firestore-transaktiot. Pilvisovitin eristää SDK:t työpöytä- ja mobiilisovelluksista. Koetta varten versiot on lukittu. Paketin erillisessä ajonaikaisessa riippuvuuspuussa auditointi kattoi 205 pakettia valinnaiset mukaan lukien. [Kokeen rajaus](../../apps/work-report-relay/README.md)
+
 ### Rajattu CI-salaustyökalu
 
 Omistaja on hyväksynyt Windowsin Git-työkaluketjun GnuPG:n sekä Linuxin

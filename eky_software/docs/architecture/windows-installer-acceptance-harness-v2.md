@@ -352,6 +352,14 @@ eheysvaatimukset säilyvät. Raja-arvo- ja ylitysregressiot sekä puhtaan
 revision uusi paketti-inventaario vaaditaan. Jaeltavaa artifactia ei rakenneta
 dirty-työpuusta; tutkimuksen sisältö-/kokomittaus ei ole release-hyväksyntä.
 
+Työraporttipilotin Windows-paketissa lukitun Google-kirjautumiskirjaston
+433 tiedoston ennalta varmennetut tavut saavat erillisen sisältövaran.
+Omistajan 1.12.2026 hyväksymällä korotuksella `resources/app.asar` saa
+lisäksi todellisen ASAR-otsakkeensa verran tilaa, enintään 320 KiB.
+Paketointi tarkistaa otsakkeen koon ja muodon sekä lukee kirjaston tiedostot
+arkistosta ja varmistaa niiden yhteisen sisältötunnisteen. Oman sovelluksen
+sisällön raja on edelleen 4 456 448 tavua.
+
 Tämä budjetti rajaa sovellukseen paketoitavaa omaa sisältöä, ei koko
 Electron-asennusta tai testien virheaineistoa. Salattujen lokien ja raporttien
 64/128 MiB:n tiedostorajat sekä 512 MiB:n yhteisbudjetti ovat erillinen
@@ -2362,7 +2370,7 @@ verifier tarkistaa ennen semanttista cleanupia:
   inventorya
 - source- ja target-artifactien tavut ovat edelleen muuttumattomat.
 
-0.3.1- ja 0.3.2-kohteen legacy-tarkistuksessa ensimmäisen rekisterin on oltava v1.
+Versioiden 0.3.1, 0.3.2 ja 0.4.0 legacy-tarkistuksessa ensimmäisen rekisterin on oltava v1.
 Ainoa sallittu tavumuutos kahden käynnistyksen välillä on hyväksytyn
 buildin v1 → v2 -muunnos.
 Lukija johtaa odotetun v2-tiivisteen ensimmäisen rekisterin samoista

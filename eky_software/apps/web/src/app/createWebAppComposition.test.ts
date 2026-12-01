@@ -99,6 +99,40 @@ describe('createWebAppComposition', () => {
     expect(readSupport).not.toHaveBeenCalled();
   });
 
+  it('injects PDF only in the business document with the Work Reports context capability', () => {
+    const openWorkReportPdf = vi.fn();
+    const readWorkReportViewContext = vi.fn();
+    const desktop = { ...createDesktop(), openWorkReportPdf, readWorkReportViewContext };
+    expect(createWebAppComposition(target('eky://app/index.html', desktop))).toHaveProperty('openWorkReportPdf');
+    expect(createWebAppComposition(target('eky://app/index.html', createDesktop()))).not.toHaveProperty('openWorkReportPdf');
+    const orphanBridge = { ...createDesktop(), openWorkReportPdf };
+    expect(createWebAppComposition(target('eky://app/index.html', orphanBridge))).not.toHaveProperty('openWorkReportPdf');
+    for (const href of ['http://127.0.0.1:5173/', 'eky://app/index.html#workspace-selector']) {
+      expect(createWebAppComposition(target(href, desktop))).not.toHaveProperty('openWorkReportPdf');
+    }
+    expect(openWorkReportPdf).not.toHaveBeenCalled();
+    expect(readWorkReportViewContext).not.toHaveBeenCalled();
+  });
+
+  it('injects save only when separately available alongside preview and context', () => {
+    const url = 'eky://app/index.html';
+    const bridge = { ...createDesktop(), readWorkReportViewContext: vi.fn() };
+    const openWorkReportPdf = vi.fn();
+    const saveWorkReportPdf = vi.fn();
+    const previewOnly = { ...bridge, openWorkReportPdf };
+    const complete = { ...previewOnly, saveWorkReportPdf };
+    expect(createWebAppComposition(target(url, previewOnly))).toHaveProperty('openWorkReportPdf');
+    expect(createWebAppComposition(target(url, previewOnly))).not.toHaveProperty('saveWorkReportPdf');
+    expect(createWebAppComposition(target(url, complete))).toHaveProperty('saveWorkReportPdf');
+    for (const desktop of [{ ...bridge, saveWorkReportPdf }, { ...createDesktop(), openWorkReportPdf, saveWorkReportPdf }]) {
+      expect(createWebAppComposition(target(url, desktop))).not.toHaveProperty('saveWorkReportPdf');
+    }
+    for (const href of ['http://127.0.0.1:5173/', `${url}#workspace-selector`]) {
+      expect(createWebAppComposition(target(href, complete))).not.toHaveProperty('saveWorkReportPdf');
+    }
+    expect(saveWorkReportPdf).not.toHaveBeenCalled();
+  });
+
   it('rejects an incomplete desktop bridge without constructing a business fallback', () => {
     const composition = createWebAppComposition({
       location: { href: 'eky://app/index.html#workspace-selector' } as Location,

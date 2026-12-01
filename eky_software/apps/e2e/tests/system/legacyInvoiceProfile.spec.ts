@@ -28,7 +28,7 @@ test('SYS-LEGACY-INVOICE-FIXTURE-001 @critical @security seeds 038 without fabri
       const original = database.prepare('SELECT * FROM invoice_delivery_events WHERE id = ?').get(fixture.eventId);
       expect(original).toMatchObject({ invoice_id: fixture.invoiceId, document_id: fixture.documentId, status: 'succeeded' });
       await runMigrations(database);
-      expect(database.prepare('SELECT name FROM schema_migrations ORDER BY name').all()).toHaveLength(39);
+      expect(database.prepare('SELECT name FROM schema_migrations ORDER BY name').all()).toHaveLength(41);
       expect(database.prepare('SELECT * FROM invoice_delivery_events WHERE id = ?').get(fixture.eventId))
         .toMatchObject({ ...original as object, binding_kind: 'legacyOriginal', revision_id: null, send_mode: 'legacyUnknown' });
       expect(database.prepare('SELECT * FROM invoice_documents WHERE id = ?').get(fixture.documentId))

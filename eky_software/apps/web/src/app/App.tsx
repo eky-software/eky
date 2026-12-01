@@ -1,5 +1,5 @@
 import type { EkyApiClient } from '@eky/api-client';
-import { useReducer, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 
 import { CompanySettingsPage } from '../features/companySettings/CompanySettingsPage.js';
 import { CustomerPage } from '../features/customers/CustomerPage.js';
@@ -7,17 +7,24 @@ import { InvoicingPage } from '../features/invoicing/InvoicingPage.js';
 import { ActivityPage } from '../features/activity/ActivityPage.js';
 import { DiagnosticsPage } from '../features/diagnostics/DiagnosticsPage.js';
 import { WorkspaceSelectorPage } from '../features/workspaces/WorkspaceSelectorPage.js';
+import {
+  createWorkReportFetchTracking, WorkReportsPage, type OpenWorkReportPdf, type SaveWorkReportPdf, type WorkReportEditorLeaveGuard,
+} from '../features/workReports/WorkReportsPage.js';
 import { uiText } from '../i18n/fi.js';
 import { AppLayout } from '../layout/AppLayout.js';
 import {
   activateAppView,
   initialAppNavigationState,
+  type AppNavigationAction,
 } from './appNavigation.js';
 import { DesktopOperationalLogNotice } from './DesktopOperationalLogNotice.js';
 import type { WebAppComposition } from './createWebAppComposition.js';
+import { registerDesktopWorkReportLeave, type ReadWorkReportContext } from './desktopWorkReportContext.js';
 import {
   getDesktopInvoicePdfPreview,
   getDesktopInvoicePdfArchive,
+  getDesktopWorkReportOAuthSetup,
+  getDesktopWorkReportOwnerSetup,
   getDesktopLocalUpdate,
   getDesktopOperationalLogFolder,
   getDesktopProfileProtection,
@@ -27,6 +34,9 @@ import {
 
 interface AppProps {
   apiClient: EkyApiClient;
+  readWorkReportContext?: ReadWorkReportContext;
+  openWorkReportPdf?: OpenWorkReportPdf;
+  saveWorkReportPdf?: SaveWorkReportPdf;
 }
 
 export function App(composition: WebAppComposition): React.JSX.Element {
@@ -43,17 +53,43 @@ export function App(composition: WebAppComposition): React.JSX.Element {
       </>
     );
   }
-  return <BusinessApp apiClient={composition.apiClient} />;
+  return <BusinessApp {...composition} />;
 }
 
-function BusinessApp({ apiClient }: AppProps): React.JSX.Element {
-  const [navigation, activateView] = useReducer(
+function BusinessApp({ apiClient, readWorkReportContext, openWorkReportPdf, saveWorkReportPdf }: AppProps): React.JSX.Element {
+  const [navigation, dispatchNavigation] = useReducer(
     activateAppView,
     initialAppNavigationState,
   );
   const { activeView } = navigation;
+  const fetchTracking = useMemo(() => readWorkReportContext && createWorkReportFetchTracking(apiClient, readWorkReportContext),
+    [apiClient, readWorkReportContext]);
+  const workReportLeaveGuard = useRef<WorkReportEditorLeaveGuard | undefined>(undefined);
+  const desktopLeaveActive = useRef(false);
+  const isDesktopLeaveActive = useCallback(() => desktopLeaveActive.current, []);
+  const setWorkReportLeaveGuard = useCallback((guard: WorkReportEditorLeaveGuard | undefined) => {
+    workReportLeaveGuard.current = guard;
+  }, []);
+  useEffect(() => {
+    if (readWorkReportContext === undefined) return;
+    return registerDesktopWorkReportLeave(window, readWorkReportContext, () => workReportLeaveGuard.current,
+      active => { desktopLeaveActive.current = active; });
+  }, [readWorkReportContext]);
+  function activateView(action: AppNavigationAction) {
+    if (desktopLeaveActive.current) return;
+    const guard = workReportLeaveGuard.current;
+    if (activeView !== 'workReports' || action === 'workReports' || guard === undefined) {
+      dispatchNavigation(action);
+      return;
+    }
+    void guard.prepareLeave('navigation').then(result => {
+      if (result === 'ready' && workReportLeaveGuard.current === guard) dispatchNavigation(action);
+    });
+  }
   const activeTitle = uiText.modules[activeView];
   const openInvoicePdfPreview = getDesktopInvoicePdfPreview();
+  const openWorkReportOwnerSetup = getDesktopWorkReportOwnerSetup();
+  const configureWorkReportOAuth = getDesktopWorkReportOAuthSetup();
   const invoicePdfArchiveCapability = getDesktopInvoicePdfArchive();
   const profileProtectionCapability = getDesktopProfileProtection();
   const localUpdateCapability = getDesktopLocalUpdate();
@@ -68,6 +104,14 @@ function BusinessApp({ apiClient }: AppProps): React.JSX.Element {
       activeView={activeView}
       onViewChange={activateView}
       title={activeTitle}
+      {...(readWorkReportContext === undefined ? {} : {
+        renderWorkReports: (workspaceId: string, workspaceConfirmed: boolean) => (
+          <WorkReportsPage api={apiClient} key={workspaceId} observeFetch={context => fetchTracking?.(workspaceId, context)} readContext={readWorkReportContext} workspaceConfirmed={workspaceConfirmed}
+            openWorkReportPdf={openWorkReportPdf}
+            saveWorkReportPdf={saveWorkReportPdf}
+            onEditorLeaveGuardChange={setWorkReportLeaveGuard} isDesktopLeaveActive={isDesktopLeaveActive} />
+        ),
+      })}
       {...(workspaceManagementCapability === undefined
         ? {}
         : { workspaceManagementCapability })}
@@ -110,6 +154,8 @@ function BusinessApp({ apiClient }: AppProps): React.JSX.Element {
       ) : null}
       {activeView === 'companySettings' ? (
         <CompanySettingsPage
+          {...(openWorkReportOwnerSetup === undefined ? {} : { openWorkReportOwnerSetup })}
+          {...(configureWorkReportOAuth === undefined ? {} : { configureWorkReportOAuth })}
           apiClient={apiClient}
           isEmailSecretManagementAvailable={
             openInvoicePdfPreview !== undefined

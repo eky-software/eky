@@ -10,6 +10,9 @@ export const permissionValues = Object.freeze([
   'viewActivity',
   'viewDiagnostics',
   'createSupportBundle',
+  'viewWorkReports',
+  'manageWorkReports',
+  'fetchWorkReports',
 ] as const);
 
 export type Permission = (typeof permissionValues)[number];

@@ -9,6 +9,26 @@ import {
 import type { W6b2PackagedProofConfiguration } from './w6b2PackagedProof.js';
 
 describe('desktop startup completion wiring', () => {
+  it('measures elapsed startup while the UTC clock moves backwards', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const monotonic = vi.spyOn(performance, 'now').mockReturnValue(100.25);
+    try {
+      vi.setSystemTime(new Date('2026-06-01T00:00:01.000Z'));
+      const fixture = createFixture();
+      vi.setSystemTime(new Date('2026-06-01T00:00:00.000Z'));
+      monotonic.mockReturnValue(107.75);
+
+      reportDesktopStarted(fixture.options);
+      expect(fixture.events).toHaveLength(1);
+      expect(fixture.events[0]).toMatchObject({
+        eventName: 'desktop.started', durationMs: 8, timestamp: '2026-06-01T00:00:00.000Z',
+      });
+    } finally {
+      monotonic.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it('records exactly one existing startup event after session validation and before controller shutdown', async () => {
     const fixture = createFixture();
     let acceptSession!: () => void;
@@ -173,7 +193,7 @@ function createFixture() {
         order.push(event.eventName);
       },
     },
-    startedAt: Date.now(),
+    startupMonotonicMs: performance.now(),
     async validateSession() {
       order.push('sessionValidated');
     },

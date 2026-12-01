@@ -4,6 +4,7 @@ import type {
   WorkspaceManagementViewStatus,
   WorkspaceDeletionRequest,
   WorkspaceDeletionResult,
+  WorkspaceOperationStatus,
 } from '../../app/desktopWorkspaceManagement.js';
 import { matchesWorkspaceDeletionLabel, readWorkspaceDeletionRequest,
   readWorkspaceDeletionResult, workspaceDeletionProtocolVersion } from '../../app/desktopWorkspaceManagement.js';
@@ -61,14 +62,13 @@ export async function runWorkspaceManagementOperation(input: {
     }
     case 'create': {
       const result = await input.capability.createEmpty(input.workspaceLabel);
-      return refreshOrRelaunch(input.capability, result);
+      return settleWorkspaceOperation(input.capability, result);
     }
     case 'import': {
       const result = await input.capability.importBackupAsNew(
         input.workspaceLabel,
       );
-      if (result === 'cancelled') return Object.freeze({ type: 'cancelled' });
-      return refreshOrRelaunch(input.capability, result);
+      return settleWorkspaceOperation(input.capability, result);
     }
     case 'rename': {
       const selectedWorkspace = requireSelectedWorkspace(
@@ -96,7 +96,7 @@ export async function runWorkspaceManagementOperation(input: {
       const result = await input.capability.switchTo(
         selectedWorkspace.workspaceId,
       );
-      return refreshOrRelaunch(input.capability, result);
+      return settleWorkspaceOperation(input.capability, result);
     }
     case 'confirmReplace': {
       const selectedWorkspace = requireSelectedWorkspace(
@@ -120,10 +120,13 @@ export async function runWorkspaceManagementOperation(input: {
   }
 }
 
-async function refreshOrRelaunch(
+async function settleWorkspaceOperation(
   capability: WorkspaceManagementViewCapability,
-  result: 'completed' | 'relaunching',
+  result: WorkspaceOperationStatus,
 ): Promise<WorkspaceManagementOperationOutcome> {
+  if (result === 'cancelled') {
+    return Object.freeze({ type: 'cancelled' });
+  }
   if (result === 'relaunching') {
     return Object.freeze({ type: 'relaunching' });
   }

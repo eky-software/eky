@@ -80,7 +80,7 @@ test('legacy semantic evidence rejects changed current evidence', () => {
   );
 });
 
-for (const targetAppVersion of ['0.3.1', '0.3.2']) test(`${targetAppVersion} semantic evidence accepts exact promotion and still requires the actual final registry`, () => {
+for (const targetAppVersion of ['0.3.1', '0.3.2', '0.4.0']) test(`${targetAppVersion} semantic evidence accepts exact promotion and still requires the actual final registry`, () => {
   const value = proof({ targetAppVersion });
   value.firstEvidence.databaseProof.appVersion = value.targetAppVersion;
   value.secondEvidence.databaseProof.appVersion = value.targetAppVersion;

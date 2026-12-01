@@ -3,6 +3,7 @@ import { lstat, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { workReportPdfFontDirectory } from '../../../backend/src/modules/workReports/infrastructure/pdf/workReportPdfFontAssets.ts';
 import { inspectPackageArtifactInventory } from '../../scripts/package-artifact-inventory.mjs';
 import {
   createInstallerComponentCode,
@@ -12,8 +13,14 @@ import {
 
 const installerDirectory = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const defaultOutputPath = join(installerDirectory, 'wix', 'GeneratedPayload.wxs');
+const executablePayloadPath = 'Eky.exe';
+const workReportPdfFontPayloadDirectory = `resources/backend/dist/${workReportPdfFontDirectory}`;
+const workReportPdfFontPaths = new Set([
+  `${workReportPdfFontPayloadDirectory}/SourceSans3-Regular.ttf`,
+  `${workReportPdfFontPayloadDirectory}/SourceSans3-Bold.ttf`,
+]);
 const requiredPayloadPaths = Object.freeze([
-  'Eky.exe',
+  executablePayloadPath,
   'resources/app.asar',
   'resources/backend/dist/index.js',
 ]);
@@ -232,7 +239,7 @@ function renderDirectoryChildren(
   const indent = '  '.repeat(depth);
   const lines = [];
   for (const file of node.files) {
-    lines.push(...renderFileComponent(file, componentByPath.get(file.logicalPath), depth));
+    lines.push(...renderFileComponent(file, componentByPath, depth));
   }
   for (const directory of node.directories.values()) {
     lines.push(
@@ -253,14 +260,20 @@ function renderDirectoryChildren(
   return lines;
 }
 
-function renderFileComponent(file, component, depth) {
+function renderFileComponent(file, componentByPath, depth) {
+  const component = componentByPath.get(file.logicalPath);
   const indent = '  '.repeat(depth);
   const sourcePath = file.logicalPath.replaceAll('/', '\\');
+  // The application-private fonts are versioned but have no MSI file language.
+  // Tie their installation to the versioned executable without registering fonts.
+  const companionAttribute = workReportPdfFontPaths.has(file.logicalPath)
+    ? ` CompanionFile="${componentByPath.get(executablePayloadPath).fileId}"`
+    : '';
   const lines = [
     `${indent}<Component Id="${component.componentId}" Guid="${component.componentGuid}" Bitness="always64">`,
-    `${indent}  <File Id="${component.fileId}" Source="$(EkyPayloadRoot)\\${escapeXml(sourcePath)}">`,
+    `${indent}  <File Id="${component.fileId}" Source="$(EkyPayloadRoot)\\${escapeXml(sourcePath)}"${companionAttribute}>`,
   ];
-  if (file.logicalPath === 'Eky.exe') {
+  if (file.logicalPath === executablePayloadPath) {
     lines.push(
       `${indent}    <Shortcut Id="EkyStartMenuShortcut" Directory="ApplicationProgramsFolder" Name="Eky" Description="Eky" WorkingDirectory="EkyInstallFolder" />`,
     );

@@ -13,6 +13,7 @@ import type {
   DesktopBackendRestoreShutdownMessage,
   DesktopBackendShutdownMessage,
   DesktopBackendUpdateShutdownMessage,
+  DesktopBackendWorkReportWorkspaceIdentity,
 } from './backendMessages.js';
 import {
   acquireWorkspaceProcessReservation,
@@ -30,6 +31,11 @@ import {
   startProfileSnapshotBrokerBackend,
   type ProfileMaintenanceService,
 } from '../profileBackup/profileSnapshotBrokerBackend.js';
+import {
+  startUtilityWorkReportFetchGrantPort, type ConfirmedWorkReportView, type QueryWorkReportFetchGrant,
+} from './workReportFetchGrantPort.js';
+
+import { startUtilityWorkReportOfficePort } from './workReportOfficePort.js';
 
 interface StartedBackendServer {
   close(): Promise<void>;
@@ -121,6 +127,10 @@ type StartServer = (options: {
       register(service: BackendProfileSnapshotService): void;
       stagingRoot: string;
     };
+    registerWorkReportWorkspaceIdentity(identity: DesktopBackendWorkReportWorkspaceIdentity): void;
+    readDesktopWorkReportFetchGrant?: QueryWorkReportFetchGrant;
+    openDesktopWorkReportOffice?: ReturnType<typeof startUtilityWorkReportOfficePort>['open'];
+    readDesktopWorkReportConfirmedView?: () => ConfirmedWorkReportView | undefined;
   };
   hostname: string;
   port: number;
@@ -137,6 +147,8 @@ let profileSnapshotBrokerHandle:
   | ReturnType<typeof startProfileSnapshotBrokerBackend>
   | undefined;
 let profileSnapshotService: BackendProfileSnapshotService | undefined;
+let workReportFetchGrantPort: ReturnType<typeof startUtilityWorkReportFetchGrantPort> | undefined;
+let workReportOfficePort: ReturnType<typeof startUtilityWorkReportOfficePort> | undefined;
 let startAttempted = false;
 let preparedReservation: WorkspaceProcessReservationDescriptor | undefined;
 let processReservation: WorkspaceProcessReservation | undefined;
@@ -336,6 +348,8 @@ async function createSmokePdf(
 async function shutdownBackend(
   command: DesktopBackendShutdownMessage | DesktopBackendUpdateShutdownMessage | DesktopBackendRestoreShutdownMessage | DesktopBackendDeleteShutdownMessage,
 ): Promise<void> {
+  try { workReportOfficePort?.close(); } catch { shutdownFailed = true; }
+  try { workReportFetchGrantPort?.close(); } catch { shutdownFailed = true; }
   // Pre-import cancellation must not wait for stuck acquisition/assertion.
   // Once import can write, only settled startup and owned closes permit exit.
   if (writingImportStarted && !backendReady) await startupTask;
@@ -458,8 +472,9 @@ utilityParentPort.on('message', (event) => {
       const brokerPort = event.ports[0];
       const archiveBrokerPort = event.ports[1];
       const profileSnapshotBrokerPort = event.ports[2];
+      const workReportGrantPort = event.ports[3];
 
-      if (event.ports.length !== 3 || brokerPort === undefined) {
+      if ((event.ports.length < 3 || event.ports.length > 5) || brokerPort === undefined) {
         failureCode = 'BACKEND_SECRET_BROKER_FAILED';
         throw new Error('A private backend broker port is unavailable.');
       }
@@ -470,6 +485,12 @@ utilityParentPort.on('message', (event) => {
       if (profileSnapshotBrokerPort === undefined) {
         failureCode = 'BACKEND_PROFILE_SNAPSHOT_BROKER_FAILED';
         throw new Error('A private backend broker port is unavailable.');
+      }
+      if (event.ports[4] !== undefined && workReportGrantPort !== undefined) {
+        workReportOfficePort = startUtilityWorkReportOfficePort(event.ports[4]);
+      }
+      if (workReportGrantPort !== undefined) {
+        workReportFetchGrantPort = startUtilityWorkReportFetchGrantPort(workReportGrantPort);
       }
 
       secretBrokerClient = new CompanyEmailSecretBrokerClient(
@@ -561,6 +582,7 @@ utilityParentPort.on('message', (event) => {
 
       failureCode = 'BACKEND_SERVER_START_FAILED';
       let migrationGateCompleted = false;
+      let workReportWorkspaceIdentity: DesktopBackendWorkReportWorkspaceIdentity | undefined;
       backendServer = await serverModule.startServer({
         appOptions: {
           ...(ownedLocalDatabaseRecovery === undefined ? {} : { ownedLocalDatabaseRecovery }),
@@ -611,6 +633,14 @@ utilityParentPort.on('message', (event) => {
             },
             stagingRoot: command.config.profileSnapshotStagingRoot,
           },
+          registerWorkReportWorkspaceIdentity(identity) {
+            workReportWorkspaceIdentity = identity;
+          },
+          ...(workReportOfficePort === undefined ? {} : { openDesktopWorkReportOffice: workReportOfficePort.open }),
+          ...(workReportFetchGrantPort === undefined ? {} : {
+            readDesktopWorkReportFetchGrant: workReportFetchGrantPort.read,
+            readDesktopWorkReportConfirmedView: workReportFetchGrantPort.readConfirmedView,
+          }),
         },
         hostname: '127.0.0.1',
         port: 0,
@@ -647,6 +677,7 @@ utilityParentPort.on('message', (event) => {
         smokePdfCreated,
         smokeSecretBrokerVerified,
         type: 'ready',
+        ...(workReportWorkspaceIdentity === undefined ? {} : { workReportWorkspaceIdentity }),
       });
     } catch {
       if (!startupCancellation.signal.aborted) {

@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "reportId": "2b6eaa52-7b44-4ee1-9af9-1dbdbce5ac1d",
+  "authorName": "Esimerkkitekijä",
+  "title": "Kylppärityö Esimerkkikuja 12 A 1",
+  "site": {
+    "name": "Asunto A 1, kylpyhuone",
+    "address": "Esimerkkikuja 12 A 1",
+    "organizationName": "Asunto Oy Mallipiha"
+  },
+  "entries": [
+    {
+      "workDate": "2026-01-12",
+      "description": "Pohjatyöt ja lattian tasoitus",
+      "workHoursHundredths": 400,
+      "materials": [
+        { "name": "Tasoitelaasti", "quantityHundredths": 500, "unit": "kg" },
+        { "name": "Suojamuovi", "quantityHundredths": 300, "unit": "m" }
+      ]
+    },
+    {
+      "workDate": "2026-01-13",
+      "description": "Vedeneristys",
+      "workHoursHundredths": 800,
+      "materials": [
+        { "name": "Vedeneriste", "quantityHundredths": 450, "unit": "l" },
+        { "name": "Suojamuovi", "quantityHundredths": 200, "unit": "m" }
+      ]
+    },
+    {
+      "workDate": "2026-01-14",
+      "description": "Laatoitus",
+      "workHoursHundredths": 800,
+      "materials": [
+        { "name": "Kiinnityslaasti", "quantityHundredths": 1000, "unit": "kg" }
+      ]
+    }
+  ],
+  "officeMessage": "Asiakas toimitti laatat itse.\nSovittiin, että ylimääräiset laatat jätetään asiakkaalle."
+}

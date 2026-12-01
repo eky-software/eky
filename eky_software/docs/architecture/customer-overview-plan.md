@@ -126,8 +126,9 @@ Säännöt:
 - customers-moduuli omistaa edelleen vain asiakas-master-datan
 - sites-moduuli omistaa kohteet
 - work orders -moduuli omistaa työmääräykset
-- work entries -moduuli omistaa tunti- ja työaikakirjaukset
-- material entries -moduuli omistaa materiaalikirjaukset
+- [work reports -moduuli](../modules/work-reports.md) omistaa työraporttiasiakirjan, dokumenttirivit ja toimistokäsittelyn
+- work entries -moduuli omistaa itsenäiset operatiiviset tunti- ja työaikakirjaukset
+- material entries -moduuli omistaa itsenäiset materiaalitapahtumat
 - company settings -moduuli omistaa oman yrityksen tiedot ja oletustuntihinnan
 - invoicing-moduuli omistaa laskut, laskurivit ja laskutustilat
 - reporting tai erillinen read model voi myöhemmin koostaa usean moduulin tietoa
