@@ -3,8 +3,10 @@ packages:
   - "packages/*"
 injectWorkspacePackages: true
 allowBuilds:
+  "@firebase/util@1.15.3": false
   better-sqlite3: false
   electron: true
+  "protobufjs@7.6.6": false
 overrides:
   "@electron/asar@4.2.1>glob": "14.0.6"
   "@electron/asar@4.2.1>minimatch": "11.0.5"
