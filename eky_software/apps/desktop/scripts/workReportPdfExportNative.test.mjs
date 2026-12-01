@@ -1,11 +1,17 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { link, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { copyFile, link, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { prepareWorkReportPdfWriter, verifyWorkReportPdfWriter, workReportPdfWriterName } from './prepareWorkReportPdfExportNative.mjs';
+import {
+  locateWorkReportPdfMsbuild,
+  prepareWorkReportPdfWriter,
+  verifyWorkReportPdfWriter,
+  workReportPdfWriterName,
+} from './prepareWorkReportPdfExportNative.mjs';
 
 const pdf = Buffer.from('%PDF-1.4\n%EKY synthetic work report\n%%EOF\n');
 function u32(n) { const bytes = Buffer.alloc(4); bytes.writeUInt32LE(n); return bytes; }
@@ -15,12 +21,89 @@ function frame(destination, roots, content = pdf) {
     ...roots.map((root) => sized(Buffer.from(root))), sized(content)]);
 }
 
+const programFiles = join(tmpdir(), 'synthetic-program-files');
+const vswhere = join(programFiles, 'Microsoft Visual Studio', 'Installer', 'vswhere.exe');
+const visualStudio17Query = ['-latest', '-products', '*', '-version', '[17.0,18.0)',
+  '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '-property', 'installationPath'];
+const visualStudio18Query = ['-latest', '-products', '*', '-version', '[18.0,19.0)',
+  '-requires', 'Microsoft.VisualStudio.Component.VC.14.44.17.14.x86.x64', '-property', 'installationPath'];
+
+test('uses Visual Studio 17 when the supported C++ component is present', async () => {
+  const installation = join(tmpdir(), 'visual-studio-17');
+  const lookups = [];
+  const msbuild = await locateWorkReportPdfMsbuild(programFiles, async (executable, args) => {
+    lookups.push(args);
+    assert.equal(executable, vswhere);
+    return { stdout: installation + '\r\n' };
+  });
+
+  assert.deepEqual(lookups, [visualStudio17Query]);
+  assert.equal(msbuild, join(installation, 'MSBuild', 'Current', 'Bin', 'MSBuild.exe'));
+});
+
+test('accepts Visual Studio 18 only through its v143 x64 component query', async () => {
+  const installation = join(tmpdir(), 'visual-studio-18');
+  const lookups = [];
+  const msbuild = await locateWorkReportPdfMsbuild(programFiles, async (executable, args) => {
+    assert.equal(executable, vswhere);
+    lookups.push(args);
+    return { stdout: args[4] === '[18.0,19.0)' ? installation : '' };
+  });
+
+  assert.deepEqual(lookups, [visualStudio17Query, visualStudio18Query]);
+  assert.equal(msbuild, join(installation, 'MSBuild', 'Current', 'Bin', 'MSBuild.exe'));
+});
+
+test('rejects a host without either supported toolchain', async () => {
+  const lookups = [];
+  await assert.rejects(locateWorkReportPdfMsbuild(programFiles, async (_executable, args) => {
+    lookups.push(args);
+    return { stdout: '' };
+  }), /WR_PDF_NATIVE_TOOLCHAIN/u);
+
+  assert.deepEqual(lookups, [visualStudio17Query, visualStudio18Query]);
+});
+
+test('rejects missing or malformed locator paths without falling back', async () => {
+  const unexpected = () => assert.fail('Unexpected toolchain query');
+  await assert.rejects(locateWorkReportPdfMsbuild(undefined, unexpected), /WR_PDF_NATIVE_TOOLCHAIN/u);
+  await assert.rejects(locateWorkReportPdfMsbuild('relative', unexpected), /WR_PDF_NATIVE_TOOLCHAIN/u);
+  for (const stdout of ['relative', join(tmpdir(), 'one') + '\n' + join(tmpdir(), 'two')]) {
+    const lookups = [];
+    await assert.rejects(locateWorkReportPdfMsbuild(programFiles, async (_executable, args) => {
+      lookups.push(args);
+      return { stdout };
+    }), /WR_PDF_NATIVE_TOOLCHAIN/u);
+    assert.deepEqual(lookups, [visualStudio17Query]);
+  }
+});
+
+test('propagates locator failures without trying another toolchain', async () => {
+  const failure = Object.assign(new Error('synthetic locator failure'), { code: 'ETIMEDOUT' });
+  await assert.rejects(locateWorkReportPdfMsbuild(programFiles, async (_executable, args) => {
+    assert.deepEqual(args, visualStudio17Query);
+    throw failure;
+  }), error => error === failure);
+});
+
 test('the packaged writer commits once within the chosen local directory', { skip: process.platform !== 'win32' }, async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'eky-pdf-native-test-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const stage = join(root, 'stage');
   const digest = await prepareWorkReportPdfWriter(stage);
-  const exe = join(stage, workReportPdfWriterName);
+  const stagedExe = join(stage, workReportPdfWriterName);
+  // Packaging verifies the staged asset before installation. Run the same
+  // bytes from a separate file, as the installed application does.
+  const runtime = join(root, 'runtime');
+  await mkdir(runtime);
+  const exe = join(runtime, workReportPdfWriterName);
+  await copyFile(stagedExe, exe, constants.COPYFILE_EXCL);
+  const stagedFile = await stat(stagedExe, { bigint: true });
+  const executionFile = await stat(exe, { bigint: true });
+  assert.equal(executionFile.nlink, 1n);
+  assert.notDeepEqual([executionFile.dev, executionFile.ino], [stagedFile.dev, stagedFile.ino]);
+  const executableHash = async path => createHash('sha256').update(await readFile(path)).digest('hex');
+  assert.equal(await executableHash(exe), digest);
   const allowed = join(root, 'Työraportit');
   const managed = join(root, 'EKY managed long folder');
   const nested = join(managed, 'nested');
@@ -114,9 +197,20 @@ test('the packaged writer commits once within the chosen local directory', { ski
     assert.equal(call(valid, ['extra']), 'failed');
     assert.deepEqual(await readdir(allowed), ['Kylppäri 7,25 h.pdf']);
   });
-  await t.test('the inventory pins exactly the built x64 executable', async () => {
-    const bytes = await readFile(exe);
-    assert.equal(createHash('sha256').update(bytes).digest('hex'), digest);
+  await t.test('repeated execution preserves the copy and the staged executable bytes', async () => {
+    assert.equal(await executableHash(exe), digest);
+    assert.equal(await executableHash(stagedExe), digest);
+    await verifyWorkReportPdfWriter(stage, digest);
+  });
+
+  await t.test('the inventory requires a single-link executable with the expected digest', async () => {
+    const alias = join(root, 'staged-writer-hardlink.exe');
+    await link(stagedExe, alias);
+    try {
+      await assert.rejects(verifyWorkReportPdfWriter(stage, digest), /WR_PDF_NATIVE_SIZE/u);
+    } finally {
+      await rm(alias);
+    }
     await verifyWorkReportPdfWriter(stage, digest);
     await assert.rejects(verifyWorkReportPdfWriter(stage, '0'.repeat(64)), /WR_PDF_NATIVE_INVENTORY/u);
     await writeFile(join(stage, 'unexpected.dll'), '');

@@ -13,6 +13,12 @@ const inputs = ['writer.vcxproj', 'request.hpp', 'request.cpp', 'main.cpp', 'exp
 export const workReportPdfWriterName = 'EkyWorkReportPdfExport.exe';
 export const workReportPdfWriterDirectory = 'workReportPdfExport';
 const byteLimit = 262_144;
+const buildCommandOptions = { windowsHide: true, timeout: 120_000, maxBuffer: 1_048_576 };
+const visualStudioToolchains = [
+  ['[17.0,18.0)', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64'],
+  // Visual Studio 2026's default component supplies a newer toolset.
+  ['[18.0,19.0)', 'Microsoft.VisualStudio.Component.VC.14.44.17.14.x86.x64'],
+];
 
 async function executableDigest(path) {
   const info = await lstat(path);
@@ -41,23 +47,29 @@ export async function verifyWorkReportPdfWriter(directory, expectedDigest) {
   }
 }
 
-export async function prepareWorkReportPdfWriter(directory) {
-  if (process.platform !== 'win32' || process.arch !== 'x64') throw Error('WR_PDF_NATIVE_PLATFORM');
-  const programFiles = process.env['ProgramFiles(x86)'];
+export async function locateWorkReportPdfMsbuild(programFiles, execute = exec) {
   if (!programFiles || !isAbsolute(programFiles)) throw Error('WR_PDF_NATIVE_TOOLCHAIN');
   const locator = join(programFiles, 'Microsoft Visual Studio', 'Installer', 'vswhere.exe');
-  const options = { windowsHide: true, timeout: 120_000, maxBuffer: 1_048_576 };
-  const { stdout } = await exec(locator, ['-latest', '-products', '*', '-version', '[17.0,18.0)', '-requires',
-    'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '-property', 'installationPath'], options);
-  const install = stdout.trim();
-  if (!isAbsolute(install) || /[\r\n]/u.test(install)) throw Error('WR_PDF_NATIVE_TOOLCHAIN');
+  for (const [versionRange, component] of visualStudioToolchains) {
+    const { stdout } = await execute(locator, ['-latest', '-products', '*', '-version', versionRange, '-requires',
+      component, '-property', 'installationPath'], buildCommandOptions);
+    const install = stdout.trim();
+    if (install === '') continue;
+    if (!isAbsolute(install) || /[\r\n]/u.test(install)) throw Error('WR_PDF_NATIVE_TOOLCHAIN');
+    return join(install, 'MSBuild', 'Current', 'Bin', 'MSBuild.exe');
+  }
+  throw Error('WR_PDF_NATIVE_TOOLCHAIN');
+}
+
+export async function prepareWorkReportPdfWriter(directory) {
+  if (process.platform !== 'win32' || process.arch !== 'x64') throw Error('WR_PDF_NATIVE_PLATFORM');
+  const msbuild = await locateWorkReportPdfMsbuild(process.env['ProgramFiles(x86)']);
   const work = await mkdtemp(join(tmpdir(), 'eky-pdf-build-'));
   try {
     for (const input of inputs) await copyFile(join(source, input), join(work, input), constants.COPYFILE_EXCL);
-    const msbuild = join(install, 'MSBuild', 'Current', 'Bin', 'MSBuild.exe');
     await exec(msbuild, ['writer.vcxproj', '/nologo', '/verbosity:minimal', '/nodeReuse:false',
       '/p:Configuration=Release', '/p:Platform=x64', '/p:ImportDirectoryBuildProps=false',
-      '/p:ImportDirectoryBuildTargets=false'], { ...options, cwd: work });
+      '/p:ImportDirectoryBuildTargets=false'], { ...buildCommandOptions, cwd: work });
     const compiled = join(work, 'out', workReportPdfWriterName);
     const digest = await executableDigest(compiled);
     await mkdir(directory, { recursive: true });
