@@ -42,11 +42,7 @@ import { removeE2eRunRoot } from '../environment/removeE2eRunRoot.js';
 import { resolveElectronE2eExecutable } from '../environment/resolveElectronE2eExecutable.js';
 import { waitForLoopbackPortRelease } from '../environment/waitForLoopbackPortRelease.js';
 import { readElectronStartupObservation, readSelectorTestBackendPort } from '../electron/readElectronMainState.js';
-import {
-  createElectronActiveWorkspaceReplacementFixture,
-  createElectronWorkspaceBackupFixture,
-  type ElectronWorkspaceBackupFixture,
-} from '../workspaces/createElectronWorkspaceBackupFixture.js';
+import type { ElectronWorkspaceBackupFixture } from '../workspaces/createElectronWorkspaceBackupFixture.js';
 import { readE2eScenarioId } from './readE2eScenarioId.js';
 import { closeOwnedWindowsElectronRuntime } from './closeOwnedWindowsElectronRuntime.js';
 import {
@@ -59,9 +55,8 @@ import { captureFirstStartProof } from './captureFirstStartProof.js';
 import { reportFixtureProcessOutput, reportStartupProcessOutput } from './reportStartupProcessOutput.js';
 import type { FirstStartProofCapture } from '../../../desktop/e2e/workspaceFirstStartProofObservation.js';
 import { recordElectronEvidenceFailure } from '../../scripts/electronLifecycleProjection.mjs';
-import { createLegacyInvoiceProfile, type LegacyInvoiceProfile } from '../data/createLegacyInvoiceProfile.js';
-import { createWorkReportWorkspaceA } from '../data/createWorkReportProfile.js';
-import { receiveWorkReportJointDemo } from '../data/receiveWorkReportJointDemo.js';
+import type { LegacyInvoiceProfile } from '../data/createLegacyInvoiceProfile.js';
+import type { receiveWorkReportJointDemo } from '../data/receiveWorkReportJointDemo.js';
 import { readWorkReportJointOfficeControl } from '../data/workReportJointHandoff.js';
 import { e2eWorkReportJointDemoScenario, isE2eWorkReportRecipientScenario } from '../../../backend/e2e/e2eWorkReportRecipient.js';
 import {
@@ -205,28 +200,24 @@ export const test = base.extend<
     }
     const workspaceBackupFixture = await prepareElectronFixture({
       stage: 'workspaceBackup',
-      prepare: async () =>
-        e2eWorkspaceBackupFixture === 'synthetic'
+      prepare: async () => {
+        if (e2eWorkspaceBackupFixture !== 'synthetic' && e2eWorkspaceBackupFixture !== 'activeReplacement') return undefined;
+        const { createElectronWorkspaceBackupFixture, createElectronActiveWorkspaceReplacementFixture } =
+          await import('../workspaces/createElectronWorkspaceBackupFixture.js');
+        return e2eWorkspaceBackupFixture === 'synthetic'
           ? await createElectronWorkspaceBackupFixture({
               lifetime,
-              backupPath: join(
-                paths.artifactsRoot,
-                'workspace-import-source.ekybackup',
-              ),
+              backupPath: join(paths.artifactsRoot, 'workspace-import-source.ekybackup'),
               runRoot,
             })
-          : e2eWorkspaceBackupFixture === 'activeReplacement'
-            ? await createElectronActiveWorkspaceReplacementFixture({
-                lifetime,
-                backupPath: join(
-                  paths.artifactsRoot,
-                  'active-workspace-replacement.ekybackup',
-                ),
-                paths,
-                runRoot,
-                scenarioId,
-              })
-            : undefined,
+          : await createElectronActiveWorkspaceReplacementFixture({
+              lifetime,
+              backupPath: join(paths.artifactsRoot, 'active-workspace-replacement.ekybackup'),
+              paths,
+              runRoot,
+              scenarioId,
+            });
+      },
       report: async (preparation, error) => {
         await reportStartupProcessOutput(testInfo, 'backend-startup', () =>
           error instanceof E2eBackendStartupFailure ? error.readPrivateOutput() : undefined);
@@ -264,9 +255,11 @@ export const test = base.extend<
     }
     const legacyInvoiceProfile = await prepareElectronFixture({
       stage: 'legacyInvoiceProfile',
-      prepare: async () => e2eLegacyInvoiceProfile === 'sent'
-        ? await createLegacyInvoiceProfile({ runRoot, userDataPath: runtime.userDataPath })
-        : undefined,
+      prepare: async () => {
+        if (e2eLegacyInvoiceProfile !== 'sent') return undefined;
+        const { createLegacyInvoiceProfile } = await import('../data/createLegacyInvoiceProfile.js');
+        return createLegacyInvoiceProfile({ runRoot, userDataPath: runtime.userDataPath });
+      },
       report: async (preparation) => {
         await reportElectronLifecycleEvidence(testInfo, {
           launch: [], observationsTruncated: false,
@@ -278,12 +271,15 @@ export const test = base.extend<
     const workReportRecipient = e2eWorkReportProfile === 'none' ? undefined
       : await prepareElectronFixture({
         stage: 'workReportProfile',
-        prepare: () => createWorkReportWorkspaceA({
-          backendConfigPath: paths.runtimeConfigPath,
-          runRoot,
-          userDataPath: runtime.userDataPath,
-          startEmpty: jointDemo || fetchScenario,
-        }),
+        prepare: async () => {
+          const { createWorkReportWorkspaceA } = await import('../data/createWorkReportProfile.js');
+          return createWorkReportWorkspaceA({
+            backendConfigPath: paths.runtimeConfigPath,
+            runRoot,
+            userDataPath: runtime.userDataPath,
+            startEmpty: jointDemo || fetchScenario,
+          });
+        },
         async report(preparation) {
           await reportElectronLifecycleEvidence(testInfo, {
             launch: [],
@@ -445,12 +441,14 @@ export const test = base.extend<
     }
 
     try {
-      const jointWorkReportOriginals = jointInput !== undefined && workReportRecipient !== undefined
-        ? await receiveWorkReportJointDemo({
+      let jointWorkReportOriginals: IsolatedElectronHarness['jointWorkReportOriginals'];
+      if (jointInput !== undefined && workReportRecipient !== undefined) {
+        const { receiveWorkReportJointDemo } = await import('../data/receiveWorkReportJointDemo.js');
+        jointWorkReportOriginals = await receiveWorkReportJointDemo({
           ...jointInput, recipient: workReportRecipient, runRoot,
           signal: AbortSignal.timeout(lifetime.readRemainingWorkMilliseconds()),
-        })
-        : undefined;
+        });
+      }
       if (e2eSelectorProfile !== 'none') {
         await prepareElectronSelectorProfile(
           { runRoot, userDataPath: runtime.userDataPath, state: e2eSelectorProfile },
