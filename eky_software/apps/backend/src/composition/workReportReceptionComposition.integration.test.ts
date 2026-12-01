@@ -1,12 +1,12 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { constants, copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { ActorContext } from '@eky/auth';
 import type { Permission } from '@eky/permissions';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createDatabaseConnection } from '../database/connection/createDatabaseConnection.js';
+import { createDatabaseConnection, type DatabaseConnection } from '../database/connection/createDatabaseConnection.js';
 import { readLocalRuntimeIdentity } from '../database/localRuntimeIdentityReader.js';
 import { runMigrations } from '../database/migration/runMigrations.js';
 import { SqliteWorkReportOriginals } from '../modules/workReports/infrastructure/sqliteWorkReportOriginals.js';
@@ -30,9 +30,11 @@ const page = Buffer.from(JSON.stringify({
 }), 'utf8');
 
 describe('office work report reception on the active SQLite runtime', () => {
-  let root: string;
-  let databaseA: ReturnType<typeof createDatabaseConnection>;
-  let databaseB: ReturnType<typeof createDatabaseConnection>;
+  let templateRoot: string | undefined;
+  let templatePreparation: Promise<void> | undefined;
+  let fixture: { root: string; connections: DatabaseConnection[] } | undefined;
+  let databaseA: DatabaseConnection;
+  let databaseB: DatabaseConnection;
   let actorA: ActorContext;
   let actorB: ActorContext;
   let maintenance: ProfileMaintenanceState;
@@ -43,15 +45,29 @@ describe('office work report reception on the active SQLite runtime', () => {
   const readPage = vi.fn(async (): Promise<Uint8Array> => page);
   const bothPermissions = ['viewWorkReports', 'fetchWorkReports'] as const;
 
-  async function openWorkspace(fileName: string) {
-    const database = createDatabaseConnection({ databaseFilePath: join(root, fileName) });
-    await runMigrations(database);
-    const { actorId, companyId } = readLocalRuntimeIdentity(database);
-    const actor: ActorContext = { authenticationMode: 'local', actorId, companyId, permissions: [] };
-    return { database, actor };
+  async function createWorkspaceTemplate(databaseFilePath: string) {
+    const database = createDatabaseConnection({ databaseFilePath });
+    try {
+      await runMigrations(database);
+      return readLocalRuntimeIdentity(database);
+    } finally {
+      database.close();
+    }
   }
 
-  function rows(database: ReturnType<typeof createDatabaseConnection>) {
+  function openFixtureDatabase(fileName: string) {
+    if (fixture === undefined) throw new Error('Work report reception fixture is unavailable.');
+    const database = createDatabaseConnection({ databaseFilePath: join(fixture.root, fileName), fileMustExist: true });
+    fixture.connections.push(database);
+    return database;
+  }
+
+  function readActor(database: DatabaseConnection): ActorContext {
+    const { actorId, companyId } = readLocalRuntimeIdentity(database);
+    return { authenticationMode: 'local', actorId, companyId, permissions: [] };
+  }
+
+  function rows(database: DatabaseConnection) {
     return {
       originals: database.prepare('SELECT * FROM work_reports').all(),
       states: database.prepare('SELECT * FROM work_report_local_state').all(),
@@ -63,12 +79,36 @@ describe('office work report reception on the active SQLite runtime', () => {
   const currentScope = vi.fn(() => scope);
   const currentLocalAuthority = () => localAuthority;
 
-  beforeEach(async () => {
-    root = mkdtempSync(join(tmpdir(), 'eky-bound-reception-'));
-    const a = await openWorkspace('a.sqlite');
-    const b = await openWorkspace('b.sqlite');
-    ({ database: databaseA, actor: actorA } = a);
-    ({ database: databaseB, actor: actorB } = b);
+  beforeAll(() => {
+    const root = mkdtempSync(join(tmpdir(), 'eky-bound-reception-templates-'));
+    templateRoot = root;
+    // Each template gets the installation and company identity from its own migrations.
+    templatePreparation = (async () => {
+      const a = await createWorkspaceTemplate(join(root, 'a.sqlite'));
+      const b = await createWorkspaceTemplate(join(root, 'b.sqlite'));
+      expect(a.installationId).not.toBe(b.installationId);
+      expect(a.companyId).not.toBe(b.companyId);
+    })();
+    return templatePreparation;
+  });
+
+  afterAll(async () => {
+    // Join any in-flight preparation before deleting its files. The beforeAll hook reports its failure.
+    await templatePreparation?.catch(() => undefined);
+    if (templateRoot !== undefined) rmSync(templateRoot, { force: true, recursive: true });
+  });
+
+  beforeEach(() => {
+    if (templateRoot === undefined) throw new Error('Work report reception templates are unavailable.');
+    const root = mkdtempSync(join(tmpdir(), 'eky-bound-reception-'));
+    fixture = { root, connections: [] };
+    for (const fileName of ['a.sqlite', 'b.sqlite']) {
+      copyFileSync(join(templateRoot, fileName), join(root, fileName), constants.COPYFILE_EXCL);
+    }
+    databaseA = openFixtureDatabase('a.sqlite');
+    databaseB = openFixtureDatabase('b.sqlite');
+    actorA = readActor(databaseA);
+    actorB = readActor(databaseB);
     readPage.mockReset().mockResolvedValue(page);
     currentScope.mockClear();
     maintenance = new ProfileMaintenanceState();
@@ -91,9 +131,19 @@ describe('office work report reception on the active SQLite runtime', () => {
   });
 
   afterEach(() => {
-    if (databaseA?.open) databaseA.close();
-    if (databaseB?.open) databaseB.close();
-    rmSync(root, { force: true, recursive: true });
+    const owned = fixture;
+    fixture = undefined;
+    if (owned === undefined) return;
+    const failures: unknown[] = [];
+    for (const database of owned.connections) {
+      try {
+        if (database.open) database.close();
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    if (failures.length > 0) throw new AggregateError(failures, 'Work report reception fixture cleanup failed.');
+    rmSync(owned.root, { force: true, recursive: true });
   });
 
   it('requires live local view permission independently of an available private fetch grant', async () => {
@@ -221,7 +271,7 @@ describe('office work report reception on the active SQLite runtime', () => {
     expect(rows(databaseA)).toEqual(first);
 
     databaseA.close();
-    databaseA = createDatabaseConnection({ databaseFilePath: join(root, 'a.sqlite'), fileMustExist: true });
+    databaseA = openFixtureDatabase('a.sqlite');
     const original = new SqliteWorkReportOriginals(databaseA).readOriginal(actorA, report.reportId);
     expect(original?.report).toEqual(report);
     expect(original?.received.cloudReceivedAt).toBe(cloudReceivedAt);
