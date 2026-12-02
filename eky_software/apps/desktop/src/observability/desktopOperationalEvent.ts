@@ -71,6 +71,18 @@ export const updateOperationalStages = Object.freeze([
 export type UpdateOperationalStage =
   (typeof updateOperationalStages)[number];
 
+export const workReportReadFailureStages = Object.freeze({
+  WORK_REPORT_READ_TRANSPORT_INTERRUPTED: ['responseHeaders', 'responseBody'],
+  WORK_REPORT_READ_RESPONSE_TOO_LARGE: ['responseBody'],
+} as const);
+
+type WorkReportReadFailureCode = keyof typeof workReportReadFailureStages;
+
+export type WorkReportReadTransportFailure = Readonly<{
+  errorCode: WorkReportReadFailureCode;
+  stage: (typeof workReportReadFailureStages)[WorkReportReadFailureCode][number];
+}>;
+
 export interface DesktopOperationalEventPayloadMap {
   'workspaceManagement.operationFailed': {
     correlationId: string;
@@ -96,6 +108,8 @@ export interface DesktopOperationalEventPayloadMap {
   'applicationWindow.renderProcessGone': FailureFields;
   'applicationWindow.navigationBlocked': { stage?: string };
   'applicationWindow.newWindowBlocked': { stage?: string };
+  // The shared envelope uses the common failure fields; validation enforces the exact pair.
+  'workReportRead.transportFailed': Required<Pick<FailureFields, 'errorCode' | 'stage'>>;
   'electron.permissionDenied': { stage?: string };
   'electron.permissionRequestBlocked': {
     frameClass: 'mainFrame' | 'subFrame' | 'unknown';
@@ -503,6 +517,7 @@ const workspaceBackupFailureFields = Object.freeze([
 const workspaceManagementFailureFields = Object.freeze([
   ...workspaceBackupFailureFields, 'operationId',
 ]);
+const workReportReadFailureFields = Object.freeze(['stage', 'errorCode']);
 
 const updateStartedFields = Object.freeze(['correlationId', 'stage']);
 const updateSucceededFields = Object.freeze([
@@ -534,6 +549,7 @@ export const desktopOperationalEventSpecs = Object.freeze({
   'desktop.shutdownStarted': spec('runtime', 'info', 'success'),
   'desktop.shutdownCompleted': spec('runtime', 'info', 'success', ['durationMs']),
   'desktop.shutdownFailed': spec('runtime', 'error', 'failure', failureFields),
+  'workReportRead.transportFailed': spec('transport', 'warn', 'failure', workReportReadFailureFields),
   'backendProcess.starting': spec('backendProcess', 'info', 'success'),
   'backendProcess.started': spec('backendProcess', 'info', 'success', [
     'durationMs',
@@ -851,6 +867,7 @@ export const desktopRequiredPayloadFields = Object.freeze({
   'desktop.shutdownStarted': [],
   'desktop.shutdownCompleted': [],
   'desktop.shutdownFailed': ['errorCode'],
+  'workReportRead.transportFailed': workReportReadFailureFields,
   'backendProcess.starting': [],
   'backendProcess.started': [],
   'backendProcess.healthFailed': ['errorCode'],

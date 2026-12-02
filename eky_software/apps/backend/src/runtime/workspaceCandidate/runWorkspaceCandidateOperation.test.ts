@@ -27,6 +27,8 @@ import * as connections from '../../database/connection/createDatabaseConnection
 import { interruptSqliteTransaction } from '../../database/connection/hotJournal.fixture.js';
 import * as migrationStartup from '../../database/migration/inspectMigrationStartupState.js';
 import * as attestation from '../../database/migration/inspectAttestedMigrationHistory.js';
+import { readMigrationManifest } from '../../database/migration/migrationManifest.js';
+import { historical038Chain } from '../../database/migration/migrationSchemaHistory.fixture.js';
 import * as profileInspection from '../profileSnapshot/inspectSqliteProfileDatabase.js';
 import { runWorkspaceCandidateOperation, type WorkspaceCandidateOperation } from './runWorkspaceCandidateOperation.js';
 
@@ -306,7 +308,7 @@ describe('runWorkspaceCandidateOperation', () => {
 
       expect(writable).not.toHaveBeenCalled();
       await expect(lstat(fixture.target.databaseFilePath)).rejects.toMatchObject({ code: 'ENOENT' });
-      expect(await readFile(sourcePath)).toEqual(before);
+      expect((await readFile(sourcePath)).equals(before)).toBe(true);
     },
   );
 
@@ -1043,13 +1045,12 @@ async function createPrivateTempRoot(): Promise<string> {
 
 async function createHistoricalPrefixMigrations(root: string): Promise<string> {
   const historicalMigrations = join(root, 'historical-migrations');
-  await cp(migrationsDirectory, historicalMigrations, { recursive: true });
-  const migrationNames = (await readdir(historicalMigrations))
-    .filter((name) => name.endsWith('.sql'))
-    .sort();
-  const lastMigrationName = migrationNames.at(-1);
-  if (lastMigrationName === undefined) throw new Error('invalid fixture');
-  await rm(join(historicalMigrations, lastMigrationName));
+  const approvedPrefix = readMigrationManifest(migrationsDirectory).slice(0, 38);
+  if (approvedPrefix.at(-1)?.chainSha256 !== historical038Chain) throw new Error('invalid fixture');
+  await createPrivateDirectory(historicalMigrations);
+  for (const entry of approvedPrefix) {
+    await copyFile(join(migrationsDirectory, entry.fileName), join(historicalMigrations, entry.fileName));
+  }
   if (process.platform !== 'win32') await chmod(historicalMigrations, 0o755);
   return historicalMigrations;
 }

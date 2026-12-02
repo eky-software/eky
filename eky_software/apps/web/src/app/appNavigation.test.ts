@@ -6,6 +6,16 @@ import {
 } from './appNavigation.js';
 
 describe('activateAppView', () => {
+  it('leaves invoice state intact on arrival at Work Reports and still switches to existing views', () => {
+    const invoice = activateAppView(initialAppNavigationState, {
+      type: 'openInvoicingTarget', target: { id: 'invoice-1', type: 'approvedInvoice' },
+    });
+    const reports = activateAppView(invoice, 'workReports');
+    expect(reports).toEqual({ ...invoice, activeView: 'workReports' });
+    for (const view of ['customers', 'invoicing', 'companySettings'] as const) {
+      expect(activateAppView(reports, view).activeView).toBe(view);
+    }
+  });
   it('changes the active application view', () => {
     expect(
       activateAppView(initialAppNavigationState, 'invoicing'),

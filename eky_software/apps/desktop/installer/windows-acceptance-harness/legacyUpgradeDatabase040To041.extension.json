@@ -1,0 +1,884 @@
+{
+  "schemaVersion": 1,
+  "migrations": [
+    {
+      "fileName": "040_create_work_reports.sql",
+      "sourceSha256": "ee80c50f10bcc736e405fbc8ab3cdac63b76579a8124a106a0d4aee53f11a34a",
+      "chainSha256": "7b7507979e239f8c74229b3f317a2f33b8c3fba9797a0d1121157f249890b11b"
+    },
+    {
+      "fileName": "041_work_report_receipt_retention_clock.sql",
+      "sourceSha256": "a5599a6e837d5432deb493b143a890b8ac20554791d1d3c2d221a5f8daa30518",
+      "chainSha256": "66d87da3e7346f6db297034667042e34d87bdc4f8b2abeabaa18e2325f450a0d"
+    }
+  ],
+  "addedSchema": [
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_work_report_local_state_1",
+      "table": "work_report_local_state",
+      "sqlSha256": null,
+      "columns": null
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_work_report_office_notes_1",
+      "table": "work_report_office_notes",
+      "sqlSha256": null,
+      "columns": null
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_work_report_working_copies_1",
+      "table": "work_report_working_copies",
+      "sqlSha256": null,
+      "columns": null
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_work_report_working_entries_1",
+      "table": "work_report_working_entries",
+      "sqlSha256": null,
+      "columns": null
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_work_report_working_entries_2",
+      "table": "work_report_working_entries",
+      "sqlSha256": null,
+      "columns": null
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_work_report_working_materials_1",
+      "table": "work_report_working_materials",
+      "sqlSha256": null,
+      "columns": null
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_work_report_working_materials_2",
+      "table": "work_report_working_materials",
+      "sqlSha256": null,
+      "columns": null
+    },
+    {
+      "type": "index",
+      "name": "work_report_audit_one_import",
+      "table": "work_report_audit_events",
+      "sqlSha256": "ea5e014b23b21123093d776692383a3d657545020f0682dc56ed0eb5cc4979fc",
+      "columns": null
+    },
+    {
+      "type": "index",
+      "name": "work_report_audit_report_order",
+      "table": "work_report_audit_events",
+      "sqlSha256": "3454071863cab37d55ef13bf8c2c36afec0896fc9288cb91defeaa62cd87b8cd",
+      "columns": null
+    },
+    {
+      "type": "index",
+      "name": "work_report_receipts_protected_utc",
+      "table": "work_report_mutation_receipts",
+      "sqlSha256": "a496201820197d53465a47c4a938f614ac4a76f848bba401081e2f9d7caf09c6",
+      "columns": null
+    },
+    {
+      "type": "index",
+      "name": "work_report_receipts_unprotected_utc",
+      "table": "work_report_mutation_receipts",
+      "sqlSha256": "ee7c28fc09a41c40a63deb3e99f1b50c290ddd52e734a4a3bcf9de6adde44537",
+      "columns": null
+    },
+    {
+      "type": "index",
+      "name": "work_report_state_group",
+      "table": "work_report_local_state",
+      "sqlSha256": "f812694a070b90fb6ba2c8320ac71afaf2f55ac475179f9c27c5ee927d957701",
+      "columns": null
+    },
+    {
+      "type": "index",
+      "name": "work_reports_received_order",
+      "table": "work_reports",
+      "sqlSha256": "24ed01ee09667a8262b3d84cefdbde4f77012ca69516a4fed5691b41a55599d3",
+      "columns": null
+    },
+    {
+      "type": "table",
+      "name": "work_report_audit_events",
+      "table": "work_report_audit_events",
+      "sqlSha256": "ac893e98e5a19ea9f5182645b8b12b7b8a43344c2595a0fcfa4d044ee6eea03d",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "company_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1,
+          "hidden": 0
+        },
+        {
+          "cid": 1,
+          "name": "report_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 2,
+          "name": "event_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 2,
+          "hidden": 0
+        },
+        {
+          "cid": 3,
+          "name": "action",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 4,
+          "name": "actor_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 5,
+          "name": "occurred_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 6,
+          "name": "mutation_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 7,
+          "name": "previous_revision",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 8,
+          "name": "result_revision",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "name": "work_report_local_state",
+      "table": "work_report_local_state",
+      "sqlSha256": "40235b5791b3171ea041a0725a5be28198153850ac25cf1bff8304e34408d99a",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "company_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1,
+          "hidden": 0
+        },
+        {
+          "cid": 1,
+          "name": "report_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 2,
+          "hidden": 0
+        },
+        {
+          "cid": 2,
+          "name": "handling_state",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 3,
+          "name": "revision",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 4,
+          "name": "updated_by_actor_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 5,
+          "name": "updated_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "name": "work_report_mutation_receipts",
+      "table": "work_report_mutation_receipts",
+      "sqlSha256": "13422ab1506765b2c86e9c3b8af8da165e8abeb46ff6c8fd7c4471cca04de3eb",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "company_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1,
+          "hidden": 0
+        },
+        {
+          "cid": 1,
+          "name": "report_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 2,
+          "hidden": 0
+        },
+        {
+          "cid": 2,
+          "name": "mutation_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 3,
+          "hidden": 0
+        },
+        {
+          "cid": 3,
+          "name": "section",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 4,
+          "name": "actor_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 5,
+          "name": "comparison_version",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 6,
+          "name": "request_sha256",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 7,
+          "name": "expected_revision",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 8,
+          "name": "outcome",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 9,
+          "name": "result_revision",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 10,
+          "name": "committed_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 11,
+          "name": "retention_not_before_ms",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "name": "work_report_office_notes",
+      "table": "work_report_office_notes",
+      "sqlSha256": "592eb3fee473a6be0a9b13871e6d999ed0c1d96e3319e245a755b99bf8b91241",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "company_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1,
+          "hidden": 0
+        },
+        {
+          "cid": 1,
+          "name": "report_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 2,
+          "hidden": 0
+        },
+        {
+          "cid": 2,
+          "name": "text",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 3,
+          "name": "revision",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 4,
+          "name": "updated_by_actor_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 5,
+          "name": "updated_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "name": "work_report_receipt_elapsed_clock",
+      "table": "work_report_receipt_elapsed_clock",
+      "sqlSha256": "b16e789c1209f250ddeb698be194fef1acfe4627bce5fecf60c77c0f80d1232b",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "singleton_key",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1,
+          "hidden": 0
+        },
+        {
+          "cid": 1,
+          "name": "observed_ms",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "name": "work_report_working_copies",
+      "table": "work_report_working_copies",
+      "sqlSha256": "338da3c6b857cf6f00fb0b82ccf6837d395622d054e69952b4d6eaf85bfdd8c4",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "company_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1,
+          "hidden": 0
+        },
+        {
+          "cid": 1,
+          "name": "report_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 2,
+          "hidden": 0
+        },
+        {
+          "cid": 2,
+          "name": "title",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 3,
+          "name": "site_name",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 4,
+          "name": "site_address",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 5,
+          "name": "site_organization_name",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 6,
+          "name": "revision",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 7,
+          "name": "updated_by_actor_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 8,
+          "name": "updated_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "name": "work_report_working_entries",
+      "table": "work_report_working_entries",
+      "sqlSha256": "6f7242e63fdc887cb999c99489120396b71a096dd8cee924616b97df52fd09a9",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "company_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1,
+          "hidden": 0
+        },
+        {
+          "cid": 1,
+          "name": "report_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 2,
+          "hidden": 0
+        },
+        {
+          "cid": 2,
+          "name": "entry_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 3,
+          "hidden": 0
+        },
+        {
+          "cid": 3,
+          "name": "position",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 4,
+          "name": "work_date",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 5,
+          "name": "description",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 6,
+          "name": "work_hours_hundredths",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "name": "work_report_working_materials",
+      "table": "work_report_working_materials",
+      "sqlSha256": "392c95b7dfbd4519ebd760fb116b61a9ace8bed2b6c7240bce04eb088e10dea7",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "company_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1,
+          "hidden": 0
+        },
+        {
+          "cid": 1,
+          "name": "report_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 2,
+          "hidden": 0
+        },
+        {
+          "cid": 2,
+          "name": "material_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 3,
+          "hidden": 0
+        },
+        {
+          "cid": 3,
+          "name": "entry_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 4,
+          "name": "position",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 5,
+          "name": "name",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 6,
+          "name": "quantity_hundredths",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 7,
+          "name": "unit",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "name": "work_reports",
+      "table": "work_reports",
+      "sqlSha256": "6eebfcfcece048f670cfba9b60c3f04d5f8f5040982b2352d2a7c7120cac7b5c",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "company_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1,
+          "hidden": 0
+        },
+        {
+          "cid": 1,
+          "name": "report_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 2,
+          "hidden": 0
+        },
+        {
+          "cid": 2,
+          "name": "report_schema_version",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 3,
+          "name": "original_json",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 4,
+          "name": "source_environment_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 5,
+          "name": "source_cloud_company_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 6,
+          "name": "submitted_by_uid",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 7,
+          "name": "cloud_received_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 8,
+          "name": "local_imported_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 9,
+          "name": "original_title",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 10,
+          "name": "original_site_name",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 11,
+          "name": "original_site_address",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 12,
+          "name": "original_site_organization_name",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        }
+      ]
+    },
+    {
+      "type": "trigger",
+      "name": "work_report_audit_events_no_delete",
+      "table": "work_report_audit_events",
+      "sqlSha256": "68faa702897ae547b7be0f872acafb11f5a08248a8049fbe0c0c513c4fc2648f",
+      "columns": null
+    },
+    {
+      "type": "trigger",
+      "name": "work_report_audit_events_no_replace",
+      "table": "work_report_audit_events",
+      "sqlSha256": "3c6814bfc4faed490f38d4291b13868dd1ba135ac996cc50a53096e68d53b06c",
+      "columns": null
+    },
+    {
+      "type": "trigger",
+      "name": "work_report_audit_events_no_update",
+      "table": "work_report_audit_events",
+      "sqlSha256": "1100636b9609e3d6317c4406968440d9e58a80d9e0bb9d8fdffcad754921f947",
+      "columns": null
+    },
+    {
+      "type": "trigger",
+      "name": "work_report_mutation_receipts_no_replace",
+      "table": "work_report_mutation_receipts",
+      "sqlSha256": "d6da59ca3999e81fe9fcbd6801c59962282fa43dfbe94fae30d49f55992b9599",
+      "columns": null
+    },
+    {
+      "type": "trigger",
+      "name": "work_report_mutation_receipts_no_update",
+      "table": "work_report_mutation_receipts",
+      "sqlSha256": "633b67fdb22c58bd371e8bfd21aeb6b528060c6686880e883c647ec1746a3f41",
+      "columns": null
+    },
+    {
+      "type": "trigger",
+      "name": "work_reports_no_delete",
+      "table": "work_reports",
+      "sqlSha256": "5502fe728995ceba95deee3c687c01e49ffec8d131a256e02674205c7688ed35",
+      "columns": null
+    },
+    {
+      "type": "trigger",
+      "name": "work_reports_no_replace",
+      "table": "work_reports",
+      "sqlSha256": "ce995e12b535505db2a1c6e2e2d42e57920b099cd673682924f539b5bcf67810",
+      "columns": null
+    },
+    {
+      "type": "trigger",
+      "name": "work_reports_no_update",
+      "table": "work_reports",
+      "sqlSha256": "bb3b36119835739702db38eeb6b37342a256e9d1631e415050c24c7f5fa9e77f",
+      "columns": null
+    }
+  ]
+}

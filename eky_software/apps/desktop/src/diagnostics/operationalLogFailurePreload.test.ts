@@ -28,6 +28,7 @@ describe('operational log failure preload boundary', () => {
     } });
     expect(await api.getOperationalLogFailureStatus()).toEqual({ failureObserved: true });
     expect(invoke).toHaveBeenCalledExactlyOnceWith(getOperationalLogFailureStatusIpcChannel);
+    const unrelatedListeners = new Map(listeners);
     const callback = vi.fn();
     const unsubscribe = api.onOperationalLogFailure(callback);
     const listener = listeners.get(operationalLogFailureObservedIpcChannel)!;
@@ -38,7 +39,8 @@ describe('operational log failure preload boundary', () => {
     callback.mockImplementation(() => { throw new Error('synthetic callback failure'); });
     expect(() => listener({})).not.toThrow();
     unsubscribe();
-    expect(listeners.size).toBe(0);
+    expect(listeners.has(operationalLogFailureObservedIpcChannel)).toBe(false);
+    expect(listeners).toEqual(unrelatedListeners);
     expect(() => api.onOperationalLogFailure(undefined as never)).toThrow('OPERATIONAL_LOG_FAILURE_LISTENER_INVALID');
     expect(Object.isFrozen(api)).toBe(true);
     expect(api).not.toHaveProperty('ipcRenderer');

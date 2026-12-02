@@ -9,7 +9,7 @@ import { setImmediate as nextEventLoopTurn } from 'node:timers/promises';
 import { runInNewContext } from 'node:vm';
 
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron';
-import { afterEach, beforeEach, describe, expect, it, vi, type TestContext } from 'vitest';
+import { afterEach, beforeEach, onTestFinished, describe, expect, it, vi, type TestContext } from 'vitest';
 
 import { ProfileSnapshotBrokerClient } from '../profileBackup/profileSnapshotBrokerClient.js';
 import { ProfileSnapshotInspectionClient } from '../profileBackup/profileSnapshotInspectionClient.js';
@@ -66,6 +66,7 @@ import { ProfileInspectionProcessError } from '../runtime/profileInspectionProce
 import { encodeProfileInspectionDocumentBindings } from '../runtime/profileInspectionDocumentBindings.js';
 import { createProfileSnapshotArtifactIdentity } from '../runtime/profileInspectionArtifactIdentity.js';
 import { createDesktopProfilePaths } from '../runtime/desktopProfilePaths.js';
+import { createWorkReportWorkspaceBindingStore } from './workReportWorkspaceBindingStore.js';
 import { createTestJournal } from '../workspaces/creation/emptyWorkspaceCreationTestSupport.js';
 import { createWorkspaceLegacyAdoptionJournalPaths, WorkspaceLegacyAdoptionJournalStore } from '../workspaces/adoption/workspaceLegacyAdoptionJournal.js';
 import type { WorkspaceLegacyAdoptionAcceptanceAuthority } from '../workspaces/adoption/workspaceLegacyAdoptionPhaseAuthority.js';
@@ -137,6 +138,7 @@ import { createRestoreStartupTestLifetime, releaseRestoreStartupTestResources,
   runRestoreStartupTestWithShutdown } from './desktopRestoreStartupTestSupport.js';
 import { registerApplicationProtocol } from './applicationProtocol.js';
 import * as packagedSmoke from './packagedSmoke.js';
+import * as packagedProfileBackupSmoke from '../profileBackup/packagedProfileBackupSmoke.js';
 import { projectExceptionChain } from './startupExceptionEvidence.js';
 import type { DesktopStartupSignal } from './desktopStartupObservation.js';
 import { deleteWorkspaceIpcChannel, getWorkspaceManagementStatusIpcChannel, importWorkspaceBackupAsNewIpcChannel, renameWorkspaceIpcChannel, replaceActiveWorkspaceFromBackupIpcChannel } from '../workspaces/management/workspaceManagementCapabilityProtocol.js';
@@ -317,6 +319,17 @@ afterEach(async () => {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+function rewindWallClockAfterEvent(eventName: 'desktop.shutdownStarted' | 'packagedSmoke.started') {
+  const write = JsonLineDesktopOperationalLogger.prototype.write;
+  const rewound = new Date(Date.now() - 60_000);
+  onTestFinished(() => { vi.useRealTimers(); });
+  vi.spyOn(JsonLineDesktopOperationalLogger.prototype, 'write').mockImplementation(function (this: JsonLineDesktopOperationalLogger, event) {
+    write.call(this, event);
+    if (event.eventName === eventName) vi.setSystemTime(rewound);
+  });
+  return rewound.toISOString();
+}
 
 function beginTrackedStartupTest(context: TestContext) {
   const ownedClients = clients;
@@ -1385,7 +1398,7 @@ describe('restricted recovery selector composition', () => {
             localUpdateRuntimePaths: createLocalUpdateRuntimePaths({ userDataPath: options.userDataPath,
               legacyRuntimeRoot: createDesktopProfilePaths(options.userDataPath).runtimeRoot }),
             operationalIdentity, operationalLogger: new JsonLineDesktopOperationalLogger({ logsRoot, failureSink }),
-            failureSink, startedAt: Date.now(),
+            failureSink, startupMonotonicMs: performance.now(),
           });
         } catch (cause) {
           if (!delegated) {
@@ -2200,7 +2213,7 @@ describe('restricted recovery selector composition', () => {
           return Object.freeze({ ...runtime, complete });
         });
         let continuationEntered = false, heldSettled = false, terminalRecorded = false;
-        vi.spyOn(deletionCommand, 'createWorkspaceDeletionCommand').mockImplementation(options => ({
+        const commandFactory = vi.spyOn(deletionCommand, 'createWorkspaceDeletionCommand').mockImplementation(options => ({
           ...createCommand(options),
           async publish(current, selected, target, content, prepared, readOwned) {
             // The real prepare/handoff/result owners run; only physical publication and purge are modeled.
@@ -2224,7 +2237,21 @@ describe('restricted recovery selector composition', () => {
           },
         }));
         const outcome = await lifetime.step('startup', () => p.start());
-        if (outcome.status !== 'fulfilled' || outcome.lifecycle === undefined) throw new Error('SYNTHETIC_SELECTOR_START_FAILED');
+        if (outcome.status !== 'fulfilled' || outcome.lifecycle === undefined) {
+          const reason = outcome.status === 'rejected' ? outcome.reason : undefined;
+          const message = reason instanceof Error ? Object.getOwnPropertyDescriptor(reason, 'message')?.value : undefined;
+          const reasonCode = ['WORKSPACE_PROCESS_RESERVATION_FAILED', 'WORKSPACE_MANAGEMENT_RECOVERY_REQUIRED',
+            'WORKSPACE_DELETE_AUTHORITY_INVALID', 'SYNTHETIC_RECOVERY_OFFER_MISSING',
+            'SYNTHETIC_RECOVERY_SELECTOR_CLEANUP_FAILED'].find(code => code === message);
+          console.error(JSON.stringify({ diagnostic: 'modeledRecoverySelectorStartup',
+            outcome: outcome.status === 'rejected' ? 'rejected' : 'fulfilledWithoutLifecycle',
+            reasonCode: outcome.status === 'rejected' ? reasonCode ?? 'unclassified' : null,
+            cleanupFailed: outcome.status === 'rejected' && outcome.cleanupError !== undefined,
+            sourceCreated: p.readSource() !== undefined, offerSelected: p.readOffer() !== undefined,
+            commandFactoryCalled: commandFactory.mock.calls.length > 0, resultFactoryCalled: resultFactory.mock.calls.length > 0,
+            capabilityCaptured: p.readCapability() !== undefined }));
+          throw new Error('SYNTHETIC_SELECTOR_START_FAILED');
+        }
         p.f.showMessageBox.mockResolvedValue({ response: 1, checkboxChecked: false });
         let settled = false, shutdownSettled = false, closing: Promise<void> | undefined;
         const work = p.deleteWorkspace({ formatVersion: 1, workspaceId,
@@ -3374,6 +3401,7 @@ describe('backendless selector main composition', () => {
   );
 
   it('drains an admitted native selection before releasing ownership and rejects its late result', async context => {
+    rewindWallClockAfterEvent('desktop.shutdownStarted');
     const lifetime = beginTrackedStartupTest(context);
     await lifetime.run(async () => {
       const f = await lifetime.step('fixturePreparation', () => createFixture(originalProfileId, {
@@ -3419,6 +3447,7 @@ describe('backendless selector main composition', () => {
   });
 
   it('retains uncertain ownership and records a failed close instead of releasing it', async context => {
+    rewindWallClockAfterEvent('desktop.shutdownStarted');
     const lifetime = beginTrackedStartupTest(context);
     await lifetime.run(async () => {
       const f = await lifetime.step('fixturePreparation', () => createFixture(originalProfileId, {
@@ -3629,11 +3658,15 @@ describe('selector installation-state startup wiring', () => {
             return publishOriginal.apply(this, args);
           });
         const observe = vi.fn();
-        const lifecycle = await lifetime.step('startup', () => f.fixture.start(observe).catch(error => {
-          throw observe.mock.calls[0]?.[0] ?? error;
-        }));
-        expect(lifecycle).toBeDefined();
-        try {
+        let lifecycle: DesktopLifecycleHandle | undefined;
+        await runRestoreStartupTestWithShutdown(async () => {
+          await lifetime.step('startup', async () => {
+            // Own the handle before the step checks cancellation on return.
+            lifecycle = await f.fixture.start(observe).catch(error => {
+              throw observe.mock.calls[0]?.[0] ?? error;
+            });
+          });
+          expect(lifecycle).toBeDefined();
           expect(observe).not.toHaveBeenCalled();
           expect(publish).toHaveBeenCalledOnce();
           expect(await f.fixture.acceptedBuild.inspectSlots()).toMatchObject({ current: { value: {
@@ -3650,7 +3683,7 @@ describe('selector installation-state startup wiring', () => {
           expect(await readFile(f.fixture.databasePath, 'utf8')).toBe(f.fixture.originalBytes);
           expect(await readFile(f.fixture.pdfPath, 'utf8')).toBe('%PDF-1.7 original pdf');
           expect(electronBoundary.createWindow).toHaveBeenCalledOnce();
-        } finally { await lifecycle?.shutdown(); }
+        }, async () => { await lifecycle?.shutdown(); });
       });
     }, passiveTransition ? restoreStartupCompositionTimeoutMs : undefined);
   }
@@ -6336,7 +6369,31 @@ describe('desktop restore startup composition', () => {
     expect(RecoveryPointScheduler.prototype.stopChecks).toHaveBeenCalled();
   });
 
+  it('records restored smoke completion across a backwards wall clock before awaiting shutdown', async () => {
+    const fixture = await createFixture(originalProfileId, { completeStartup: true, smoke: true });
+    fixture.smokeConfiguration.phase = 'restoredProfile';
+    vi.spyOn(packagedProfileBackupSmoke, 'verifyPackagedRestoredDatabaseBeforeBackend').mockResolvedValue();
+    vi.spyOn(packagedProfileBackupSmoke, 'runPackagedProfileBackupAfterRestore').mockResolvedValue();
+    const result = vi.spyOn(packagedSmoke, 'writePackagedSmokeResult').mockResolvedValue();
+    const stopped = createCompletionGate(), release = createCompletionGate();
+    fixture.stop.mockImplementation(async () => { stopped.resolve(); await release.promise; return 'exited'; });
+    const expectedUtc = rewindWallClockAfterEvent('packagedSmoke.started');
+    const startup = fixture.start();
+    try {
+      await Promise.race([stopped.promise, startup.then(() => { throw new Error('SMOKE_FINISHED_BEFORE_STOP'); })]);
+      const events = await readRestoreDiagnosticEvents(fixture.root);
+      expect(events).toContainEqual(expect.objectContaining({ eventName: 'packagedSmoke.completed', timestamp: expectedUtc }));
+      expect(result).not.toHaveBeenCalled();
+    } finally {
+      release.resolve();
+      await startup;
+    }
+    expect(result).toHaveBeenCalledOnce();
+    expect(fixture.quit).toHaveBeenCalledOnce();
+  });
+
   it.each([false, true])('retains the original packaged exception before its safe code (observer throws: %s)', async throws => {
+    rewindWallClockAfterEvent('packagedSmoke.started');
     const fixture = await createFixture(originalProfileId, { skipRestore: true, completeStartup: true, smoke: true });
     const original = new Error('synthetic packaged original', { cause: new Error('synthetic packaged cause') });
     const port = vi.spyOn(packagedSmoke, 'reportPackagedSmokeBackend').mockImplementation(() => {
@@ -6617,6 +6674,7 @@ describe('desktop restore startup composition', () => {
   it.each(['exited', 'forced'] as const)(
     'marks only a graceful backend shutdown clean after restored startup (%s)',
     async (outcome) => {
+      rewindWallClockAfterEvent('desktop.shutdownStarted');
       const fixture = await createFixture(originalProfileId, { completeStartup: true });
       fixture.stop.mockResolvedValue(outcome);
       const lifecycle = await fixture.start();
@@ -6636,10 +6694,25 @@ describe('desktop restore startup composition', () => {
     },
   );
 
-  it('borrows the same real update lease for preparation and handoff inspection', async () => {
+  it('borrows the same real update lease for preparation and handoff inspection', async context => {
     const fixture = await createFixture(originalProfileId, { completeStartup: true, skipRestore: true, update: true });
     const readHandoff = prepareUpdateBoundary(fixture.root);
-    const lifecycle = (await fixture.start())!;
+    let lastWork: Pick<DesktopStartupSignal, 'stage' | 'event'> | undefined;
+    let firstException: { stage: string; errorClass: string } | undefined;
+    let startupReturned = false;
+    context.onTestFailed(() => {
+      if (!startupReturned) console.error(JSON.stringify({
+        diagnostic: 'updateLeaseStartup', lastWork: lastWork ?? null, firstException: firstException ?? null,
+      }));
+    });
+    const lifecycle = (await fixture.start((error, stage) => {
+      if (firstException !== undefined) return;
+      const kind = [AggregateError, TypeError, RangeError, SyntaxError, Error].find(type => error instanceof type);
+      firstException = { stage, errorClass: kind?.name ?? 'other' };
+    }, undefined, ({ phase, stage, event }) => {
+      if (phase === 'work' && firstException === undefined) lastWork = { stage, event };
+    }))!;
+    startupReturned = true;
     const acquire = vi.spyOn(InMemoryWorkspaceMaintenanceLease.prototype, 'acquire');
     const inspector = vi.mocked(snapshotInspection.runProfileSnapshotInspection);
     inspector.mockClear();
@@ -7487,6 +7560,105 @@ function installCompletedColdCandidate(
   return operations;
 }
 
+describe('Work Reports binding in desktop composition', () => {
+  const companyId = 'synthetic-work-report-company';
+  const officeActor = { actorId: 'local-owner', companyId };
+  const identity = { companyId, profileId: originalProfileId };
+  const cloud = {
+    environmentId: 'synthetic-environment',
+    firebaseProjectId: 'synthetic-pilot-project',
+    cloudCompanyId: 'synthetic-pilot-company',
+  };
+
+  async function confirmSyntheticPair(userDataPath: string) {
+    const store = createWorkReportWorkspaceBindingStore({
+      userDataPath, workspaceId,
+      readReadyRuntime: () => ({
+        workspaceId, localCompanyId: companyId,
+        lineageIdentity: { formatVersion: 1, profileId: originalProfileId },
+        generationId: 'synthetic-setup-generation',
+      }),
+    });
+    await store.confirm(cloud, () => undefined);
+  }
+
+  it.each([
+    { readyIdentity: identity, prepareBinding: false },
+    { readyIdentity: undefined, prepareBinding: true },
+    { readyIdentity: { ...identity, profileId: foreignProfileId }, prepareBinding: true },
+    { readyIdentity: { ...identity, companyId: 'other-synthetic-company' }, prepareBinding: true },
+  ])('starts with local service only when the binding cannot be used %#', async ({ readyIdentity, prepareBinding }) => {
+    const fixture = await createFixture(originalProfileId, {
+      skipRestore: true, completeStartup: true, workReportWorkspaceIdentity: readyIdentity,
+    });
+    if (prepareBinding) await confirmSyntheticPair(fixture.root);
+    const lifecycle = (await fixture.start())!;
+    try {
+      expect(lifecycle.applicationWindow).toBe(fixture.mainWindow);
+      expect(lifecycle.captureWorkReportWorkspaceBinding?.()).toBeUndefined();
+      expect(lifecycle.workReportWorkspaceFetchGrant?.capture(officeActor)).toBeUndefined();
+      expect(electronBoundary.fetch.mock.calls.length).toBeGreaterThan(0);
+      for (const [url] of electronBoundary.fetch.mock.calls) {
+        expect(String(url)).toMatch(/^http:\/\/127\.0\.0\.1:/u);
+      }
+    } finally { await lifecycle.shutdown(); }
+  });
+
+  it.each(['switch', 'restore'] as const)('ends the captured binding at the real %s runtime boundary', async mode => {
+    const otherWorkspaceId = validateWorkspaceId('77777777-7777-4777-8777-777777777777');
+    const composeBackup = profileBackupComposition.createProfileBackupComposition;
+    let switchWorkspace: (() => Promise<void>) | undefined;
+    let stopForRestore: (() => Promise<void>) | undefined;
+    vi.spyOn(profileBackupComposition, 'createProfileBackupComposition').mockImplementation(async options => {
+      stopForRestore = () => options.stopBusinessRuntime(operationId);
+      return composeBackup(options);
+    });
+    const fixture = await createFixture(originalProfileId, {
+      skipRestore: true, completeStartup: true, workReportWorkspaceIdentity: identity,
+      stopForRestore: async () => undefined,
+      createWorkspaceManagementCapability(input) {
+        switchWorkspace = () => input.service.switchTo(otherWorkspaceId);
+        return createWorkspaceManagementCapability(input);
+      },
+    });
+    await confirmSyntheticPair(fixture.root);
+    if (mode === 'switch') {
+      const registry = (await fixture.registry.read())!;
+      await mkdir(deriveWorkspaceRoot(fixture.root, otherWorkspaceId, 1).workspaceRoot, { mode: 0o700 });
+      await fixture.registry.write({ ...registry, workspaces: [...registry.workspaces, {
+        ...registry.workspaces[0]!,
+        workspaceId: otherWorkspaceId, workspaceLabel: 'Synthetic unbound workspace',
+        lineageIdentity: { formatVersion: 1, profileId: foreignProfileId },
+      }] });
+    }
+    const lifecycle = (await fixture.start())!;
+    try {
+      const captured = lifecycle.captureWorkReportWorkspaceBinding?.();
+      expect(captured?.binding.cloud).toEqual(cloud);
+      expect(captured?.isCurrent()).toBe(true);
+      const grant = lifecycle.workReportWorkspaceFetchGrant;
+      expect(grant?.capture(officeActor)).toBeUndefined();
+      await grant?.confirm(officeActor, () => undefined);
+      const capturedGrant = grant?.capture(officeActor);
+      expect(capturedGrant?.isCurrent()).toBe(true);
+      fixture.stop.mockImplementation(async () => {
+        expect(captured?.isCurrent()).toBe(false);
+        expect(capturedGrant?.isCurrent()).toBe(false);
+        return 'exited';
+      });
+      const stop = mode === 'switch' ? switchWorkspace : stopForRestore;
+      expect(stop).toBeTypeOf('function');
+      const stopping = stop!();
+      if (mode === 'restore') expect(captured?.isCurrent()).toBe(false);
+      await stopping;
+      expect(lifecycle.captureWorkReportWorkspaceBinding?.()).toBeUndefined();
+      expect(captured?.isCurrent()).toBe(false);
+      expect(grant?.capture(officeActor)).toBeUndefined();
+      if (mode === 'switch') expect((await fixture.registry.read())?.activeWorkspaceId).toBe(otherWorkspaceId);
+    } finally { await lifecycle.shutdown(); }
+  });
+});
+
 async function createFixture(
   restoredProfileId: string,
   options: {
@@ -7521,6 +7693,8 @@ async function createFixture(
     selectWorkspaceRecoveryChoice?: NonNullable<StartDesktopCompositionOptions['dependencies']>['selectWorkspaceRecoveryChoice'];
     createWorkspaceManagementCapability?: typeof createWorkspaceManagementCapability;
     startComposition?: typeof startDesktopComposition;
+    workReportWorkspaceIdentity?: DesktopBackendHandle['workReportWorkspaceIdentity'];
+    stopForRestore?(operationId: string): Promise<void>;
     stopForDelete?(operationId: string): Promise<void>;
   } = {},
 ) {
@@ -7897,11 +8071,19 @@ async function createFixture(
           }
           const handle: DesktopBackendHandle = {
             port: 12345, stop: stopOwnedBackend, onUnexpectedExit: vi.fn(),
+            ...(options.workReportWorkspaceIdentity === undefined ? {} : {
+              workReportWorkspaceIdentity: options.workReportWorkspaceIdentity,
+            }),
             assertRunning() {
               if (stopping) throw new Error('BACKEND_PROCESS_RESERVATION_FAILED');
             },
             stopForUpdate: stopOwnedBackendForUpdate,
-            stopForRestore: async () => { throw new Error('RESTORE_FENCE_NOT_CONFIGURED_IN_FIXTURE'); },
+            stopForRestore: async operationId => {
+              if (options.stopForRestore === undefined) throw new Error('RESTORE_FENCE_NOT_CONFIGURED_IN_FIXTURE');
+              stopping = true;
+              await options.stopForRestore(operationId);
+              await reclaimAfterExit();
+            },
             stopForDelete: async operationId => {
               if (options.stopForDelete === undefined) throw new Error('DELETE_FENCE_NOT_CONFIGURED_IN_FIXTURE');
               stopping = true;

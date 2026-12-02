@@ -3,6 +3,7 @@ import type { EkyDesktopApi } from './desktopBridge.js';
 export const WORKSPACE_LABEL_MAX_CODE_POINTS = 80;
 const WORKSPACE_STATUS_MAX_BYTES = 32 * 1024;
 const WORKSPACE_MAX_ENTRIES = 64;
+const workspaceOperationStatuses = ['cancelled', 'completed', 'relaunching'] as const;
 export const workspaceDeletionProtocolVersion = 1 as const;
 const workspaceDeletionFailureCodes = Object.freeze([
   'WORKSPACE_MANAGEMENT_BUSY',
@@ -25,6 +26,7 @@ export type WorkspaceManagementOperationState =
   | 'busy'
   | 'idle'
   | 'recoveryRequired';
+export type WorkspaceOperationStatus = (typeof workspaceOperationStatuses)[number];
 export type WorkspaceManagementAvailability = 'ready' | 'recoveryRequired';
 
 export interface WorkspaceManagementEntry {
@@ -99,14 +101,12 @@ export type WorkspaceDeletionResult = Readonly<
 export interface WorkspaceManagementCapability {
   // Older desktop bridges and the browser do not offer this command.
   deleteWorkspace?(request: Readonly<WorkspaceDeletionRequest>): Promise<WorkspaceDeletionResult>;
-  createEmpty(workspaceLabel: string): Promise<'completed' | 'relaunching'>;
+  createEmpty(workspaceLabel: string): Promise<WorkspaceOperationStatus>;
   getStatus(): Promise<WorkspaceManagementStatus>;
-  importBackupAsNew(
-    workspaceLabel: string,
-  ): Promise<'cancelled' | 'completed' | 'relaunching'>;
+  importBackupAsNew(workspaceLabel: string): Promise<WorkspaceOperationStatus>;
   replaceActiveFromBackup?(): Promise<'cancelled' | 'relaunching'>;
   rename(workspaceId: string, workspaceLabel: string): Promise<'completed'>;
-  switchTo(workspaceId: string): Promise<'completed' | 'relaunching'>;
+  switchTo(workspaceId: string): Promise<WorkspaceOperationStatus>;
 }
 
 export type WorkspaceManagementViewStatus = WorkspaceManagementStatus | WorkspaceRecoveryManagementStatus;
@@ -167,7 +167,7 @@ export function getDesktopWorkspaceManagement(
       });
       return readOperationResult(
         result,
-        ['completed', 'relaunching'],
+        workspaceOperationStatuses,
         'create',
       );
     },
@@ -182,7 +182,7 @@ export function getDesktopWorkspaceManagement(
       });
       return readOperationResult(
         result,
-        ['cancelled', 'completed', 'relaunching'],
+        workspaceOperationStatuses,
         'import',
       );
     },
@@ -202,7 +202,7 @@ export function getDesktopWorkspaceManagement(
       });
       return readOperationResult(
         result,
-        ['completed', 'relaunching'],
+        workspaceOperationStatuses,
         'switch',
       );
     },

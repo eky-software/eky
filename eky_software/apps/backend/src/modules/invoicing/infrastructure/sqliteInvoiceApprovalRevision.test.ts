@@ -391,7 +391,7 @@ describe('SQLite standard approval revision publication', () => {
       writer.pragma('foreign_keys = ON');
       await runMigrations(writer);
       expect(readApprovalState(writer)).toEqual(committed);
-      expect(writer.prepare('SELECT name FROM schema_migrations ORDER BY name').all()).toHaveLength(39);
+      expect(writer.prepare('SELECT name FROM schema_migrations ORDER BY name').all()).toHaveLength(41);
       expect(writer.pragma('foreign_key_check')).toEqual([]);
     } finally {
       if (contender?.open) contender.close();

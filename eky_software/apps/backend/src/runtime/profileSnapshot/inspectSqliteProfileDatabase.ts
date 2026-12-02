@@ -4,7 +4,6 @@ import { isAbsolute, toNamespacedPath } from 'node:path';
 import Database from 'better-sqlite3';
 
 import type { DatabaseConnection } from '../../database/connection/createDatabaseConnection.js';
-import { readLocalRuntimeIdentity } from '../../database/localRuntimeIdentityReader.js';
 import { readMigrationManifest } from '../../database/migration/migrationManifest.js';
 import type { MigrationHistoryInspection } from '../../database/migration/migrationMetadata.js';
 import { inspectAttestedMigrationHistoryWithReferences } from '../../database/migration/inspectAttestedMigrationHistory.js';
@@ -15,6 +14,7 @@ import {
 } from '../../database/migration/migrationSchemaReference.js';
 import { configureProfileInspectionConnection } from './profileInspectionSqlite.js';
 import { profileInspectionSqliteError } from './profileInspectionSqliteError.js';
+import { validateAttestedProfileDatabaseContent } from './validateAttestedProfileDatabaseContent.js';
 
 const profileIdentityDomain = 'Eky profile identity v1\0';
 
@@ -78,26 +78,16 @@ export function inspectSqliteProfileConnectionWithReferences(
   try {
     configureProfileInspectionConnection(database);
     const expectedMigrations = readMigrationManifest(migrationsDirectory);
-    const migrationHistory = inspectAttestedMigrationHistoryWithReferences(database, expectedMigrations, references, {
-      ...(migrationPolicy === 'restoreCompatible' ? { legacyPolicy: 'approvedRestore' } as const : {}),
+    const { history: migrationHistory, identity } = validateAttestedProfileDatabaseContent(database, () => {
+      const history = inspectAttestedMigrationHistoryWithReferences(database, expectedMigrations, references, {
+        ...(migrationPolicy === 'restoreCompatible' ? { legacyPolicy: 'approvedRestore' } as const : {}),
+      });
+      if (migrationPolicy === 'exactCurrentManifest' &&
+          history.appliedMigrationNames.length !== expectedMigrations.length) {
+        throw new Error('PROFILE_SNAPSHOT_MIGRATIONS_INVALID');
+      }
+      return history;
     });
-    const integrityResult: unknown = database.pragma('integrity_check', {
-      simple: true,
-    });
-    const foreignKeyFailure = database.prepare('PRAGMA foreign_key_check').get();
-
-    if (integrityResult !== 'ok' || foreignKeyFailure !== undefined) {
-      throw new Error('PROFILE_SNAPSHOT_DATABASE_INVALID');
-    }
-
-    if (
-      migrationPolicy === 'exactCurrentManifest' &&
-      migrationHistory.appliedMigrationNames.length !== expectedMigrations.length
-    ) {
-      throw new Error('PROFILE_SNAPSHOT_MIGRATIONS_INVALID');
-    }
-
-    const identity = readLocalRuntimeIdentity(database);
 
     return {
       appliedMigrationNames: Object.freeze([...migrationHistory.appliedMigrationNames]),

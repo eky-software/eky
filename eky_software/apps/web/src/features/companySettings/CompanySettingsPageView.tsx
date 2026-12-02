@@ -8,8 +8,11 @@ import { InvoiceNumberingSettingsPanel } from './InvoiceNumberingSettingsPanel.j
 import { InvoicePaymentSettingsPanel } from './InvoicePaymentSettingsPanel.js';
 import { InvoiceVatRatesPanel } from './InvoiceVatRatesPanel.js';
 import { InvoicePdfArchivePanel } from './InvoicePdfArchivePanel.js';
+import { WorkReportDesktopOAuthPanel, WorkReportOwnerSetupPanel } from './WorkReportDesktopOAuthPanel.js';
 import { ProfileBackupPanel } from './ProfileBackupPanel.js';
 import type {
+  ConfigureWorkReportDesktopOAuth,
+  OpenWorkReportOwnerSetup,
   InvoicePdfArchiveCapability,
   LocalUpdateCapability,
   ProfileProtectionCapability,
@@ -44,6 +47,8 @@ type CompanySettingsPageClient = Pick<
 
 interface CompanySettingsPageProps {
   apiClient: CompanySettingsPageClient;
+  openWorkReportOwnerSetup?: OpenWorkReportOwnerSetup;
+  configureWorkReportOAuth?: ConfigureWorkReportDesktopOAuth;
   invoicePdfArchiveCapability?: InvoicePdfArchiveCapability;
   isEmailSecretManagementAvailable: boolean;
   localUpdateCapability?: LocalUpdateCapability;
@@ -64,6 +69,8 @@ interface CompanySettingsEditSession {
 
 export function CompanySettingsPage({
   apiClient,
+  openWorkReportOwnerSetup,
+  configureWorkReportOAuth,
   invoicePdfArchiveCapability,
   isEmailSecretManagementAvailable,
   localUpdateCapability,
@@ -261,6 +268,8 @@ export function CompanySettingsPage({
             ? {}
             : { capability: invoicePdfArchiveCapability })}
         />
+        {configureWorkReportOAuth && <WorkReportDesktopOAuthPanel choose={configureWorkReportOAuth} />}
+        {openWorkReportOwnerSetup && <WorkReportOwnerSetupPanel open={openWorkReportOwnerSetup} />}
         <ProfileBackupPanel
           {...(profileProtectionCapability === undefined
             ? {}

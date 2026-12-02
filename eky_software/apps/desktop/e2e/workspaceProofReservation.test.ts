@@ -46,6 +46,17 @@ vi.mock('../src/workspaces/runtime/electronWorkspaceCandidateRuntimeFactory.js',
   },
 }));
 
+const historicalMigrationNames = [
+  '037_add_invoice_payment_tracking.sql',
+  '038_create_invoice_numbering_series_transitions.sql',
+];
+const currentMigrationNames = [
+  ...historicalMigrationNames,
+  '039_add_invoice_content_revisions.sql',
+  '040_create_work_reports.sql',
+  '041_work_report_receipt_retention_clock.sql',
+];
+
 let root: string;
 let databaseDirectory: string;
 let owner: ReturnType<typeof createOwner>;
@@ -92,8 +103,9 @@ beforeEach(async () => {
   databaseDirectory = join(root, 'backend', 'dist', 'database');
   const migrationsDirectory = join(databaseDirectory, 'migrations');
   await mkdir(migrationsDirectory, { recursive: true });
-  await writeFile(join(migrationsDirectory, '001.sql'), 'SELECT 1;');
-  await writeFile(join(migrationsDirectory, '002.sql'), 'SELECT 2;');
+  for (const migrationName of currentMigrationNames) {
+    await writeFile(join(migrationsDirectory, migrationName), 'SELECT 1;');
+  }
   hooks.paths.mockResolvedValue({
     backendRoot: join(root, 'backend'),
     migrationsDirectory,
@@ -271,6 +283,10 @@ describe('candidate proof reservation scopes', () => {
   });
   it('shares one real-owner port between both factories and closes before returning', async () => {
     const factories = await prepare();
+    const prefixes = await retainedPrefixes();
+    expect(prefixes).toHaveLength(1);
+    expect((await readdir(join(databaseDirectory, prefixes[0]!))).sort()).toEqual(historicalMigrationNames);
+    expect((await readdir(join(databaseDirectory, 'migrations'))).sort()).toEqual(currentMigrationNames);
     const events: string[] = [];
     owner.assertMainOwned.mockImplementation(async () => { events.push('absence'); });
     hooks.acquire.mockResolvedValue(owner);

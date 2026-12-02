@@ -2,12 +2,23 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { lstat, readFile, readdir } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
+import {
+  addGoogleTreeMember, assertGoogleTreeIdentity, assertGoogleTreeInArchive, desktopGoogleTree,
+  maximumAsarHeaderBytes, readApplicationArchiveHeaderSize,
+} from './desktopGoogleDependencyStage.mjs';
 
 import {
   assertBackendManifestHasNoBuildPaths,
   BACKEND_BUILD_METADATA_PATHS,
 } from './backendBuildMetadata.mjs';
 import { profileInspectionNativeContract as inspectionNative } from '../../backend/src/database/connection/profileInspectionNativeContract.ts';
+import {
+  workReportPdfFontAssets,
+  workReportPdfFontDirectory,
+} from '../../backend/src/modules/workReports/infrastructure/pdf/workReportPdfFontAssets.ts';
+
+const workReportPdfFontPrefix = 'dist/' + workReportPdfFontDirectory + '/';
+const workReportPdfRendererPath = 'dist/modules/workReports/infrastructure/pdf/renderWorkReportPdf.js';
 
 const smokeAllowlist = new Set([
   'dist/main/applicationProtocolSmoke.js',
@@ -92,7 +103,12 @@ export async function inspectPackageArtifactInventory({ root, stage, onValidated
   }
   const files = await listRegularFiles(root);
   const limits = stageLimits[stage];
-  if (files.length > limits.maximumFileCount) {
+  const hasGoogleTree = stage === 'applicationStage' &&
+    files.includes(join(root, 'node_modules', 'google-auth-library', 'package.json'));
+  const googleHash = hasGoogleTree ? createHash('sha256') : undefined;
+  let googleFiles = 0;
+  let googleBytes = 0;
+  if (files.length > limits.maximumFileCount + (hasGoogleTree ? desktopGoogleTree.files : 0)) {
     throw new PackageArtifactInventoryError('FILE_COUNT');
   }
   if (stage === 'profileInspectionNativeStage' && files.length !== 2) {
@@ -100,6 +116,8 @@ export async function inspectPackageArtifactInventory({ root, stage, onValidated
   }
   const hash = createHash('sha256').update('Eky package inventory v1\0');
   let totalByteSize = 0;
+  let hasWorkReportPdfRenderer = false;
+  const validatedPdfFonts = new Set();
 
   for (const file of files) {
     const logicalPath = relative(root, file).split(sep).join('/');
@@ -107,11 +125,24 @@ export async function inspectPackageArtifactInventory({ root, stage, onValidated
     if (pathBytes.byteLength > limits.maximumLogicalPathBytes) {
       throw new PackageArtifactInventoryError('LOGICAL_PATH');
     }
-    if (logicalPath.split('/').length - 1 > limits.maximumDirectoryDepth) {
+    const googleMember = hasGoogleTree && logicalPath.startsWith('node_modules/');
+    if (logicalPath.split('/').length - 1 > (googleMember ? desktopGoogleTree.depth : limits.maximumDirectoryDepth)) {
       throw new PackageArtifactInventoryError('DIRECTORY_DEPTH');
     }
     const metadata = await lstat(file);
     const nativePath = inspectionNativeLogicalPath(logicalPath, stage);
+    const backendPath = backendLogicalPath(logicalPath, stage);
+    hasWorkReportPdfRenderer ||= backendPath?.toLowerCase() === workReportPdfRendererPath.toLowerCase();
+    const fontName = backendPath?.toLowerCase().startsWith(workReportPdfFontPrefix)
+      ? backendPath.slice(workReportPdfFontPrefix.length) : undefined;
+    const fontAsset = workReportPdfFontAssets.find(asset => asset.name === fontName);
+    if (fontName !== undefined && (
+      fontAsset === undefined || backendPath !== workReportPdfFontPrefix + fontAsset.name ||
+      metadata.nlink !== 1 || metadata.size !== fontAsset.bytes
+    )) {
+      throw new PackageArtifactInventoryError('WORK_REPORT_PDF_FONT_ARTIFACT');
+    }
+
     if (nativePath !== undefined &&
         (metadata.nlink !== 1 || metadata.size < (nativePath === inspectionNative.fileName ? inspectionNative.minimumNativeBytes : 1) ||
         metadata.size > (nativePath === inspectionNative.fileName ? inspectionNative.maximumNativeBytes : inspectionNative.maximumMetadataBytes))) {
@@ -131,10 +162,22 @@ export async function inspectPackageArtifactInventory({ root, stage, onValidated
       throw new PackageArtifactInventoryError(reason);
     }
     let maximumProjectOwnedFileBytes = limits.maximumProjectOwnedFileBytes;
-    if (nativePath === inspectionNative.fileName) {
+    if (fontAsset !== undefined) {
+      maximumProjectOwnedFileBytes = fontAsset.bytes;
+    } else if (nativePath === inspectionNative.fileName) {
       maximumProjectOwnedFileBytes = inspectionNative.maximumNativeBytes;
     } else if (stage === 'packagedApp' && logicalPath === 'resources/app.asar') {
       maximumProjectOwnedFileBytes = maximumApplicationBytes;
+      const maximumPayloadBytes = maximumApplicationBytes + desktopGoogleTree.bytes;
+      if (metadata.size > maximumApplicationBytes && metadata.size <= maximumPayloadBytes + maximumAsarHeaderBytes) {
+        try {
+          const headerBytes = await readApplicationArchiveHeaderSize(file);
+          await assertGoogleTreeInArchive(file);
+          maximumProjectOwnedFileBytes = maximumPayloadBytes + headerBytes;
+        } catch {
+          throw new PackageArtifactInventoryError('PROJECT_FILE_SIZE');
+        }
+      }
     }
     if (
       isProjectOwnedArtifact(logicalPath, stage) &&
@@ -145,15 +188,34 @@ export async function inspectPackageArtifactInventory({ root, stage, onValidated
     totalByteSize += metadata.size;
     if (
       !Number.isSafeInteger(totalByteSize) ||
-      totalByteSize > limits.maximumTotalBytes
+      totalByteSize > limits.maximumTotalBytes + (hasGoogleTree ? desktopGoogleTree.bytes : 0)
     ) {
       throw new PackageArtifactInventoryError('SIZE');
     }
-    const fileHash = await hashFile(file, nativePath === undefined ? undefined : metadata);
+    const fileHash = await hashFile(
+      file,
+      nativePath === undefined && fontAsset === undefined ? undefined : metadata,
+      fontAsset === undefined ? undefined : 'WORK_REPORT_PDF_FONT_CHANGED',
+    );
+    if (googleMember) {
+      googleFiles++;
+      googleBytes += metadata.size;
+      addGoogleTreeMember(googleHash, logicalPath, metadata.size, fileHash);
+    }
+    if (fontAsset !== undefined) {
+      if (fileHash !== fontAsset.sha256) throw new PackageArtifactInventoryError('WORK_REPORT_PDF_FONT_HASH');
+      validatedPdfFonts.add(fontAsset.name);
+    }
     const lengths = Buffer.alloc(12);
     lengths.writeUInt32BE(pathBytes.byteLength, 0);
     lengths.writeBigUInt64BE(BigInt(metadata.size), 4);
     hash.update(lengths).update(pathBytes).update(fileHash, 'hex');
+  }
+
+  if (hasGoogleTree) assertGoogleTreeIdentity(googleHash, googleFiles, googleBytes);
+  if ((hasWorkReportPdfRenderer || validatedPdfFonts.size !== 0) &&
+      validatedPdfFonts.size !== workReportPdfFontAssets.length) {
+    throw new PackageArtifactInventoryError('WORK_REPORT_PDF_FONT_SET');
   }
 
   // Optional test evidence must not change artifact admission or repeat traversal.
@@ -375,23 +437,23 @@ async function listRegularFiles(root) {
   });
 }
 
-async function hashFile(path, nativeMetadata) {
+async function hashFile(path, expectedMetadata, changedReason = 'INSPECTION_NATIVE_CHANGED') {
   const hash = createHash('sha256');
-  const options = nativeMetadata === undefined ? undefined : { start: 0, end: nativeMetadata.size - 1 };
+  const options = expectedMetadata === undefined ? undefined : { start: 0, end: expectedMetadata.size - 1 };
   let length = 0;
   for await (const chunk of createReadStream(path, options)) {
     length += chunk.length;
-    if (nativeMetadata !== undefined && length > nativeMetadata.size) {
-      throw new PackageArtifactInventoryError('INSPECTION_NATIVE_CHANGED');
+    if (expectedMetadata !== undefined && length > expectedMetadata.size) {
+      throw new PackageArtifactInventoryError(changedReason);
     }
     hash.update(chunk);
   }
-  if (nativeMetadata !== undefined) {
+  if (expectedMetadata !== undefined) {
     const after = await lstat(path);
     if (!after.isFile() || after.isSymbolicLink() || after.nlink !== 1 ||
-        length !== nativeMetadata.size ||
-        ['dev', 'ino', 'size', 'mtimeMs', 'ctimeMs'].some(key => after[key] !== nativeMetadata[key])) {
-      throw new PackageArtifactInventoryError('INSPECTION_NATIVE_CHANGED');
+        length !== expectedMetadata.size ||
+        ['dev', 'ino', 'size', 'mtimeMs', 'ctimeMs'].some(key => after[key] !== expectedMetadata[key])) {
+      throw new PackageArtifactInventoryError(changedReason);
     }
   }
   return hash.digest('hex');

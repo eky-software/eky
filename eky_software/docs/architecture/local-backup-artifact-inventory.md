@@ -58,6 +58,26 @@ Snapshotin pitää läpäistä vähintään:
 - yhden profiilin / yhden yrityksen identiteettiraja
 - module ownerien myöhemmin nimeämät restore-invariantit
 
+### Suunniteltu Work Reports -sisällytys
+
+Work Reportsia ei ole vielä toteutettu. [Hyväksytty kohdan 4 SQLite-/palautussopimus](work-reports/desktop-storage-and-recovery.md)
+määrittää moduulin alkuperäisen, työversion riveineen, lisätiedot,
+käsittelytilan, paikalliset onnistumiskuittaukset ja sovitun auditin
+saman profiilin SQLite-snapshotiin. Erillistä tiedostoartifactia tai
+uutta backup-containeria ei tarvita tämän mallin vuoksi.
+
+Moduulin sisältövalidaattori liitetään yhteiseen tarkistusketjuun
+schema/history-portin jälkeen ja valitaan vahvistetun migraatioprefixin
+mukaan. Taulujen mukanaolo snapshotissa ei todista sisältöeheyttä.
+Work Reports ei toteuta Invoicingin PDF-katalogiporttia. Johdettu
+raportti-PDF, haun muistitila/cursor sekä pilvitokenit ja laiteasetukset
+jäävät business-backupin ulkopuolelle. [Hyväksytyn PDF-sopimuksen](work-reports/pdf-preview-contract.md#katselu-ja-tulostus)
+mukaan Avaa PDF muodostaa vain muistissa katseltavan PDF:n. Esikatselu
+ei kuulu palautuspisteeseen tai tukipakettiin eikä käytä laskujen storagea,
+ulkoista laskuarkistoa tai arkistoinnin retry-journalia. Tulevilla kuvilla on oma myöhempi
+liite- ja palautussopimus. Ehdotus ei merkitse validaattoria tai
+palautusnäyttöä toteutetuksi.
+
 ## Invoice document storage
 
 ### Auktoritatiivinen catalog
@@ -276,6 +296,16 @@ Seuraavat eivät ole business-profiilin auktoritatiivista backup-sisältöä:
 
 - `runtime/logs/` operational-, security- ja incident-data
 - `runtime/secrets/company-email-smtp-v1.dat` sekä sen recovery-slotit
+- mainin asennuskohtainen `userData/eky-work-report-desktop-oauth-v1.dat`
+  ja sen salatut julkaisun tilapäistiedostot. Windowsin käyttäjälle suojattu
+  asetus sijaitsee työtilojen ulkopuolella. Sen puuttuessa pilotin omistaja
+  valitsee alkuperäisen Desktop OAuth -asiakastiedoston uudelleen.
+- mainin asennuskohtainen `userData/eky-work-report-firebase-session-v1-<sidonnan tiiviste>.dat`
+  ja sen `.next`-tiedosto. Windowsin safeStorage suojaa joko yhden vahvistetun
+  sidonnan Firebase refresh tokenin tai pilvikäytön eston syyn. ID-token on
+  vain muistissa. Tiedostolle ei ole business-snapshot- eikä restore-porttia.
+  Uusi laite tarvitsee toimistokirjautumisen. Samalla laitteella uudelleenkäyttö
+  vaatii nykyisen yritysparin, työtilan lineagen, sidontarevision ja UID:n täsmäämisen.
 - runtime-session, ActorContextin muistidata ja IPC-capabilityt
 - `runtime/support-bundles/` temporary-data ja käyttäjän tukipaketit
 - `runtime/settings/invoice-pdf-archive-v1.json`
@@ -286,6 +316,8 @@ Seuraavat eivät ole business-profiilin auktoritatiivista backup-sisältöä:
 - konekohtaiset recovery pointit
 - smoke-, E2E-, compatibility- ja testitiedostot
 - cache, temp, application build, Electron-binaarit ja installer-artifactit
+- Work Reportsin muistiesikatselu ja käyttäjän erikseen viemä raportti-PDF;
+  kumpikaan ei ole laskudokumentti tai laskuarkistokopio
 
 SMTP-salaisuus asetetaan palautuksen jälkeen uudelleen secret lifecycle
 -polulla. Ulkoisen PDF-arkistokansion asetusta tai polkua ei siirretä toiselle

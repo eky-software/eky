@@ -1,7 +1,7 @@
 import { once } from 'node:events';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { get, type RequestOptions, type Server } from 'node:http';
-import { createConnection, type Socket } from 'node:net';
+import { createConnection, createServer as createNetServer, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -10,6 +10,7 @@ import { Hono } from 'hono';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createLocalRuntimeIdentity } from '../infrastructure/identity/localRuntimeIdentity.js';
+import type { RunWorkReportReceiptRetentionBatch } from '../modules/workReports/application/workReportReceiptRetention.js';
 import { createRuntimeTrustMiddleware, localRuntimeSessionHeaderName, type BackendEnvironment } from './runtimeTrust.js';
 import { startServer } from './server.js';
 
@@ -17,15 +18,21 @@ const boundary = vi.hoisted(() => ({
   fetch: vi.fn<(request: Request) => Response | Promise<Response>>(),
   assertSecretsSettled: vi.fn<() => void>(),
   closeDiagnostics: vi.fn<() => Promise<void>>(),
+  checkpointReceiptElapsed: vi.fn<() => void>(),
+  receiptBatch: undefined as RunWorkReportReceiptRetentionBatch | undefined,
   server: undefined as Server | undefined,
   sockets: new Set<Socket>(),
 }));
 
 vi.mock('./app.js', () => ({
   createApp: async (options: { registerCompanyEmailSecretShutdown?: (assertSettled: () => void) => void;
-    registerDiagnosticShutdown?: (close: () => Promise<void>) => void }) => {
+    registerDiagnosticShutdown?: (close: () => Promise<void>) => void;
+    registerWorkReportReceiptRetention?: (runBatch: RunWorkReportReceiptRetentionBatch, checkpointOnClose?: () => void) => void }) => {
     options.registerCompanyEmailSecretShutdown?.(boundary.assertSecretsSettled);
     options.registerDiagnosticShutdown?.(boundary.closeDiagnostics);
+    if (boundary.receiptBatch !== undefined) {
+      options.registerWorkReportReceiptRetention?.(boundary.receiptBatch, boundary.checkpointReceiptElapsed);
+    }
     return { fetch: boundary.fetch };
   },
 }));
@@ -58,6 +65,8 @@ afterEach(async context => {
   boundary.fetch.mockReset();
   boundary.assertSecretsSettled.mockReset();
   boundary.closeDiagnostics.mockReset();
+  boundary.checkpointReceiptElapsed.mockReset();
+  boundary.receiptBatch = undefined;
   const owned = roots.splice(0);
   context.onTestFinished(async () => {
     if (context.task.result?.state === 'pass') {
@@ -105,6 +114,61 @@ async function readHttpResponse(port: number, options: Pick<RequestOptions, 'pat
     return { status: response.statusCode, headers: response.headers, body: Buffer.concat(chunks) };
   } finally { request.destroy(); }
 }
+
+describe('server-owned Work Reports receipt retention', () => {
+  it('cannot queue a batch before successful listen and cancels the queued continuation on close', async () => {
+    const runBatch = vi.fn<RunWorkReportReceiptRetentionBatch>(() => ({
+      status: 'pruned', deleted: 500, next: {
+        guarded: false, committedAt: '2026-11-18T09:00:00.000Z', reportId: 'synthetic-report', mutationId: 'synthetic-mutation',
+      },
+    }));
+    boundary.receiptBatch = runBatch;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const startup = startServer({ port: 0 });
+      expect(vi.getTimerCount()).toBe(0);
+      const server = await startup;
+      try {
+        expect(vi.getTimerCount()).toBe(1);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(runBatch).toHaveBeenCalledTimes(1);
+        expect(boundary.checkpointReceiptElapsed).not.toHaveBeenCalled();
+        expect(vi.getTimerCount()).toBe(1);
+      } finally {
+        await server.close();
+      }
+      expect(vi.getTimerCount()).toBe(0);
+      expect(boundary.checkpointReceiptElapsed).toHaveBeenCalledOnce();
+      expect(boundary.checkpointReceiptElapsed.mock.invocationCallOrder[0])
+        .toBeGreaterThan(boundary.assertSecretsSettled.mock.invocationCallOrder[0]!);
+      await vi.advanceTimersByTimeAsync(48 * 60 * 60 * 1000);
+      expect(runBatch).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('leaves no receipt retention callback when backend start cannot bind the port', async () => {
+    const owner = createNetServer();
+    owner.listen(0, '127.0.0.1');
+    await once(owner, 'listening');
+    const runBatch = vi.fn<RunWorkReportReceiptRetentionBatch>(() => ({ status: 'pruned', deleted: 0 }));
+    boundary.receiptBatch = runBatch;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const address = owner.address();
+      if (address === null || typeof address === 'string') throw new Error('missing owned loopback port');
+      await expect(startServer({ port: address.port })).rejects.toMatchObject({ code: 'EADDRINUSE' });
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(48 * 60 * 60 * 1000);
+      expect(runBatch).not.toHaveBeenCalled();
+      expect(boundary.checkpointReceiptElapsed).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      await new Promise<void>((resolve, reject) => owner.close(error => error ? reject(error) : resolve()));
+    }
+  });
+});
 
 describe('backend HTTP adapter compatibility', () => {
   it.each(['/public\\private', '/\\private', '/public\\private?query=value'])(

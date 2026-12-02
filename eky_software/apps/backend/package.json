@@ -8,8 +8,8 @@
     "dist"
   ],
   "scripts": {
-    "build": "node scripts/clean-dist.mjs && tsc -p tsconfig.build.json && node scripts/copy-migrations.mjs",
-    "e2e:build": "node scripts/clean-e2e-dist.mjs && tsc -p tsconfig.e2e.json && node scripts/copy-e2e-migrations.mjs",
+    "build": "node scripts/clean-dist.mjs && tsc -p tsconfig.build.json && node scripts/copy-migrations.mjs && node scripts/copy-work-report-pdf-fonts.mjs dist",
+    "e2e:build": "node scripts/clean-e2e-dist.mjs && tsc -p tsconfig.e2e.json && node scripts/copy-e2e-migrations.mjs && node scripts/copy-work-report-pdf-fonts.mjs e2e-dist/src",
     "dev": "pnpm build && pnpm start",
     "local:approved-invoice-pdf": "pnpm build && node scripts/create-approved-invoice-pdf-from-local.mjs",
     "sample:approved-invoice-pdf": "pnpm build && node scripts/create-approved-invoice-pdf-sample.mjs",

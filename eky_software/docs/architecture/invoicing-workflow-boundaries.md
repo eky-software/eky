@@ -1,6 +1,6 @@
 # Laskutuksen ja työnohjauspolun rajat
 
-Tämä dokumentti määrittelee laskutuksen, kohteiden, työmääräysten, työ- ja materiaalikirjausten sekä myöhemmän mobiilityönkulun väliset rajat.
+Tämä dokumentti määrittelee laskutuksen, kohteiden, työmääräysten, työraporttien, työ- ja materiaalikirjausten sekä myöhemmän mobiilityönkulun väliset rajat.
 
 Tavoitteena on varmistaa, että laskutus toimii itsenäisesti, mutta voi myöhemmin hyödyntää kenttätyöstä syntyvää hyväksyttyä aineistoa.
 
@@ -14,6 +14,7 @@ Manuaalinen lasku ei edellytä:
 
 - kohdetta
 - työmääräystä
+- työraporttia
 - tuntikirjausta
 - materiaalikirjausta
 - mobiilisovellusta
@@ -66,6 +67,12 @@ Työmääräys ei kuitenkaan ole laskutuksen edellytys. Invoicing ei saa riippua
 
 ## Mobiilityönkulku Myöhemmin
 
+[Työraporttien ensimmäinen mobiilipolku](work-reports/README.md) on rajattu
+raportin lähetykseen, pilvisäilytykseen ja desktopin paikalliseen käsittelyyn.
+Raportti voi syntyä ilman työmääräystä. Se ei luo itsenäisiä työaika- tai
+materiaalitapahtumia eikä laskua. Alla oleva työmääräyslähtöinen ketju on
+laajempi myöhempi työnkulku.
+
 Työmääräys voidaan myöhemmin välittää työntekijän mobiilisovellukseen.
 
 Työntekijä voi myöhemmin kirjata mobiilissa:
@@ -99,8 +106,9 @@ Moduulit omistavat oman datansa:
 - Customers omistaa asiakkaan perustiedot ja asiakaskohtaiset asetukset.
 - Sites omistaa kohteet.
 - Work Orders omistaa työmääräykset.
-- Work Entries omistaa tunti- ja työaikakirjaukset.
-- Material Entries omistaa materiaalikirjaukset.
+- [Work Reports](../modules/work-reports.md) omistaa työraporttiasiakirjan, sen dokumenttirivit ja paikallisen toimistokäsittelyn.
+- Work Entries omistaa itsenäiset operatiiviset tunti- ja työaikakirjaukset.
+- Material Entries omistaa itsenäiset materiaalitapahtumat.
 - Invoicing omistaa laskuluonnokset, laskut, laskurivit ja laskutuksen snapshot-tiedot.
 - Customer Overview voi näyttää koosteen, mutta ei omista muiden moduulien dataa.
 
@@ -127,6 +135,12 @@ Laskun mahdollinen myöhempi lähdemalli:
 - `sourceType` kertoo laskun tai laskuehdotuksen alkuperän.
 - `sourceId` on valinnainen lähdeviittaus.
 - laskurivit sisältävät laskutushetken snapshot-tiedot.
+
+Työraportti voi myöhemmin olla yksi lähtöaineisto. Sen pysyvä tunniste
+säilyy lähdeviitteenä, mutta Invoicing tallentaa laskulle käyttämänsä
+sisällön omaksi snapshotikseen. Pelkkä raportin tunniste ja muuttuvan
+työversion revisio eivät korvaa laskun snapshotia. Tarkka raportista
+laskuksi -sopimus ja mahdollinen usean lähteen malli suunnitellaan erikseen.
 
 Esimerkkilähteet:
 

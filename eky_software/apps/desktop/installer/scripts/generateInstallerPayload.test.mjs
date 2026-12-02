@@ -8,6 +8,10 @@ import {
   assertNoBuildTools,
   generateInstallerPayload,
 } from './generateInstallerPayload.mjs';
+import {
+  workReportPdfFontAssets,
+  workReportPdfFontDirectory,
+} from '../../../backend/src/modules/workReports/infrastructure/pdf/workReportPdfFontAssets.ts';
 
 const temporaryDirectories = [];
 
@@ -45,6 +49,34 @@ test('generates deterministic per-file components without absolute source paths'
   assert.equal(fileComponents.length, 4);
   assert.ok(fileComponents.every((component) => !component.includes('<RemoveFolder')));
   assert.doesNotMatch(firstXml, new RegExp(escapeRegExp(root)));
+});
+
+test('authors only the private PDF fonts as companions of Eky.exe', async () => {
+  const root = await createPayloadFixture();
+  const fontDirectory = join(root, 'resources', 'backend', 'dist', workReportPdfFontDirectory);
+  await mkdir(fontDirectory, { recursive: true });
+  for (const { name } of workReportPdfFontAssets) {
+    const source = new URL(`../../../backend/src/${workReportPdfFontDirectory}/${name}`, import.meta.url);
+    await writeFile(join(fontDirectory, name), await readFile(source));
+  }
+  await writeFile(join(root, 'SourceSans3-Regular.ttf'), 'unrelated font fixture');
+  await writeFile(join(root, 'Other.ttf'), 'unrelated font fixture');
+  const outputPath = join(root, '..', 'GeneratedPayload.wxs');
+
+  await generateInstallerPayload({ outputPath, payloadRoot: root });
+  const xml = await readFile(outputPath, 'utf8');
+  const executableId = xml.match(/<File Id="([^"]+)" Source="\$\(EkyPayloadRoot\)\\Eky\.exe">/)?.[1];
+  assert.ok(executableId);
+  const fontSource = '$(EkyPayloadRoot)\\resources\\backend\\dist\\resources\\work-report-fonts';
+  assert.deepEqual(xml.match(/<File [^>]*CompanionFile=[^>]*>/g) ?? [], [
+    `<File Id="Fil_ca59d2995c2cf6b9bdc09028" Source="${fontSource}\\SourceSans3-Bold.ttf" CompanionFile="${executableId}">`,
+    `<File Id="Fil_d8eecf9a5c1a11b83c396eba" Source="${fontSource}\\SourceSans3-Regular.ttf" CompanionFile="${executableId}">`,
+  ]);
+  assert.doesNotMatch(xml, /(?:FontTitle|TrueType|DefaultLanguage)=/);
+  const fileComponents = xml.match(/<Component Id="Cmp_[\s\S]*?<\/Component>/g) ?? [];
+  for (const component of fileComponents.filter((entry) => entry.includes('CompanionFile='))) {
+    assert.match(component, /<RegistryValue Root="HKCU"[^>]*KeyPath="yes"/);
+  }
 });
 
 test('escapes directory and file names in generated XML', async () => {

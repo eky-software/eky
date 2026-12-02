@@ -224,6 +224,7 @@ export function createInvoicePdfPreviewWindowController(
           typeof window.ekyDesktop.createSupportBundle === 'function' &&
           typeof window.ekyDesktop.createEmptyWorkspace === 'function' &&
           typeof window.ekyDesktop.cancelLocalUpdate === 'function' &&
+          typeof window.ekyDesktop.configureWorkReportDesktopOAuth === 'function' &&
           typeof window.ekyDesktop.confirmLocalUpdate === 'function' &&
           typeof window.ekyDesktop.deleteWorkspace === 'function' &&
           typeof window.ekyDesktop.disableInvoicePdfArchive === 'function' &&
@@ -239,12 +240,17 @@ export function createInvoicePdfPreviewWindowController(
           typeof window.ekyDesktop.openInvoicePdfArchiveDirectory === 'function' &&
           typeof window.ekyDesktop.openOperationalLogFolder === 'function' &&
           typeof window.ekyDesktop.onOperationalLogFailure === 'function' &&
+          typeof window.ekyDesktop.onWorkReportPrepareLeave === 'function' &&
+          typeof window.ekyDesktop.readWorkReportViewContext === 'function' &&
+          typeof window.ekyDesktop.openWorkReportOwnerSetup === 'function' &&
+          typeof window.ekyDesktop.openWorkReportPdf === 'function' &&
+          typeof window.ekyDesktop.saveWorkReportPdf === 'function' &&
           typeof window.ekyDesktop.renameWorkspace === 'function' &&
           typeof window.ekyDesktop.replaceActiveWorkspaceFromBackup === 'function' &&
           typeof window.ekyDesktop.retryPendingInvoicePdfArchiveTasks === 'function' &&
           typeof window.ekyDesktop.selectLocalUpdate === 'function' &&
           typeof window.ekyDesktop.switchWorkspace === 'function' &&
-          Object.keys(window.ekyDesktop).length === 26`,
+          Object.keys(window.ekyDesktop).length === 32`,
         true,
       );
     },

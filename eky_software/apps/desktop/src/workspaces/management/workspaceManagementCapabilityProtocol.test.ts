@@ -61,7 +61,7 @@ describe('workspace management capability protocol', () => {
       expect(specifier).toBe('electron');
       return { contextBridge: { exposeInMainWorld(name: string, value: typeof api) {
         expect(name).toBe('ekyDesktop'); api = value;
-      } }, ipcRenderer: { invoke } };
+      } }, ipcRenderer: { invoke, on: vi.fn() } };
     } });
     const request = { formatVersion: 1, workspaceId, typedLabel: 'Synthetic company', backupChoice: 'explicitDataLoss' };
     await expect(api.deleteWorkspace(request)).resolves.toBe(result);

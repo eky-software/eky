@@ -82,6 +82,17 @@ tehtävää business-kirjoitusta tai kirjoittavaa AI-agenttia ei toteuteta ennen
 projektin omistajan hyväksymää Users / Identity / Memberships / Roles /
 Permissions -vaihetta.
 
+Työraporttien pilvivälityksen rajattu identiteettisuunnitelma on edennyt
+omistajan hyväksymään [kohdan 2 pääsysopimukseen](../architecture/work-reports/cloud-access-and-limits.md)
+17.11.2026. Se hyväksyy raporttien Google/Firebase-tunnistuksen,
+palvelimen jäsenyydet, työntekijän/toimiston oikeusjaon ja perumisen.
+Androidin offline-komennot, paikallinen tunnuksenvaihto ja backup-/siirtorajaus
+on hyväksytty [kohdassa 3](../architecture/work-reports/android-delivery.md)
+17.11.2026. Toteutuksen ajastus-/SDK-yhteensopivuus ja kohdelaitenäyttö
+ovat vielä todentamatta.
+Tämä ei hyväksy muiden moduulien käyttäjähallintaa, moniyritysvalitsinta,
+AI-kirjoituksia tai identiteettitoteutuksen aloittamista.
+
 Vaiheen pitää määrittää vähintään:
 
 - identity provider ja kirjautumisen luottamusraja

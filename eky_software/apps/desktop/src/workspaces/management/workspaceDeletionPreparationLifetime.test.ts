@@ -7,6 +7,7 @@ import type { IpcMainInvokeEvent } from 'electron';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { InMemoryWorkspaceMaintenanceLease } from '../maintenance/workspaceMaintenanceLease.js';
+import type { CaptureWorkReportPrepareLeave } from '../../main/workReportPrepareLeave.js';
 import { EmptyWorkspaceCreationError } from '../creation/emptyWorkspaceCreationError.js';
 import { WorkspaceBackupImportError } from '../import/workspaceBackupImportError.js';
 import { WorkspaceRegistryMutationError } from '../registry/workspaceRegistryMutations.js';
@@ -53,6 +54,18 @@ afterEach(async () => {
 });
 
 describe('workspace deletion preparation request lifetime', () => {
+  it('keeps the current runtime and delete admission unchanged when WR vetoes its restart', async () => {
+    const continuation = deletionContinuationFixture();
+    const capture = vi.fn<CaptureWorkReportPrepareLeave>(() => async () => ({ result: 'blocked' }));
+    const f = fixture(undefined, undefined, undefined, continuation.port, undefined, capture);
+    await expect(f.startDurable()).resolves.toEqual({ formatVersion: 1, status: 'cancelled', nextAction: 'continue' });
+    expect(capture).toHaveBeenCalledExactlyOnceWith('runtime-restart');
+    expect(f.prepare).not.toHaveBeenCalled();
+    expect(continuation.captureAuthority).not.toHaveBeenCalled();
+    expect(f.runtime.complete).not.toHaveBeenCalled();
+    expect(f.handlers.has(deleteWorkspaceIpcChannel)).toBe(true);
+  });
+
   it.each(['prepared', 'cancelled', 'returnRequested'] as const)(
     'keeps %s separate from completed deletion and revokes retained callbacks', async outcome => {
       let retained!: WorkspaceDeletionPreparationLifetime;
@@ -746,6 +759,7 @@ function fixture(
   observer?: WorkspaceManagementObserver,
   continuation?: WorkspaceManagementServiceOptions['deletionContinuation'],
   resultRuntime?: Partial<WorkspaceDeletionResultRuntime>,
+  captureWorkReportPrepareLeave?: CaptureWorkReportPrepareLeave,
 ) {
   const events: Readonly<WorkspaceManagementOperationEvent>[] = [];
   const command = vi.fn(prepare);
@@ -776,6 +790,7 @@ function fixture(
     ),
   };
   const capability = createWorkspaceManagementCapability({
+    ...(captureWorkReportPrepareLeave === undefined ? {} : { captureWorkReportPrepareLeave }),
     ipcMain: { handle: (channel: string, handler: (event: unknown, ...args: unknown[]) => Promise<unknown>) => {
       handlers.set(channel, handler);
     }, removeHandler: (channel: string) => handlers.delete(channel) } as never,

@@ -39,6 +39,7 @@ interface MaintenanceOperation {
 export class ProfileMaintenanceState {
   private activeBusinessWriteCount = 0;
   private activeOperation: MaintenanceOperation | undefined;
+  private businessWriteWindow = Symbol();
   private readonly drainWaiters = new Set<DrainWaiter>();
 
   async begin(operationId: string, timeoutMilliseconds: number): Promise<void> {
@@ -173,6 +174,7 @@ export class ProfileMaintenanceState {
       validUntil: undefined,
     };
     this.activeOperation = operation;
+    this.businessWriteWindow = Symbol();
 
     if (this.activeBusinessWriteCount === 0) {
       return operation;
@@ -229,6 +231,12 @@ export class ProfileMaintenanceState {
 
   getStatus(): ProfileMaintenanceStatus {
     return this.activeOperation === undefined ? 'normal' : 'busy';
+  }
+
+  captureBusinessWriteWindow(): (() => boolean) | undefined {
+    if (this.activeOperation !== undefined) return undefined;
+    const window = this.businessWriteWindow;
+    return () => this.businessWriteWindow === window && this.activeOperation === undefined;
   }
 
   isActiveOperation(operationId: string): boolean {

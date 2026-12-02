@@ -36,6 +36,12 @@ import {
   createInvoiceVatRatesApi,
   type InvoiceVatRatesApi,
 } from './invoicing/invoiceVatRates/index.js';
+import {
+  createWorkReportsApi,
+  type WorkReportsApi,
+} from './workReports/read/workReportsClient.js';
+import { createWorkReportFetchApi, type WorkReportFetchApi } from './workReports/fetch/workReportFetchClient.js';
+import { createWorkReportSaveApi, type WorkReportSaveApi } from './workReports/workReportSaveClient.js';
 
 export interface EkyApiClient
   extends
@@ -48,7 +54,10 @@ export interface EkyApiClient
     InvoiceDraftsApi,
     InvoiceNumberingSettingsApi,
     InvoicePaymentSettingsApi,
-    InvoiceVatRatesApi {}
+    InvoiceVatRatesApi,
+    WorkReportsApi,
+    WorkReportFetchApi,
+    WorkReportSaveApi {}
 
 export function createEkyApiClient(options: EkyApiClientOptions): EkyApiClient {
   const baseUrl = normalizeBaseUrl(options.baseUrl);
@@ -65,6 +74,9 @@ export function createEkyApiClient(options: EkyApiClientOptions): EkyApiClient {
     ...createInvoiceNumberingSettingsApi(fetchImplementation, baseUrl),
     ...createInvoicePaymentSettingsApi(fetchImplementation, baseUrl),
     ...createInvoiceVatRatesApi(fetchImplementation, baseUrl),
+    ...createWorkReportsApi(fetchImplementation, baseUrl),
+    ...createWorkReportFetchApi(fetchImplementation, baseUrl),
+    ...createWorkReportSaveApi(fetchImplementation, baseUrl),
   };
 }
 

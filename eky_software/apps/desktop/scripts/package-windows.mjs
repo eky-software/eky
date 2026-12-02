@@ -3,19 +3,19 @@ import { pathToFileURL } from 'node:url';
 
 import { packageDefaultWindowsApplication } from './packageWindowsApplication.mjs';
 
-async function packageWindowsSpike() {
-  if (process.argv.slice(2).some((argument) => argument !== '--pilot')) {
+export function readWindowsPackageOptions(args) {
+  const pilotBuild = args.includes('--pilot');
+  const workReportPilot = args.includes('--work-reports');
+  if (args.some(argument => argument !== '--pilot' && argument !== '--work-reports') ||
+      (workReportPilot && !pilotBuild)) {
     throw new Error('Unsupported Windows package argument.');
   }
-  return packageDefaultWindowsApplication({
-    pilotBuild: process.argv.slice(2).includes('--pilot'),
-    reportPackagedPath: true,
-  });
+  return { pilotBuild, workReportPilot, reportPackagedPath: true };
 }
 
 if (
   process.argv[1] !== undefined &&
   pathToFileURL(resolve(process.argv[1])).href === import.meta.url
 ) {
-  await packageWindowsSpike();
+  await packageDefaultWindowsApplication(readWindowsPackageOptions(process.argv.slice(2)));
 }

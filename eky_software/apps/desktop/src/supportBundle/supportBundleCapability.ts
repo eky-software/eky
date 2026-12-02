@@ -180,6 +180,7 @@ function createWindowSupportBundleCapability(options: WindowSupportBundleOptions
   const assertRuntimeCurrent = options.assertCurrent?.bind(options);
   const documentEvents = options.mainWindow.webContents;
   const invalidateDocument = () => { documentEpoch += 1; };
+  const onClose = (event?: Electron.Event) => { if (!event?.defaultPrevented) invalidateDocument(); };
   const navigationStarted = (details: { isMainFrame: boolean }) => {
     if (details.isMainFrame) invalidateDocument();
   };
@@ -187,7 +188,7 @@ function createWindowSupportBundleCapability(options: WindowSupportBundleOptions
   documentEvents.on('did-start-loading', invalidateDocument);
   documentEvents.on('render-process-gone', invalidateDocument);
   documentEvents.on('destroyed', invalidateDocument);
-  options.mainWindow.on('close', invalidateDocument);
+  options.mainWindow.on('close', onClose);
 
   options.ipcMain.removeHandler(createSupportBundleIpcChannel);
   options.ipcMain.handle(
@@ -244,7 +245,7 @@ function createWindowSupportBundleCapability(options: WindowSupportBundleOptions
       documentEvents.off('did-start-loading', invalidateDocument);
       documentEvents.off('render-process-gone', invalidateDocument);
       documentEvents.off('destroyed', invalidateDocument);
-      options.mainWindow.off('close', invalidateDocument);
+      options.mainWindow.off('close', onClose);
     },
   };
 }

@@ -16,6 +16,12 @@ export interface OperationalRuntimeIdentity {
   runtimeInstanceId: string;
 }
 
+export const workReportReceiptRetentionErrorCodes = [
+  'WR_RECEIPT_RETENTION_GUARD_LIMIT',
+  'WR_RECEIPT_RETENTION_CLOCK_UNCERTAIN',
+  'WR_RECEIPT_RETENTION_FAILED',
+] as const;
+
 export interface BackendOperationalEventPayloadMap {
   'backend.starting': Record<never, never>;
   'backend.started': { durationMs?: number };
@@ -71,6 +77,7 @@ export interface BackendOperationalEventPayloadMap {
     deletedEventCount: number;
   };
   'businessAudit.retentionFailed': FailureFields;
+  'workReportReceipt.retentionDeferred': { errorCode: string };
   'supportBundle.creationStarted': { correlationId: string };
   'supportBundle.creationCompleted': {
     correlationId: string;
@@ -413,6 +420,7 @@ export const backendOperationalEventSpecs = Object.freeze({
     'failure',
     failureFields,
   ),
+  'workReportReceipt.retentionDeferred': spec('database', 'warn', 'blocked', ['errorCode']),
   'supportBundle.creationStarted': spec('supportBundle', 'info', 'success', [
     'correlationId',
   ]),
@@ -515,6 +523,7 @@ export const backendRequiredPayloadFields = Object.freeze({
   'businessAudit.writeFailed': ['errorCode'],
   'businessAudit.retentionCompleted': ['deletedEventCount'],
   'businessAudit.retentionFailed': ['errorCode'],
+  'workReportReceipt.retentionDeferred': ['errorCode'],
   'supportBundle.creationStarted': ['correlationId'],
   'supportBundle.creationCompleted': ['correlationId'],
   'supportBundle.creationFailed': ['errorCode'],

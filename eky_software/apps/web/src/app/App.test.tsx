@@ -50,6 +50,9 @@ describe('App root composition', () => {
         'getLocalUpdateStatus', 'getProfileBackupStatus', 'openInvoicePdf',
         'chooseInvoicePdfArchiveDirectory',
         'openOperationalLogFolder',
+        'readWorkReportViewContext',
+        'openWorkReportPdf',
+        'saveWorkReportPdf',
       ]) {
         Object.defineProperty(desktop, name, { get: forbiddenCapabilityRead });
       }

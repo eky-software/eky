@@ -5,7 +5,7 @@ import {
   shell,
 } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import type { DesktopLifecycleHandle, DesktopWorkspaceStartupSupportReceipt } from './desktopComposition.js';
 import { createDesktopOnlySupportBundleExport, type NativeSupportBundleExport } from '../supportBundle/supportBundleCapability.js';
@@ -14,6 +14,8 @@ import { createDesktopBeforeQuitHandler } from './desktopBeforeQuit.js';
 import { createDesktopRecoveryStartup } from './desktopRecoveryStartup.js';
 import { resolveDesktopPackageUserDataOverride } from './desktopPackageProfile.js';
 import { readSafeStartupFailureCode, runSafeDesktopStartup } from './earlyStartup.js';
+import { createWorkReportPilotMainOptions } from './workReportPilotOwnerSetup.js';
+import { readWorkReportPilotGoogleClientId } from '../release/workReportPilotGoogleClientId.js';
 import { readDesktopBuildInfo } from '../release/desktopBuildInfoReader.js';
 import {
   readDesktopPackageMode,
@@ -184,6 +186,14 @@ async function startDesktopRuntime(
       ? 'restoredStartup'
       : 'startup',
   );
+  const workReportApplication = {
+    applicationPath: app.getAppPath(), resourcesPath: process.resourcesPath, isPackaged: app.isPackaged,
+  };
+  const workReportDesktopOAuthClientId = readWorkReportPilotGoogleClientId(workReportApplication);
+  const workReportPilotOptions = await createWorkReportPilotMainOptions(
+    workReportApplication, workReportDesktopOAuthClientId,
+    () => desktopLifecycle?.readWorkReportOwnerOfficeSession?.(),
+  );
   const buildInfo = await readDesktopBuildInfo({
     applicationPath: app.getAppPath(),
     appVersion: app.getVersion(),
@@ -207,6 +217,12 @@ async function startDesktopRuntime(
   let receiptAdmissionOpen = true;
   const supportRuntimeRoot = join(app.getPath('userData'), 'runtime');
   const compositionOptions: Parameters<StartDesktopComposition>[0] = {
+    ...(app.isPackaged && process.platform === 'win32' ? {
+      workReportPdfExport: {
+        executable: join(process.resourcesPath, 'desktop-runtime', 'workReportPdfExport', 'EkyWorkReportPdfExport.exe'),
+        installationRoot: dirname(process.resourcesPath),
+      },
+    } : {}),
     assertSingleInstanceOwnership() {
       if (!app.hasSingleInstanceLock()) {
         throw new Error('WORKSPACE_PROCESS_RESERVATION_FAILED');
@@ -214,6 +230,8 @@ async function startDesktopRuntime(
     },
     appVersion: app.getVersion(),
     applicationPath: app.getAppPath(),
+    ...workReportPilotOptions,
+    ...(workReportDesktopOAuthClientId === undefined ? {} : { workReportDesktopOAuthClientId }),
     buildInfo,
     releaseInfo,
     observeWorkspaceStartupFailure(receipt) {
@@ -245,6 +263,7 @@ async function startDesktopRuntime(
       }
       app.quit();
     },
+    requestWindowQuit: () => app.quit(),
     relaunchApplication() {
       if (recoveryStartup?.port.isClosing()) return;
       invalidateStartupReporting();
@@ -348,6 +367,7 @@ const handleBeforeQuit = createDesktopBeforeQuitHandler({
   closeStartupAdmission: () => recoveryStartup?.beforeQuit(),
   readLifecycle: () => desktopLifecycle ?? recoveryStartup?.readLifecycle(),
   quitApplication: () => app.quit(),
+  captureWorkReportClose: () => (desktopLifecycle ?? recoveryStartup?.readLifecycle())?.captureWorkReportClose?.(),
 });
 
 app.on('before-quit', (event) => {

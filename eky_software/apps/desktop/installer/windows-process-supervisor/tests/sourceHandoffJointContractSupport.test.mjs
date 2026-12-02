@@ -7,6 +7,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 import {
   completeSourceHandoffJointContract, readSourceHandoffJointFixture, verifySourceHandoffJointReport,
   withSourceHandoffJointFailureEvidence,
@@ -171,36 +172,106 @@ test('source handoff joint pure: both complete reports and raw artifacts pass wi
   }
 });
 
-test('source handoff joint reporter URL loads the actual reporter and preserves its original child failure', PURE, async () => {
-  assert.equal(new URL(SOURCE_HANDOFF_JOINT_REPORTER_URL).protocol, 'file:');
-  const root = realpathSync.native(await mkdtemp(join(realpathSync.native(tmpdir()), 'eky-joint-reporter-')));
-  let child, completed = false;
-  try {
-    await writeFile(join(root, 'fixture.test.mjs'), `import test from 'node:test';
+for (const mode of ['normal', 'late', 'interrupted', 'occupied']) {
+  const name = mode === 'normal'
+    ? 'source handoff joint reporter URL loads the actual reporter and preserves its original child failure'
+    : `source handoff joint reporter retains its child exit through ${mode} private delivery`;
+  test(name, PURE, async () => {
+    assert.equal(new URL(SOURCE_HANDOFF_JOINT_REPORTER_URL).protocol, 'file:');
+    const root = realpathSync.native(await mkdtemp(join(realpathSync.native(tmpdir()), 'eky-joint-reporter-')));
+    let child, completed = false;
+    try {
+      await writeFile(join(root, 'fixture.test.mjs'), `import test from 'node:test';
 test('joint reporter URI original', () => { throw new Error('JOINT_REPORTER_URI_ORIGINAL'); });\n`, { flag: 'wx' });
-    child = spawnSync(process.execPath, ['--preserve-symlinks', '--preserve-symlinks-main', '--test',
-      '--test-concurrency=1', '--test-reporter=' + SOURCE_HANDOFF_JOINT_REPORTER_URL, 'fixture.test.mjs'],
-    { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 4_000, maxBuffer: 65_536,
-      env: { ...process.env, NODE_TEST_CONTEXT: undefined, TEMP: root, TMP: root, TMPDIR: root } });
-    assert.equal(child.error, undefined); assert.equal(child.signal, null); assert.equal(child.status, 1);
-    assert.doesNotMatch(child.stderr, /ERR_UNSUPPORTED_ESM_URL_SCHEME/u);
-    const directories = (await readdir(root)).filter(name => name.startsWith('eky-test-errors-'));
-    assert.equal(directories.length, 1);
-    const records = [];
-    for (const name of await readdir(join(root, directories[0]))) {
-      records.push(JSON.parse(await readFile(join(root, directories[0], name), 'utf8')));
+      let reporter = SOURCE_HANDOFF_JOINT_REPORTER_URL;
+      if (mode !== 'normal') {
+        const control = join(root, 'delivery-control.mjs');
+        await writeFile(control, sourceHandoffReporterDeliveryControl(mode), { flag: 'wx' });
+        reporter = pathToFileURL(control).href;
+      }
+      child = spawnSync(process.execPath, ['--preserve-symlinks', '--preserve-symlinks-main', '--test',
+        '--test-concurrency=1', '--test-reporter=' + reporter, 'fixture.test.mjs'],
+      { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 4_000, maxBuffer: 65_536,
+        env: { ...process.env, NODE_TEST_CONTEXT: undefined, TEMP: root, TMP: root, TMPDIR: root } });
+      assert.equal(child.error, undefined); assert.equal(child.signal, null); assert.equal(child.status, 1);
+      assert.doesNotMatch(child.stderr, /ERR_UNSUPPORTED_ESM_URL_SCHEME/u);
+      const directories = (await readdir(root)).filter(name => name.startsWith('eky-test-errors-'));
+      assert.equal(directories.length, 1);
+      const evidence = join(root, directories[0]);
+      const names = await readdir(evidence);
+      if (mode === 'interrupted') {
+        assert.equal(names.length, 1);
+        assert.ok(names[0].endsWith('.pending'));
+        assert.equal(await readFile(join(evidence, names[0]), 'utf8'), '{');
+      } else {
+        assert.equal(names.length, 2);
+        assert.ok(names.every(file => file.endsWith('.private.json')));
+        const records = await Promise.all(names.map(async file => JSON.parse(await readFile(join(evidence, file), 'utf8'))));
+        if (mode === 'occupied') {
+          assert.ok(records.some(record => record.occupied === true));
+          assert.ok(records.some(record => record.kind === 'runnerFailureSummary' && record.status === 'partial' &&
+            record.recorded === 0 && record.rejected === 1));
+          assert.match(child.stdout, /JOINT_REPORTER_URI_ORIGINAL/u);
+        } else {
+          const original = records.find(record => record.kind === 'runnerFailure');
+          assert.equal(original.test.name, 'joint reporter URI original');
+          assert.ok(original.exception.chain.some(part => part.message === 'JOINT_REPORTER_URI_ORIGINAL' &&
+            part.stack?.includes('fixture.test.mjs')));
+          assert.ok(records.some(record => record.kind === 'runnerFailureSummary' && record.status === 'recorded' && record.recorded === 1));
+          if (mode === 'late') {
+            const prefix = 'EKY_TEST_FAILURE_EVIDENCE_PARTIAL ';
+            const warnings = child.stderr.split(/\r?\n/u).filter(line => line.startsWith(prefix));
+            assert.equal(warnings.length, 1);
+            assert.equal(JSON.parse(warnings[0].slice(prefix.length)).status, 'timedOut');
+          }
+        }
+      }
+      completed = true;
+    } finally {
+      if (completed && Number.isInteger(child?.status) && child.signal === null) await rm(root, { recursive: true });
     }
-    assert.equal(records.length, 2);
-    const original = records.find(record => record.kind === 'runnerFailure');
-    assert.equal(original.test.name, 'joint reporter URI original');
-    assert.ok(original.exception.chain.some(part => part.message === 'JOINT_REPORTER_URI_ORIGINAL' &&
-      part.stack?.includes('fixture.test.mjs')));
-    assert.ok(records.some(record => record.kind === 'runnerFailureSummary' && record.status === 'recorded' && record.recorded === 1));
-    completed = true;
-  } finally {
-    if (completed && Number.isInteger(child?.status) && child.signal === null) await rm(root, { recursive: true });
+  });
+}
+
+function sourceHandoffReporterDeliveryControl(mode) {
+  return `import fs from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
+import { basename } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
+const mode = ${JSON.stringify(mode)};
+const { link, open, writeFile } = fs;
+const isRecord = path => {
+  const name = basename(String(path));
+  return /^[0-9]{3}-/.test(name) && (name.endsWith('.private.json') || name.endsWith('.pending'));
+};
+async function* controlledBytes(bytes) {
+  if (mode === 'interrupted') {
+    yield Buffer.from(bytes).subarray(0, 1);
+    process.exit(1);
   }
-});
+  await setTimeout(700);
+  yield bytes;
+}
+if (mode === 'occupied') {
+  fs.link = async (staged, path) => {
+    if (isRecord(path)) await writeFile(path, '{"occupied":true}', { flag: 'wx', mode: 0o600 });
+    return link(staged, path);
+  };
+} else {
+  fs.open = async (path, ...args) => {
+    const handle = await open(path, ...args);
+    if (isRecord(path)) {
+      const write = handle.writeFile.bind(handle);
+      handle.writeFile = bytes => write(controlledBytes(bytes));
+    }
+    return handle;
+  };
+  fs.writeFile = (path, bytes, options) => writeFile(path, isRecord(path) ? controlledBytes(bytes) : bytes, options);
+}
+syncBuiltinESMExports();
+export { default } from ${JSON.stringify(SOURCE_HANDOFF_JOINT_REPORTER_URL)};
+`;
+}
 
 test('source handoff joint pure: missing false mistyped and extra checks fail closed', PURE, () => {
   for (const selected of ['exit0', 'sourceHold']) {

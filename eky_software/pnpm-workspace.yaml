@@ -3,14 +3,18 @@ packages:
   - "packages/*"
 injectWorkspacePackages: true
 allowBuilds:
+  "@firebase/util@1.15.3": false
   better-sqlite3: false
   electron: true
+  "protobufjs@7.6.6": false
 overrides:
-  "@electron/asar@4.2.1>glob": "14.0.3"
-  "@electron/asar@4.2.1>minimatch": "11.0.2"
-  "glob@14.0.3>minimatch": "11.0.2"
-  "glob@14.0.3>path-scurry": "3.0.0"
-  "minimatch@11.0.2>@isaacs/nonrecursive-glob-match": "1.0.3"
+  "@electron/asar@4.2.1>glob": "14.0.6"
+  "@electron/asar@4.2.1>minimatch": "11.0.8"
+  "glob@14.0.6>minimatch": "11.0.8"
+  "glob@14.0.6>path-scurry": "3.0.0"
+  "minimatch@11.0.8>@isaacs/nonrecursive-glob-match": "1.1.0"
+  "faye-websocket@0.11.4>websocket-driver": "0.8.1"
+  "@malept/cross-spawn-promise@2.0.0>cross-spawn": "7.1.0"
   "@xmldom/xmldom": "0.9.12"
   "source-map-js": "1.2.2"
   "vite@8.2.4>rolldown": "1.2.4"

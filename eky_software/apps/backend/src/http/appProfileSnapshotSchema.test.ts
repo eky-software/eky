@@ -7,6 +7,7 @@ import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import * as connections from '../database/connection/createDatabaseConnection.js';
+import { readLocalRuntimeIdentity } from '../database/localRuntimeIdentityReader.js';
 import { readMigrationManifest } from '../database/migration/migrationManifest.js';
 import { createMigrationSchemaReferences } from '../database/migration/migrationSchemaReference.js';
 import { createHistorical038Schema } from '../database/migration/migrationSchemaHistory.fixture.js';
@@ -34,6 +35,29 @@ afterEach(async () => {
 });
 
 describe('profile snapshot catalog schema composition', () => {
+  it('registers the active SQLite company and lineage only with the private local-session owner', async () => {
+    const f = await fixture();
+    const registerWorkReportWorkspaceIdentity = vi.fn();
+    const app = await createApp({
+      ...f.options, registerWorkReportWorkspaceIdentity,
+      runtimeTrust: { mode: 'localSession', sessionSecret: 'a'.repeat(43) },
+    });
+    const database = connections.createDatabaseConnection({ databaseFilePath: f.options.databaseFilePath });
+    const { companyId } = readLocalRuntimeIdentity(database);
+    database.close();
+    const profileId = createProfileBackupIdentity(companyId);
+    expect(registerWorkReportWorkspaceIdentity.mock.calls).toEqual([[{ companyId, profileId }]]);
+    const response = await app.request('/health');
+    expect(response.status).toBe(200);
+    const health = await response.text();
+    expect(health).not.toContain(companyId);
+    expect(health).not.toContain(profileId);
+
+    registerWorkReportWorkspaceIdentity.mockClear();
+    await createApp({ ...f.options, registerWorkReportWorkspaceIdentity });
+    expect(registerWorkReportWorkspaceIdentity).not.toHaveBeenCalled();
+  });
+
   it('preserves direct legacy baselining without widening the gated startup policy', async () => {
     const f = await fixture();
     const source = connections.createDatabaseConnection({ databaseFilePath: f.options.databaseFilePath });
@@ -53,7 +77,8 @@ describe('profile snapshot catalog schema composition', () => {
     try {
       expect(current.prepare("SELECT count(*) FROM schema_migration_metadata WHERE metadata_origin = 'legacy_baseline'")
         .pluck().get()).toBe(38);
-      expect(current.prepare('SELECT count(*) FROM schema_migrations').pluck().get()).toBe(39);
+      expect(current.prepare('SELECT count(*) FROM schema_migrations').pluck().get())
+        .toBe(readMigrationManifest(f.migrationsDirectory).length);
     } finally { current.close(); }
   });
 
@@ -98,7 +123,7 @@ describe('profile snapshot catalog schema composition', () => {
       },
       beforeMigrations: async inspection => {
         if (services === undefined) throw new Error('missing registration');
-        expect(inspection.pendingMigrationCount).toBe(1);
+        expect(inspection.pendingMigrationCount).toBe(manifest.length - 38);
         const operationId = await snapshot(f, services, 'compatibleHistoricalPrefix');
         await expect(f.inspector.inspectProfileSnapshot(operationId)).resolves.toMatchObject({
           databaseHealth: 'healthy',
@@ -170,7 +195,7 @@ describe('profile snapshot catalog schema composition', () => {
           'appliedMigrationCount', 'migrationChainIdentity', 'pendingMigrationCount', 'profileState',
         ]);
         expect(inspection.appliedMigrationCount).toBe(38);
-        expect(inspection.pendingMigrationCount).toBe(1);
+        expect(inspection.pendingMigrationCount).toBe(manifest.length - 38);
         if (services === undefined) throw new Error('missing registration');
         expect(services.readProfileInspectionContext()).toEqual({
           activeProfileId: createProfileBackupIdentity('dev-company'),

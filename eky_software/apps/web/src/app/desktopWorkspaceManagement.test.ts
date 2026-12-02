@@ -321,6 +321,38 @@ describe('desktop workspace management bridge', () => {
   });
 
   it.each([
+    { formatVersion: 1, status: 'cancelled', nextAction: 'continue' },
+    { formatVersion: 2, status: 'cancelled' },
+    { status: 'cancelled' },
+    { formatVersion: 1, status: 'busy' },
+    'cancelled',
+  ])('rejects malformed create and switch cancellation responses at case %#', async (result) => {
+    const respond = async () => result;
+    const capability = getDesktopWorkspaceManagement({
+      ekyDesktop: createDesktopApi({ createEmptyWorkspace: respond, switchWorkspace: respond }),
+    })!;
+
+    await expect(capability.createEmpty('Uusi yritys')).rejects.toThrow('Invalid workspace create result.');
+    await expect(capability.switchTo(otherWorkspaceId)).rejects.toThrow('Invalid workspace switch result.');
+  });
+
+  it('does not reinterpret a failed invocation or a rename reply as cancellation', async () => {
+    const failure = new Error('WORKSPACE_MANAGEMENT_BUSY');
+    const fail = async () => { throw failure; };
+    const capability = getDesktopWorkspaceManagement({
+      ekyDesktop: createDesktopApi({
+        createEmptyWorkspace: fail,
+        switchWorkspace: fail,
+        renameWorkspace: async () => ({ formatVersion: 1, status: 'cancelled' }),
+      }),
+    })!;
+
+    await expect(capability.createEmpty('Uusi yritys')).rejects.toBe(failure);
+    await expect(capability.switchTo(otherWorkspaceId)).rejects.toBe(failure);
+    await expect(capability.rename(otherWorkspaceId, 'Uusi nimi')).rejects.toThrow('Invalid workspace rename result.');
+  });
+
+  it.each([
     { ...status, databasePath: 'C:\\private\\workspace.sqlite' },
     { ...status, operationState: 'unknown' },
     {

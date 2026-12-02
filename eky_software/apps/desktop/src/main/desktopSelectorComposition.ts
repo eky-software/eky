@@ -51,7 +51,7 @@ interface SharedDesktopSelectorCompositionOptions {
   operationalIdentity: DesktopOperationalIdentity;
   operationalLogger: DesktopOperationalLogger;
   failureSink: IncidentIndexDesktopLogFailureSink;
-  startedAt: number;
+  startupMonotonicMs: number;
 }
 
 type DesktopSelectorCompositionOptions = SharedDesktopSelectorCompositionOptions & (
@@ -147,7 +147,7 @@ export async function startDesktopSelectorComposition(input: DesktopSelectorComp
     // has settled. A command's own relaunch must not wait for itself.
     const failures: unknown[] = [];
     shutdownTask = Promise.resolve().then(async () => {
-      const startedAt = Date.now();
+      const startedAt = performance.now();
       try { write({ eventName: 'desktop.shutdownStarted' }); } catch (error) { failures.push(error); }
       const closing = [
         Promise.resolve().then(() => capability?.shutdown()),
@@ -168,10 +168,10 @@ export async function startDesktopSelectorComposition(input: DesktopSelectorComp
       }
       if (failures.length !== 0) {
         try { write({ eventName: 'desktop.shutdownFailed', errorCode: 'DESKTOP_SHUTDOWN_FAILED',
-          durationMs: Date.now() - startedAt, retryable: false, sideEffectState: 'unknown', stage: 'shutdown' }); } catch { /* Preserve the first close failure. */ }
+          durationMs: Math.round(performance.now() - startedAt), retryable: false, sideEffectState: 'unknown', stage: 'shutdown' }); } catch { /* Preserve the first close failure. */ }
         throw new Error('DESKTOP_SHUTDOWN_FAILED', { cause: failures[0] });
       }
-      write({ eventName: 'desktop.shutdownCompleted', durationMs: Date.now() - startedAt });
+      write({ eventName: 'desktop.shutdownCompleted', durationMs: Math.round(performance.now() - startedAt) });
     });
     for (const close of [
       () => management?.service.closeAdmission(),
@@ -488,7 +488,7 @@ export async function startDesktopSelectorComposition(input: DesktopSelectorComp
     });
     assertCurrent();
     if (recovery !== undefined) assertRecoveryAdmission();
-    if (!options.recoveryStartup?.isClosing()) reportDesktopStarted({ identity: input.operationalIdentity, logger: input.operationalLogger, startedAt: input.startedAt });
+    if (!options.recoveryStartup?.isClosing()) reportDesktopStarted({ identity: input.operationalIdentity, logger: input.operationalLogger, startupMonotonicMs: input.startupMonotonicMs });
     if (options.smokeConfiguration.phase === packagedSelectorVerificationPhase && !options.recoveryStartup?.isClosing()) {
       await loadApplicationWindow(window, 'selector');
       await assertSelected();

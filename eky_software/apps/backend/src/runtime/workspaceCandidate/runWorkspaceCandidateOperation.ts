@@ -15,6 +15,7 @@ import { materializeValidatedProfileArtifacts } from '../profileSnapshot/materia
 import { createProfileBackupIdentity, inspectSqliteProfileConnection } from '../profileSnapshot/inspectSqliteProfileDatabase.js';
 import { CurrentActiveProfileValidationService } from '../profileSnapshot/validateActiveProfile.js';
 import { validateProfileArtifactCatalog } from '../profileSnapshot/validateProfileArtifactCatalog.js';
+import { validateAttestedProfileDatabaseContent } from '../profileSnapshot/validateAttestedProfileDatabaseContent.js';
 import { selectInvoiceBackupArtifactCatalogSchema } from '../../modules/invoicing/infrastructure/selectInvoiceBackupArtifactCatalogSchema.js';
 import {
   inspectPublishedWorkspaceMigration,
@@ -254,19 +255,15 @@ export async function runWorkspaceCandidateOperation(
           releaseIdentity: readReleaseIdentity(operation),
         });
         throwIfCancelled(control.signal);
-        const current = inspectMigrationStartupState(
-          database,
-          paths.migrationsDirectory,
-        );
-        const profileId = createProfileBackupIdentity(
-          readLocalRuntimeIdentity(database).companyId,
-        );
-        if (
-          current.pendingMigrationCount !== 0 ||
-          profileId !== operation.expectedProfileId
-        ) {
-          throw new Error('WORKSPACE_CANDIDATE_MIGRATION_INVALID');
-        }
+        const { history: current, identity } = validateAttestedProfileDatabaseContent(database, () => {
+          const history = inspectMigrationStartupState(database, paths.migrationsDirectory);
+          if (history.pendingMigrationCount !== 0) {
+            throw new Error('WORKSPACE_CANDIDATE_MIGRATION_INVALID');
+          }
+          return history;
+        });
+        const profileId = createProfileBackupIdentity(identity.companyId);
+        if (profileId !== operation.expectedProfileId) throw new Error('WORKSPACE_CANDIDATE_MIGRATION_INVALID');
         return Object.freeze({
           kind: 'migration',
           migrationChainIdentity: current.migrationChainIdentity,
@@ -462,11 +459,11 @@ async function readReadiness(
   const active = await new CurrentActiveProfileValidationService(
     database,
     paths.artifactRoot,
-    () => migration,
+    () => inspectMigrationStartupState(database, paths.migrationsDirectory, options.migrationPolicy),
   ).validateActiveProfile();
   throwIfCancelled(options.signal);
   const profileId = createProfileBackupIdentity(identity.companyId);
-  if (active.profileId !== profileId) {
+  if (active.profileId !== profileId || active.migrationChainIdentity !== migration.migrationChainIdentity) {
     throw new Error('WORKSPACE_CANDIDATE_PROFILE_INVALID');
   }
   return Object.freeze({

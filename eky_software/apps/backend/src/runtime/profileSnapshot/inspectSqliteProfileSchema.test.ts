@@ -47,6 +47,7 @@ describe('profile inspection schema trust boundary', () => {
 
   it.each([
     'DROP TRIGGER invoice_revision_update_guard;',
+    'DROP TRIGGER work_reports_no_replace;',
     `DROP TRIGGER invoice_revision_update_guard;
      CREATE TRIGGER invoice_revision_update_guard BEFORE UPDATE ON invoice_content_revisions
      BEGIN SELECT 1; END;`,
@@ -88,7 +89,7 @@ describe('profile inspection schema trust boundary', () => {
     }
     const after = inspectSqliteProfileDatabase(path, migrationsDirectory);
     expect(after.profileId).toBe(before.profileId);
-    expect(after.appliedMigrationNames).toHaveLength(39);
+    expect(after.appliedMigrationNames).toHaveLength(41);
   });
 });
 

@@ -16,6 +16,9 @@ describe('permissionValues', () => {
       'viewActivity',
       'viewDiagnostics',
       'createSupportBundle',
+      'viewWorkReports',
+      'manageWorkReports',
+      'fetchWorkReports',
     ]);
   });
 
@@ -28,6 +31,9 @@ describe('permissionValues', () => {
     expect(isPermission('viewActivity')).toBe(true);
     expect(isPermission('viewDiagnostics')).toBe(true);
     expect(isPermission('createSupportBundle')).toBe(true);
+    expect(isPermission('viewWorkReports')).toBe(true);
+    expect(isPermission('manageWorkReports')).toBe(true);
+    expect(isPermission('fetchWorkReports')).toBe(true);
     expect(isPermission('unknownPermission')).toBe(false);
     expect(isPermission(123)).toBe(false);
   });

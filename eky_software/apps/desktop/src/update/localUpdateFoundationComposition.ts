@@ -20,6 +20,7 @@ import {
 import { readWindowsRegularFileMetadata } from './windowsRegularFileMetadata.js';
 
 interface LocalUpdateFoundationCompositionOptions {
+  captureWorkReportRestart?: NonNullable<Parameters<typeof createLocalUpdateSelectionCapability>[0]['captureWorkReportRestart']>;
   cache?: LocalUpdatePackageCache;
   confirmUpdate(status: Readonly<LocalUpdateStatus>): Promise<boolean>;
   handoffCoordinator: Pick<
@@ -84,6 +85,7 @@ export function createLocalUpdateFoundationComposition(
 
   return createLocalUpdateSelectionCapability({
     cache,
+    ...(options.captureWorkReportRestart === undefined ? {} : { captureWorkReportRestart: options.captureWorkReportRestart }),
     confirmUpdate: options.confirmUpdate,
     handoffCoordinator: options.handoffCoordinator,
     ipcMain: options.ipcMain,

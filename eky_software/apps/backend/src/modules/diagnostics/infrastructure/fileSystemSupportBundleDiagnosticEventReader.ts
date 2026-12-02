@@ -10,7 +10,10 @@ import type {
   SupportBundleDiagnosticEventReadResult,
 } from '../ports/supportBundleDiagnosticEventReader.js';
 import { readNewestJsonlLines } from './boundedJsonlSourceReader.js';
-import { projectDiagnosticOperationalEvent } from './diagnosticOperationalEventProjector.js';
+import {
+  isValidLocalOnlyDiagnosticOperationalEvent,
+  projectDiagnosticOperationalEvent,
+} from './diagnosticOperationalEventProjector.js';
 
 const defaultMaximumCandidateFiles = 48;
 const defaultMaximumDiagnosticEvents = 5_000;
@@ -105,7 +108,7 @@ export class FileSystemSupportBundleDiagnosticEventReader
           sourceTruncated = true;
           continue;
         }
-        if (event.level === 'info') {
+        if (event === 'excluded' || event.level === 'info') {
           continue;
         }
         if (
@@ -223,9 +226,12 @@ function listRelevantLogFiles(
   };
 }
 
-function parseProjectedEvent(line: string): DiagnosticEventItem | null {
+function parseProjectedEvent(line: string): DiagnosticEventItem | 'excluded' | null {
   try {
-    return projectDiagnosticOperationalEvent(JSON.parse(line) as unknown);
+    const value: unknown = JSON.parse(line);
+    return isValidLocalOnlyDiagnosticOperationalEvent(value)
+      ? 'excluded'
+      : projectDiagnosticOperationalEvent(value);
   } catch {
     return null;
   }

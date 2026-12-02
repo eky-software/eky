@@ -99,7 +99,8 @@ export function createSupportBundleArchive(
     system,
   });
 
-  if (serializedByteLength(coreDocument) > maximumUncompressedSupportBundleBytes) {
+  const coreBytes = serializedByteLength(coreDocument);
+  if (coreBytes > maximumUncompressedSupportBundleBytes) {
     throw new Error('SUPPORT_BUNDLE_CORE_TOO_LARGE');
   }
 
@@ -158,21 +159,11 @@ export function createSupportBundleArchive(
   if (serializedByteLength(document) > maximumUncompressedSupportBundleBytes) {
     diagnosticEvents = [];
     diagnosticEventsTruncated = true;
-    incidentSummaries = findLargestFittingPrefix(
+    // The core already contains both truncation flags and the empty incidents array.
+    // Replacing that array changes only its JSON byte length: every section checksum is fixed-width.
+    incidentSummaries = findLargestPrefixWithinBytes(
       incidentSummaries,
-      (candidateSummaries) =>
-        createDocument({
-          createdAt,
-          creationCorrelationId,
-          database,
-          diagnosticEvents,
-          diagnosticEventsTruncated,
-          diagnosticPeriodDays: input.backendData.diagnosticPeriodDays,
-          incidentSummaries: candidateSummaries,
-          incidentSummariesTruncated: true,
-          runtimeSummary,
-          system,
-        }),
+      maximumUncompressedSupportBundleBytes - coreBytes + serializedByteLength([]),
     );
     incidentSummariesTruncated = true;
     document = createDocument({

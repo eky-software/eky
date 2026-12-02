@@ -95,6 +95,18 @@ import {
   loadApplicationWindow,
 } from './applicationWindow.js';
 import { registerApplicationProtocol } from './applicationProtocol.js';
+import { createWorkReportDesktopOAuthAction } from './workReportDesktopOAuthSetup.js';
+import { createWorkReportViewContext } from './workReportViewContext.js';
+import type { createWorkReportGoogleSignIn } from './workReportGoogleSignIn.js';
+import type { WorkReportPilotOfficeProfile } from './workReportPilotOfficeAccess.js';
+import { createWorkReportRuntimeOfficeAccess } from './workReportRuntimeOfficeAccess.js';
+import { createWorkReportOwnerSetup, type WorkReportOwnerSetupPort, type WorkReportOwnerSetupResult } from './workReportOwnerSetup.js';
+import type { ReadyWorkReportWorkspaceRuntime } from './workReportWorkspaceBinding.js';
+import { createWorkReportWorkspaceBindingStore } from './workReportWorkspaceBindingStore.js';
+import { createWorkReportWorkspaceFetchGrantStore } from './workReportWorkspaceFetchGrantStore.js';
+import { createWorkReportPdfPreview } from '../pdf/workReportPdfPreview.js';
+import { publishWorkReportPdfWithHelper } from '../pdf/workReportPdfExportProcess.js';
+import { routeWorkReportWindowClose, type DesktopQuitLifecycle } from './desktopBeforeQuit.js';
 import { recoverDesktopSelectorReturn } from './recoverDesktopSelectorReturn.js';
 import { BackendRequestQuiescence } from './backendRequestQuiescence.js';
 import { createSecretSafeMigrationGate } from './secretSafeMigrationGate.js';
@@ -276,8 +288,12 @@ import { createWorkspaceActivationMigrationComposition } from '../workspaces/upd
 import type { WorkspaceActivationMigrationRecoveryReceipt } from '../workspaces/update/workspaceActivationMigrationCoordinator.js';
 import type { WorkspaceCandidateReservationOwner } from '../workspaces/runtime/electronWorkspaceCandidateRuntimeFactory.js';
 
-export interface DesktopLifecycleHandle {
+export interface DesktopLifecycleHandle extends DesktopQuitLifecycle {
   applicationWindow: BrowserWindow;
+  captureWorkReportWorkspaceBinding?: ReturnType<typeof createWorkReportWorkspaceBindingStore>['capture'];
+  workReportWorkspaceFetchGrant?: ReturnType<typeof createWorkReportWorkspaceFetchGrantStore>;
+  readWorkReportOwnerOfficeSession?: ReturnType<typeof createWorkReportRuntimeOfficeAccess>['readOfficeSession'];
+  openWorkReportOwnerSetup?(): Promise<WorkReportOwnerSetupResult>;
   focusApplicationWindow(): void;
   isInstallerHandoffPending(): boolean;
   deferQuitForInstallerHandoff(): boolean;
@@ -317,6 +333,16 @@ export interface DesktopCompositionDependencies {
 }
 
 export interface StartDesktopCompositionOptions {
+  readonly workReportDesktopOAuthClientId?: string;
+  readonly workReportOwnerSetup?: WorkReportOwnerSetupPort;
+  readonly workReportPilotOfficeProfile?: WorkReportPilotOfficeProfile;
+  readonly workReportOfficeSignIn?: ReturnType<typeof createWorkReportGoogleSignIn>;
+  readonly workReportPdfExport?: Readonly<{
+    executable: string;
+    installationRoot: string;
+    applicationRoot?: string;
+    observeProtectedRoots?: (roots: readonly string[]) => void;
+  }>;
   readonly observeStartupStage?: import('./desktopStartupObservation.js').DesktopStartupObserver;
   readonly observeWorkspaceDeletionPhase?: import('./desktopSelectorComposition.js').WorkspaceDeletionPhaseObserver;
   readonly observeWorkspaceDeletionDetail?: import('./desktopSelectorComposition.js').WorkspaceDeletionPhaseObserver;
@@ -330,6 +356,7 @@ export interface StartDesktopCompositionOptions {
   releaseInfo: Readonly<DesktopReleaseInfo> | undefined;
   dependencies?: Partial<DesktopCompositionDependencies>;
   quitApplication(): void;
+  requestWindowQuit?(): void;
   relaunchApplication(): void;
   resourcesPath: string;
   runtimeInstanceId: string;
@@ -698,7 +725,7 @@ export async function startDesktopComposition(
     logsRoot: operationalLogsRoot,
   });
   maintainDesktopIncidentIndex({ logsRoot: operationalLogsRoot });
-  const desktopStartedAt = Date.now();
+  const startupMonotonicMs = performance.now();
   const desktopAppVersion = options.appVersion;
   const desktopOperationalIdentity = {
     appVersion: desktopAppVersion,
@@ -928,7 +955,7 @@ export async function startDesktopComposition(
                 reservation: workspaceReservation, maintenanceLease: workspaceMaintenanceLease,
                 localUpdateRuntimePaths: installationUpdateState.localUpdateRuntimePaths,
                 operationalIdentity: desktopOperationalIdentity, operationalLogger: desktopOperationalLogger,
-                failureSink: operationalLogFailureSink, startedAt: desktopStartedAt,
+                failureSink: operationalLogFailureSink, startupMonotonicMs,
               });
             } else if (choice === 'close') closeRequested = true;
             else if (choice !== 'recover') throw new Error('WORKSPACE_MANAGEMENT_RECOVERY_REQUIRED');
@@ -1191,7 +1218,7 @@ export async function startDesktopComposition(
         reservation: workspaceReservation, maintenanceLease: workspaceMaintenanceLease,
         localUpdateRuntimePaths: installationUpdateState.localUpdateRuntimePaths,
         operationalIdentity: desktopOperationalIdentity, operationalLogger: desktopOperationalLogger,
-        failureSink: operationalLogFailureSink, startedAt: desktopStartedAt,
+        failureSink: operationalLogFailureSink, startupMonotonicMs,
       }), () => preWorkspaceBuildAdmission !== undefined);
       if (selectorSmokeConfiguration !== undefined) {
         await runPackagedSelectorSmoke({ configuration: selectorSmokeConfiguration,
@@ -1274,7 +1301,7 @@ export async function startDesktopComposition(
       desktopOperationalIdentity,
       desktopOperationalLogger,
       operationalLogFailureSink,
-      desktopStartedAt,
+      startupMonotonicMs,
       installationRuntimeRoot,
       installationUpdateState,
       operationalLogsRoot,
@@ -1309,6 +1336,16 @@ export async function startDesktopComposition(
     let shutdown: Promise<void> | undefined;
     return {
       applicationWindow: lifecycle.applicationWindow,
+      captureWorkReportWorkspaceBinding: () => lifecycle.captureWorkReportWorkspaceBinding?.(),
+      ...(lifecycle.workReportWorkspaceFetchGrant === undefined ? {} : {
+        workReportWorkspaceFetchGrant: lifecycle.workReportWorkspaceFetchGrant,
+      }),
+      ...(lifecycle.readWorkReportOwnerOfficeSession === undefined ? {} : {
+        readWorkReportOwnerOfficeSession: lifecycle.readWorkReportOwnerOfficeSession,
+      }),
+      ...(lifecycle.openWorkReportOwnerSetup === undefined ? {} : {
+        openWorkReportOwnerSetup: lifecycle.openWorkReportOwnerSetup,
+      }),
       focusApplicationWindow: () => lifecycle.focusApplicationWindow(),
       isInstallerHandoffPending: () => lifecycle.isInstallerHandoffPending(),
       deferQuitForInstallerHandoff: () => lifecycle.deferQuitForInstallerHandoff(),
@@ -1380,7 +1417,7 @@ interface DesktopCompositionRuntimeOptions {
   desktopOperationalIdentity: DesktopOperationalIdentity;
   desktopOperationalLogger: DesktopOperationalLogger;
   operationalLogFailureSink: IncidentIndexDesktopLogFailureSink;
-  desktopStartedAt: number;
+  startupMonotonicMs: number;
   dependencies: DesktopCompositionDependencies;
   installationRuntimeRoot: string;
   installationUpdateState: InstallationUpdateState;
@@ -1707,7 +1744,7 @@ async function startDesktopCompositionRuntime({
   desktopOperationalIdentity,
   desktopOperationalLogger,
   operationalLogFailureSink,
-  desktopStartedAt,
+  startupMonotonicMs,
   dependencies,
   installationRuntimeRoot,
   installationUpdateState,
@@ -2927,6 +2964,8 @@ async function startDesktopCompositionRuntime({
     }
   });
 
+  let openOfficeForFetch: import('../runtime/workReportOfficeScope.js').OpenMainOfficeCapability | undefined;
+  let workReportWorkspaceFetchGrant: ReturnType<typeof createWorkReportWorkspaceFetchGrantStore> | undefined;
   try {
     if (bindSelectorTerminal !== undefined && workspaceActivationMigration !== undefined) {
       workspaceActivationMigrationPreparation = await workspaceActivationMigration.prepareBeforeBackend();
@@ -3184,6 +3223,17 @@ async function startDesktopCompositionRuntime({
       invoicePdfArchiveBrokerPort:
         invoicePdfArchiveBrokerChannel.port2,
       profileSnapshotBrokerPort: profileSnapshotBrokerChannel.port2,
+      ...(process.platform === 'win32' && options.workReportPilotOfficeProfile?.officeReadServiceReady &&
+          options.workReportPilotOfficeProfile.clientId === options.workReportDesktopOAuthClientId && options.workReportOfficeSignIn ? {
+        openWorkReportOffice: (id: string, signal: AbortSignal, document?: string) =>
+          openOfficeForFetch?.(id, signal, document) ?? Promise.resolve(undefined),
+      } : {}),
+      readWorkReportFetchGrant(scope) {
+        if (scope.workspaceId !== activeWorkspace.workspaceId) return undefined;
+        const grant = workReportWorkspaceFetchGrant?.capture(scope);
+        if (grant?.isCurrent() !== true) return undefined;
+        return { revision: grant.revision, bindingRevision: grant.bindingRevision };
+      },
       runnerPath: join(
         options.resourcesPath,
         'desktop-runtime',
@@ -3527,7 +3577,28 @@ async function startDesktopCompositionRuntime({
   }
 
   emitDesktopStartupObservation(options.observeStartupStage, 'windowPreparation', 'entered');
+  let workReportViewContext: ReturnType<typeof createWorkReportViewContext> | undefined;
+  let workReportPdfPreview: ReturnType<typeof createWorkReportPdfPreview> | undefined;
+  let workReportBindingAdmissionClosed = false;
+  const workReportOfficeLifetime = new AbortController();
+  let runtimeOfficeAccess: ReturnType<typeof createWorkReportRuntimeOfficeAccess> | undefined;
+  let workReportOwnerSetup: ReturnType<typeof createWorkReportOwnerSetup> | undefined;
+  let closeWorkReportView: Promise<void> | undefined;
+  function closeWorkReportBindingAdmission(): Promise<void> {
+    workReportBindingAdmissionClosed = true;
+    workReportOfficeLifetime.abort();
+    runtimeOfficeAccess?.dispose();
+    workReportOwnerSetup?.cancel();
+    closeWorkReportView ??= workReportBackend.publishConfirmedWorkReportView?.().catch(() => undefined) ?? Promise.resolve();
+    return closeWorkReportView;
+  }
+  let backendExited = false;
   backendHandle.onUnexpectedExit(() => {
+    backendExited = true;
+    workReportOfficeLifetime.abort();
+    runtimeOfficeAccess?.dispose();
+    workReportOwnerSetup?.cancel();
+    workReportPdfPreview?.invalidate();
     profileSnapshotInspectionClient.closeAdmission();
     void profileSnapshotInspectionClient.shutdown().catch(() => undefined);
     void recoveryPointScheduler.stopChecks();
@@ -3547,6 +3618,10 @@ async function startDesktopCompositionRuntime({
   registerApplicationProtocol({
     backendOrigin: `http://127.0.0.1:${backendHandle.port}`,
     backendRequestAdmission: backendRequestQuiescence,
+    captureWorkReportFetchSignal: viewContext => workReportViewContext?.captureFetchSignal(viewContext, workReportOfficeLifetime.signal),
+    captureWorkReportOpeningDocument: viewContext => workReportViewContext?.captureOpeningDocument(viewContext),
+    captureWorkReportViewContext: (viewContext) => workReportViewContext?.capture(viewContext),
+    workReportReadDiagnostics: { identity: desktopOperationalIdentity, logger: desktopOperationalLogger },
     confirmInvoiceEmailPreparation:
       deliveryConfirmation.confirmInvoiceEmailPreparation,
     confirmSmtpTestPreparation:
@@ -3622,6 +3697,73 @@ async function startDesktopCompositionRuntime({
   );
   emitDesktopStartupObservation(options.observeStartupStage, 'windowCreation', 'returned');
   const mainWindow = applicationWindow;
+  const workReportBackend = backendHandle;
+  workReportViewContext = createWorkReportViewContext(
+    ipcMain, mainWindow,
+    () => {
+      if (shutdownStarted || backendExited || backendRequestQuiescence.readState() === 'stopped') return false;
+      try { workReportBackend.assertRunning(); }
+      catch { return false; }
+      return true;
+    },
+    () => workReportPdfPreview?.invalidate(),
+    createWorkReportDesktopOAuthAction(options.workReportDesktopOAuthClientId, mainWindow, () => {
+      options.assertSingleInstanceOwnership();
+      return readReadyWorkReportRuntime();
+    }),
+    async (documentCurrent, signal) => {
+      options.assertSingleInstanceOwnership();
+      if (process.platform !== 'win32' || !options.workReportDesktopOAuthClientId || !workReportOwnerSetup) {
+        return { status: 'unavailable' };
+      }
+      return workReportOwnerSetup.open(documentCurrent, signal);
+    },
+  );
+  const workReportPdfExport = options.workReportPdfExport;
+  workReportPdfPreview = createWorkReportPdfPreview({
+    ipcMain, mainWindow, capture: workReportViewContext.capture,
+    backend: { port: workReportBackend.port, sessionSecret: runtimeSessionSecret },
+    admission: backendRequestQuiescence,
+    ...(process.platform !== 'win32' || workReportPdfExport === undefined ? {} : {
+      exportPdf: {
+        async selectTarget(defaultPath) {
+          const selected = await dependencies.showSaveDialog(mainWindow, {
+            defaultPath, title: 'Tallenna PDF uutena tiedostona',
+            filters: [{ name: 'PDF', extensions: ['pdf'] }],
+            properties: ['dontAddToRecent'],
+          });
+          return selected.canceled || !selected.filePath ? undefined : selected.filePath;
+        },
+        publish(destination, bytes) {
+          options.assertSingleInstanceOwnership();
+          // All company roots, staging and recovery roots are below userData.
+          // The selected root is included separately for scoped/recovered runtimes.
+          const protectedRoots = Object.freeze([options.userDataPath, activeWorkspace.workspaceRoot,
+            workReportPdfExport.installationRoot,
+            ...(workReportPdfExport.applicationRoot === undefined ? [] : [workReportPdfExport.applicationRoot])]);
+          workReportPdfExport.observeProtectedRoots?.(protectedRoots);
+          return publishWorkReportPdfWithHelper(workReportPdfExport.executable, { destination, bytes, protectedRoots });
+        },
+        observeUncertain(reason) {
+          desktopOperationalLogger.write(createDesktopOperationalEvent({
+            eventName: 'pdfPreview.openFailed', stage: 'export',
+            errorCode: reason === 'savedCleanupPending' ? 'WR_PDF_EXPORT_CLEANUP_PENDING' : 'WR_PDF_EXPORT_OUTCOME_UNKNOWN',
+            retryable: false, sideEffectState: 'unknown',
+          }, desktopOperationalIdentity));
+        },
+      },
+    }),
+  });
+  let installerHandoffPending = false;
+  const captureWorkReportClose = () => installerHandoffPending
+    ? undefined : workReportViewContext?.capturePrepareLeave('close');
+  if (options.requestWindowQuit !== undefined) {
+    const requestWindowQuit = options.requestWindowQuit;
+    // Install before capability listeners so the veto is visible to their epoch checks.
+    mainWindow.on('close', (event) => routeWorkReportWindowClose(
+      event, () => captureWorkReportClose() !== undefined, requestWindowQuit,
+    ));
+  }
   operationalLogFailureCapability = createOperationalLogFailureCapability({
     ipcMain, mainWindow, failureSink: operationalLogFailureSink,
   });
@@ -3816,11 +3958,14 @@ async function startDesktopCompositionRuntime({
         );
       },
       async stopBusinessRuntime(operationId) {
+        await closeWorkReportBindingAdmission();
+        workReportPdfPreview?.invalidate();
         profileSnapshotInspectionClient.closeAdmission();
         try {
           await Promise.all([
             secretBrokerHandle.sealAndDrain(),
             backendRequestQuiescence.quiesceAndWait(),
+            workReportPdfPreview?.dispose(),
           ]);
         } catch (error) {
           backendRequestQuiescence.stop();
@@ -3898,6 +4043,7 @@ async function startDesktopCompositionRuntime({
     profileSnapshotInspectionClient.closeAdmission();
     disposeCapabilitiesTask ??= Promise.resolve().then(async () => {
       const capabilities = [
+        workReportViewContext,
         purpose === 'delete' ? undefined : workspaceManagementCapability,
         pdfPreviewController,
         operationalLogFolderCapability,
@@ -3927,6 +4073,8 @@ async function startDesktopCompositionRuntime({
           failed = true;
         }
       }
+      try { await workReportPdfPreview?.dispose(); }
+      catch { failed = true; }
       try { await profileSnapshotInspectionClient.shutdown(); }
       catch { failed = true; }
       if (failed) throw new Error('WORKSPACE_RUNTIME_STOP_FAILED', {
@@ -3993,7 +4141,11 @@ async function startDesktopCompositionRuntime({
         if (shutdownStarted || deletionCapabilityCloseStarted) return Promise.resolve();
         return persistCleanShutdown();
       },
-      sealAndDrainSecrets: () => secretBrokerHandle.sealAndDrain(),
+      sealAndDrainSecrets: () => {
+        return Promise.all([
+          closeWorkReportBindingAdmission(), secretBrokerHandle.sealAndDrain(), workReportPdfPreview?.dispose(),
+        ]).then(() => undefined);
+      },
       deletion: {
         async sealAndDrainArchive() {
           if (await invoicePdfArchiveService.sealAndDrain() !== 'drained') {
@@ -4066,7 +4218,10 @@ async function startDesktopCompositionRuntime({
       operationalLogger: desktopOperationalLogger,
       activeWorkspaceId: activeWorkspace.workspaceId,
       activeWorkspaceLifecycle: {
-        quiesceWrites: (workspaceId) => activeWorkspaceLifecycle.quiesceWrites(workspaceId),
+        async quiesceWrites(workspaceId) {
+          if (workspaceId === activeWorkspace.workspaceId) await closeWorkReportBindingAdmission();
+          return activeWorkspaceLifecycle.quiesceWrites(workspaceId);
+        },
         async stopAndProveHandlesClosed(workspaceId) {
           const stopped = await activeWorkspaceLifecycle.stopAndProveHandlesClosed(workspaceId);
           await workspaceReservation.assertMainOwned();
@@ -4132,6 +4287,7 @@ async function startDesktopCompositionRuntime({
   workspaceManagementCapability = dependencies.createWorkspaceManagementCapability({
     ipcMain,
     mainWindow,
+    captureWorkReportPrepareLeave: (reason) => workReportViewContext?.capturePrepareLeave(reason),
     passwordWindow: backupPasswordWindowController,
     service: workspaceManagementComposition.service,
     ...(deletionBinding === undefined ? {} : { deletionRuntime: createWorkspaceDeletionResultRuntime({
@@ -4234,10 +4390,11 @@ async function startDesktopCompositionRuntime({
     }
 
     shutdownStarted = true;
+    workReportPdfPreview?.invalidate();
     const capabilityToDrain = workspaceManagementCapability;
     // Publish the shared task before any shutdown callback can re-enter.
     shutdownTask = Promise.resolve().then(async () => {
-      const shutdownStartedAt = Date.now();
+      const shutdownStartedAt = performance.now();
       // Do not join these owners inside delete-own-stop: that request is one
       // of the pending owners. External shutdown can join both independently.
       const managementShutdown = Promise.allSettled([
@@ -4283,7 +4440,7 @@ async function startDesktopCompositionRuntime({
         desktopOperationalLogger.write(
           createDesktopOperationalEvent(
             {
-              durationMs: Date.now() - shutdownStartedAt,
+              durationMs: Math.round(performance.now() - shutdownStartedAt),
               eventName: 'desktop.shutdownCompleted',
             },
             desktopOperationalIdentity,
@@ -4316,7 +4473,7 @@ async function startDesktopCompositionRuntime({
         desktopOperationalLogger.write(
           createDesktopOperationalEvent(
             {
-              durationMs: Date.now() - shutdownStartedAt,
+              durationMs: Math.round(performance.now() - shutdownStartedAt),
               errorCode: 'DESKTOP_SHUTDOWN_FAILED',
               eventName: 'desktop.shutdownFailed',
               retryable: false,
@@ -4340,11 +4497,81 @@ async function startDesktopCompositionRuntime({
     profileSnapshotInspectionClient.closeAdmission();
     return shutdownTask;
   };
-  let installerHandoffPending = false;
   let installerHandoffQuitRequested = false;
   let updateWindowClosureStarted = false;
+  const workReportIdentity = backendHandle.workReportWorkspaceIdentity;
+  const acceptedProfileId = activeProfileValidation?.profileId;
+  function readReadyWorkReportRuntime(): ReadyWorkReportWorkspaceRuntime | undefined {
+    if (workReportIdentity === undefined || workReportIdentity.profileId !== acceptedProfileId ||
+        workReportBindingAdmissionClosed || shutdownStarted || backendExited || restoreRuntimeRecoveryBlocked ||
+        !workspaceStartupAccepted || !targetBuildAccepted ||
+        backendRequestQuiescence.readState() !== 'active' || activeWorkspaceLifecycle.readState() !== 'active') {
+      return undefined;
+    }
+    try {
+      workspaceReservation.assertInstallationCurrent();
+      workReportBackend.assertRunning();
+    } catch { return undefined; }
+    return {
+      workspaceId: activeWorkspace.workspaceId,
+      localCompanyId: workReportIdentity.companyId,
+      lineageIdentity: { formatVersion: 1, profileId: workReportIdentity.profileId },
+      generationId: options.runtimeInstanceId,
+    };
+  }
+  const workReportBindingStore = workReportIdentity !== undefined && workReportIdentity.profileId === acceptedProfileId
+    ? createWorkReportWorkspaceBindingStore({
+      userDataPath: options.userDataPath,
+      workspaceId: activeWorkspace.workspaceId,
+      awaitWriteDrain: () => backendHandle.drainWorkReportWrites?.() ?? Promise.resolve(),
+      readReadyRuntime: readReadyWorkReportRuntime,
+      publishConfirmedView(binding) {
+        return backendHandle.publishConfirmedWorkReportView?.(binding === undefined ? undefined : {
+          companyId: binding.localCompanyId, profileId: binding.lineageIdentity.profileId, workspaceId: binding.workspaceId,
+        }) ?? Promise.resolve();
+      },
+    }) : undefined;
+  // A missing or unusable setting closes only the reports binding.
+  await workReportBindingStore?.load().catch(() => false);
+  workReportWorkspaceFetchGrant = workReportBindingStore === undefined ? undefined :
+    createWorkReportWorkspaceFetchGrantStore({
+      userDataPath: options.userDataPath,
+      workspaceId: activeWorkspace.workspaceId,
+      captureBinding: workReportBindingStore.capture,
+      awaitWriteDrain: () => backendHandle.drainWorkReportWrites?.() ?? Promise.resolve(),
+    });
+  await workReportWorkspaceFetchGrant?.load().catch(() => false);
+  if (process.platform === 'win32' && workReportBindingStore && options.workReportPilotOfficeProfile &&
+      options.workReportPilotOfficeProfile.clientId === options.workReportDesktopOAuthClientId && options.workReportOfficeSignIn) {
+    runtimeOfficeAccess = createWorkReportRuntimeOfficeAccess({ profile: options.workReportPilotOfficeProfile,
+      userDataRoot: options.userDataPath, safeStorage, signIn: options.workReportOfficeSignIn, signal: workReportOfficeLifetime.signal,
+      readReadyRuntime: readReadyWorkReportRuntime, captureBinding: workReportBindingStore.capture });
+    if (workReportWorkspaceFetchGrant && options.workReportPilotOfficeProfile.officeReadServiceReady) {
+      openOfficeForFetch = runtimeOfficeAccess.createFetchOpener(workReportWorkspaceFetchGrant.capture,
+        value => workReportViewContext?.acceptsOpeningDocument(value) === true);
+    }
+  }
+  if (workReportBindingStore !== undefined && workReportWorkspaceFetchGrant !== undefined &&
+      options.workReportOwnerSetup !== undefined) {
+    workReportOwnerSetup = createWorkReportOwnerSetup({
+      port: options.workReportOwnerSetup,
+      ...(runtimeOfficeAccess ? { office: runtimeOfficeAccess } : {}),
+      binding: workReportBindingStore,
+      fetchGrant: workReportWorkspaceFetchGrant,
+      readReadyRuntime: readReadyWorkReportRuntime,
+      readLocalCompanyName: signal => readOwnerSetupLocalCompanyName(backendHandle.port, runtimeSessionSecret, signal),
+      showConfirmation: confirmation => mainWindow.isDestroyed()
+        ? Promise.resolve({ response: 0, checkboxChecked: false })
+        : dependencies.showMessageBox(mainWindow, confirmation),
+    });
+  }
   const lifecycleHandle: DesktopLifecycleHandle = {
     applicationWindow: mainWindow,
+    captureWorkReportWorkspaceBinding: () => workReportBindingStore?.capture(),
+    ...(workReportWorkspaceFetchGrant === undefined ? {} : { workReportWorkspaceFetchGrant }),
+    ...(runtimeOfficeAccess ? { readWorkReportOwnerOfficeSession: runtimeOfficeAccess.readOfficeSession } : {}),
+    ...(workReportOwnerSetup === undefined ? {} : { openWorkReportOwnerSetup: workReportOwnerSetup.open }),
+    captureWorkReportClose,
     focusApplicationWindow() {
       restoreWindowInputFocus(mainWindow);
     },
@@ -4407,6 +4634,7 @@ async function startDesktopCompositionRuntime({
       localUpdateSelectionCapability =
         createLocalUpdateFoundationComposition({
           cache: localUpdatePackageCache,
+          captureWorkReportRestart: () => workReportViewContext?.capturePrepareLeave('runtime-restart'),
           confirmUpdate: (status) =>
             confirmLocalUpdateWithNativeDialog({
               mainWindow,
@@ -4465,7 +4693,7 @@ async function startDesktopCompositionRuntime({
         handoffCoordinator !== undefined,
       identity: desktopOperationalIdentity,
       logger: desktopOperationalLogger,
-      startedAt: desktopStartedAt,
+      startupMonotonicMs,
       validateSession: (configuration) =>
         runW6b2PackagedSessionProbe({
           configuration,
@@ -4523,7 +4751,7 @@ async function startDesktopCompositionRuntime({
   }
 
   if (smokeMode) {
-    const smokeStartedAt = Date.now();
+    const smokeStartedAt = performance.now();
     desktopOperationalLogger.write(
       createDesktopOperationalEvent(
         { eventName: 'packagedSmoke.started' },
@@ -4620,7 +4848,7 @@ async function startDesktopCompositionRuntime({
       desktopOperationalLogger.write(
         createDesktopOperationalEvent(
           {
-            durationMs: Date.now() - smokeStartedAt,
+            durationMs: Math.round(performance.now() - smokeStartedAt),
             eventName: 'packagedSmoke.completed',
           },
           desktopOperationalIdentity,
@@ -4648,7 +4876,7 @@ async function startDesktopCompositionRuntime({
       desktopOperationalLogger.write(
         createDesktopOperationalEvent(
           {
-            durationMs: Date.now() - smokeStartedAt,
+            durationMs: Math.round(performance.now() - smokeStartedAt),
             errorCode,
             eventName: 'packagedSmoke.failed',
             retryable: false,
@@ -4666,7 +4894,7 @@ async function startDesktopCompositionRuntime({
     reportDesktopStarted({
       identity: desktopOperationalIdentity,
       logger: desktopOperationalLogger,
-      startedAt: desktopStartedAt,
+      startupMonotonicMs,
     });
 
     void loadApplicationWindow(mainWindow).catch(() => {
@@ -4684,6 +4912,37 @@ async function startDesktopCompositionRuntime({
 
 const maximumSupportBundleBackendBytes = 8 * 1024 * 1024;
 const maximumHealthResponseBytes = 1_024;
+
+export async function readOwnerSetupLocalCompanyName(port: number, session: string, signal: AbortSignal): Promise<string | undefined> {
+  const response = await net.fetch(`http://127.0.0.1:${port}/company-settings`, {
+    method: 'GET',
+    headers: createBackendRequestHeaders(new Headers(), session),
+    redirect: 'error',
+    signal: AbortSignal.any([signal, AbortSignal.timeout(5_000)]),
+  });
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
+    return undefined;
+  }
+  const reader = response.body?.getReader();
+  if (reader === undefined) return undefined;
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  try {
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      length += chunk.value.byteLength;
+      if (length > 16 * 1024) return undefined;
+      chunks.push(chunk.value);
+    }
+    const payload = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks))) as {
+      companySettings?: { companyName?: unknown };
+    } | null;
+    const name = payload?.companySettings?.companyName;
+    return typeof name === 'string' ? name : undefined;
+  } finally { await reader.cancel().catch(() => undefined); }
+}
 
 async function assertBackendHealth(
   backendOrigin: string,

@@ -17,6 +17,7 @@ export function observeSelectorTestBackend(
       try { observeReady?.(); } catch { /* Observation cannot change the owned startup result. */ }
       const release = () => { if (active === handle) active = undefined; };
       return {
+        ...handle,
         assertRunning() { handle.assertRunning(); },
         port: handle.port,
         onUnexpectedExit(callback) { handle.onUnexpectedExit(() => { release(); callback(); }); },

@@ -1,10 +1,12 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import type { WorkspaceManagementStatus } from '../../app/desktopWorkspaceManagement.js';
+import type { EkyDesktopApi } from '../../app/desktopBridge.js';
+import { getDesktopWorkspaceManagement, type WorkspaceManagementStatus } from '../../app/desktopWorkspaceManagement.js';
 import { uiText } from '../../i18n/fi.js';
 import { WorkspaceManagementDialog } from './WorkspaceManagementDialog.js';
-import type { WorkspaceSelectorState } from './workspaceSelectorState.js';
+import { runWorkspaceManagementOperation } from './workspaceManagementOperation.js';
+import { reduceWorkspaceSelectorState, type WorkspaceSelectorState } from './workspaceSelectorState.js';
 
 const activeWorkspaceId = '11111111-1111-4111-8111-111111111111';
 const readyWorkspaceId = '22222222-2222-4222-8222-222222222222';
@@ -84,6 +86,18 @@ describe('WorkspaceManagementDialog', () => {
     expect(html).not.toContain('Poista yritys');
     expect(html).not.toContain('Yrityslistassa on samannimisiä yrityksiä');
     expect(html).not.toContain('Työtilan tunniste:');
+  });
+
+  it('lets a busy status be read again without unlocking company operations', () => {
+    const busyState = createState({ status: { ...status, operationState: 'busy' } });
+    const html = renderDialog(busyState);
+    expect(html).toContain(`>${uiText.workspaces.retry}</button>`);
+    expect(html).toMatch(new RegExp(`<button aria-label="${uiText.workspaces.close}"[^>]*disabled=""`));
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Avaa yritys<\/button>/);
+    expect(renderDialog({ ...busyState, isSubmitting: true })).not.toContain(uiText.workspaces.retry);
+    expect(renderDialog({ ...busyState, isRelaunching: true })).not.toContain(uiText.workspaces.retry);
+    const ready = reduceWorkspaceSelectorState(busyState, { type: 'loadSucceeded', status });
+    expect(renderDialog(ready)).not.toContain(uiText.workspaces.retry);
   });
 
   it('shows the projected duplicate warning and ids without adding an operation block', () => {
@@ -204,6 +218,60 @@ describe('WorkspaceManagementDialog', () => {
     expect(html).toContain('Eky vaihtaa yrityksen ja käynnistyy uudelleen.');
     expect(html.match(/disabled=""/g)?.length).toBeGreaterThanOrEqual(3);
   });
+
+  it.each(['create', 'confirmSwitch'] as const)(
+    'returns a native %s cancellation to the same company list without refreshing or relaunching',
+    async (mode) => {
+      const cancelledReply = { formatVersion: 1, status: 'cancelled' };
+      const createEmptyWorkspace = vi.fn(async () => cancelledReply);
+      const switchWorkspace = vi.fn(async () => cancelledReply);
+      const getWorkspaceManagementStatus = vi.fn(async () => status);
+      const unexpected = vi.fn(async () => { throw new Error('Unexpected workspace command.'); });
+      const desktop: Partial<EkyDesktopApi> = {
+        createEmptyWorkspace,
+        getWorkspaceManagementStatus,
+        importWorkspaceBackupAsNew: unexpected,
+        renameWorkspace: unexpected,
+        switchWorkspace,
+      };
+      const capability = getDesktopWorkspaceManagement({ ekyDesktop: desktop as EkyDesktopApi })!;
+      const loaded = await capability.getStatus();
+      const target = loaded.workspaces.find((workspace) => workspace.workspaceId === readyWorkspaceId)!;
+      const workspaceLabel = mode === 'create' ? 'Uusi yritys' : '';
+      const pending = reduceWorkspaceSelectorState(createState({
+        mode,
+        labelInput: workspaceLabel,
+        selectedWorkspaceId: mode === 'confirmSwitch' ? target.workspaceId : null,
+        status: loaded,
+      }), { type: 'operationStarted' });
+      expect(renderDialog(pending)).toContain(uiText.workspaces.processing);
+
+      const outcome = await runWorkspaceManagementOperation({
+        capability,
+        mode,
+        status: loaded,
+        workspaceLabel,
+        ...(mode === 'confirmSwitch' ? { selectedWorkspace: target } : {}),
+      });
+
+      expect(outcome).toEqual({ type: 'cancelled' });
+      if (mode === 'create') {
+        expect(createEmptyWorkspace).toHaveBeenCalledExactlyOnceWith({ workspaceLabel });
+        expect(switchWorkspace).not.toHaveBeenCalled();
+      } else {
+        expect(switchWorkspace).toHaveBeenCalledExactlyOnceWith({ workspaceId: readyWorkspaceId });
+        expect(createEmptyWorkspace).not.toHaveBeenCalled();
+      }
+      expect(unexpected).not.toHaveBeenCalled();
+      expect(getWorkspaceManagementStatus).toHaveBeenCalledOnce();
+
+      const settled = reduceWorkspaceSelectorState(pending, { type: 'operationCancelled' });
+      expect(settled.status).toBe(loaded);
+      const html = renderDialog(settled);
+      expect(html).toBe(renderDialog(createState({ status: loaded })));
+      expect(html).not.toContain('role="alert"');
+    },
+  );
 });
 
 function createState(

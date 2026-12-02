@@ -56,16 +56,6 @@
   background: rgba(255, 255, 255, 0.1);
 }
 
-.navItem:disabled {
-  opacity: 0.74;
-}
-
-.navItem small {
-  color: #9fb2c8;
-  font-size: 0.72rem;
-  font-weight: 700;
-}
-
 @media (max-width: 860px) {
   .sidebar {
     border-right: 0;

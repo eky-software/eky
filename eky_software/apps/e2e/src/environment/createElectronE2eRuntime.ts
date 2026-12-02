@@ -17,6 +17,7 @@ import {
 } from './createElectronE2eProfile.js';
 import { writeE2eBackendConfig } from './writeE2eBackendConfig.js';
 import { electronNativeObservationsPath } from './electronNativeObservationsPath.js';
+import { copyStagedWorkReportPdfExportWriter } from './workReportPdfExportStage.js';
 
 export interface ElectronE2eRuntime {
   backendPort: number;
@@ -49,6 +50,7 @@ export function createElectronE2eRuntime(input: {
     | 'workspaceBackupImport'
     | 'workspaceBackupReplacement';
   paths: E2eWorkerPaths;
+  afterRuntimeShutdown?: true;
   scenarioId: string;
   startupMode?: 'backendStartFailure' | 'normal' | 'pendingFirstWindow';
   workspaceBackupPath?: string;
@@ -57,8 +59,10 @@ export function createElectronE2eRuntime(input: {
     join(input.paths.workerRoot, 'desktop-application'),
   );
   const profile = createElectronE2eProfile(input.paths.workerRoot);
+  const runtimeInstanceId = randomUUID();
+  // Never copy a deployment over the previous generation's pnpm links.
   const resourcesPath = createPrivateDirectory(
-    join(input.paths.workerRoot, 'desktop-resources'),
+    join(input.paths.workerRoot, input.afterRuntimeShutdown ? 'desktop-resources-' + runtimeInstanceId : 'desktop-resources'),
   );
   const userDataPath = createPrivateDirectory(
     join(input.paths.workerRoot, 'desktop-user-data'),
@@ -107,12 +111,17 @@ export function createElectronE2eRuntime(input: {
   const desktopRuntimePath = createPrivateDirectory(
     join(resourcesPath, 'desktop-runtime'),
   );
+  copyStagedWorkReportPdfExportWriter(input.scenarioId, desktopRuntimePath);
   for (const directoryName of ['runtime', 'secrets', 'invoicePdfArchive']) {
     cpSync(
       resolve(repositoryRoot, 'apps/desktop/dist', directoryName),
       join(desktopRuntimePath, directoryName),
       { recursive: true },
     );
+  }
+  for (const module of ['main/protocolPolicy.js', 'workspaces/registry/workspaceIdValidation.js',
+    'workspaces/registry/workspaceRegistryError.js', 'workspaces/registry/workspaceRegistryValueShape.js']) {
+    cpSync(resolve(repositoryRoot, 'apps/desktop/dist', module), join(desktopRuntimePath, module));
   }
   const profileSnapshotRuntimePath = createPrivateDirectory(
     join(desktopRuntimePath, 'profileBackup'),
@@ -137,7 +146,6 @@ export function createElectronE2eRuntime(input: {
       : input.paths,
     scenarioId: input.scenarioId,
   });
-  const runtimeInstanceId = randomUUID();
   const observationsPath = electronNativeObservationsPath(input.paths.artifactsRoot, runtimeInstanceId);
   const invoicePdfArchiveDirectoryPath = createPrivateDirectory(
     join(input.paths.artifactsRoot, 'invoice-pdf-archive'),

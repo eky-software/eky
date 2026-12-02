@@ -1,8 +1,10 @@
 import {
+  MessageChannelMain,
   utilityProcess,
   type MessagePortMain,
   type UtilityProcess,
 } from 'electron';
+import { randomUUID } from 'node:crypto';
 
 import {
   desktopBackendReadinessTimeoutMilliseconds,
@@ -11,6 +13,7 @@ import {
   type DesktopBackendRestoreShutdownMessage,
   type DesktopBackendStartMessage,
   type DesktopBackendUpdateShutdownMessage,
+  type DesktopBackendWorkReportWorkspaceIdentity,
 } from './backendMessages.js';
 import { createDesktopBackendEnvironment } from './backendEnvironment.js';
 import { isOperationId } from '../profileBackup/profileSnapshotBrokerProtocol.js';
@@ -35,6 +38,14 @@ import {
   matchesWorkspaceProcessReservationDescriptor,
   parseWorkspaceProcessReservationDescriptor,
 } from './workspaceProcessReservationDescriptor.js';
+import {
+  startMainWorkReportFetchGrantPort,
+  type ConfirmedWorkReportView,
+  type ReadWorkReportFetchGrant,
+} from './workReportFetchGrantPort.js';
+
+import { startMainWorkReportOfficePort } from './workReportOfficePort.js';
+import type { OpenMainOfficeCapability } from './workReportOfficeScope.js';
 
 export { DesktopBackendStartupStoppedError } from './backendStartupFailure.js';
 
@@ -54,6 +65,8 @@ export interface StartDesktopBackendOptions {
   operationalLogger?: DesktopOperationalLogger;
   observeStartupException?(error: unknown): void;
   profileSnapshotBrokerPort: MessagePortMain;
+  readWorkReportFetchGrant?: ReadWorkReportFetchGrant;
+  openWorkReportOffice?: OpenMainOfficeCapability;
   reservationTransfer: WorkspaceProcessReservationTransfer;
   runnerPath: string;
   secretBrokerPort: MessagePortMain;
@@ -67,6 +80,9 @@ export interface DesktopBackendHandle {
   assertRunning(): void;
   onUnexpectedExit(callback: () => void): void;
   port: number;
+  readonly workReportWorkspaceIdentity?: DesktopBackendWorkReportWorkspaceIdentity;
+  drainWorkReportWrites?(): Promise<void>;
+  publishConfirmedWorkReportView?(view?: Omit<ConfirmedWorkReportView, 'revision'>): Promise<void>;
   stop(options?: { readonly requireGraceful: true }): Promise<BackendShutdownOutcome>;
   stopForUpdate(operationId: string): Promise<void>;
   stopForRestore(operationId: string): Promise<void>;
@@ -127,6 +143,8 @@ export function startDesktopBackend(
       return;
     }
     let phase: 'starting' | 'controlledStop' | 'failed' | 'stopped' | 'ready' = 'starting';
+    let workReportGrantPort: ReturnType<typeof startMainWorkReportFetchGrantPort> | undefined;
+    let officePort: ReturnType<typeof startMainWorkReportOfficePort> | undefined;
     let stopping = false;
     let observedExitCode: number | undefined;
     let controlledStopCompleted = false;
@@ -145,6 +163,11 @@ export function startDesktopBackend(
       handleReadinessTimeout,
       desktopBackendReadinessTimeoutMilliseconds,
     );
+
+    function closeWorkReportGrantPort(): void {
+      try { officePort?.close(); } catch { /* Remain closed. */ }
+      try { workReportGrantPort?.close(); } catch { /* Remain closed. */ }
+    }
 
     function invalidateTransfer(): void {
       if (transferInvalidated) return;
@@ -196,6 +219,7 @@ export function startDesktopBackend(
       if (phase === 'failed' || phase === 'stopped' || phase === 'ready') return;
       // Lock the first cause before any request that can synchronously emit exit.
       phase = 'failed';
+      closeWorkReportGrantPort();
       startupCancellation.abort();
       clearTimeout(readinessTimer);
       const deadline = performance.now() + backendShutdownTimeoutMilliseconds;
@@ -240,6 +264,7 @@ export function startDesktopBackend(
 
     processHandle.once('exit', (exitCode) => {
       observedExitCode = exitCode;
+      closeWorkReportGrantPort();
       if (phase === 'controlledStop') {
         // The original migration deadline still bounds its remaining callback.
         return;
@@ -269,6 +294,7 @@ export function startDesktopBackend(
       }
 
       stopping = true;
+      closeWorkReportGrantPort();
       startupCancellation.abort();
       if (phase !== 'controlledStop') clearTimeout(readinessTimer);
       const stopStartedAt = Date.now();
@@ -360,9 +386,23 @@ export function startDesktopBackend(
           options.reservationTransfer.assertCurrent();
           if (!canGrant('authorizing')) return;
           handoff = 'granted';
+          const ports = [options.secretBrokerPort, options.invoicePdfArchiveBrokerPort, options.profileSnapshotBrokerPort];
+          if (options.readWorkReportFetchGrant !== undefined) {
+            const channel = new MessageChannelMain();
+            workReportGrantPort = startMainWorkReportFetchGrantPort(channel.port1, scope =>
+              phase === 'ready' && !stopping && scope.generationId === options.config.runtimeInstanceId
+                ? options.readWorkReportFetchGrant?.(scope) : undefined, options.openWorkReportOffice === undefined ? undefined : scope => officePort?.grantIdentity(scope));
+            ports.push(channel.port2);
+            if (options.openWorkReportOffice) {
+              const office = new MessageChannelMain();
+              const open = options.openWorkReportOffice;
+              officePort = startMainWorkReportOfficePort(office.port1, (id, signal, openingDocument) =>
+                phase === 'ready' && !stopping ? open(id, signal, openingDocument) : Promise.resolve(undefined), options.config.runtimeInstanceId);
+              ports.push(office.port2);
+            }
+          }
           processHandle.postMessage({ config: options.config,
-            generationId: reservation.generationId, type: 'start' },
-          [options.secretBrokerPort, options.invoicePdfArchiveBrokerPort, options.profileSnapshotBrokerPort]);
+            generationId: reservation.generationId, type: 'start' }, ports);
         }).catch((error: unknown) => {
           observePrivateException(error);
           invalidateTransfer();
@@ -456,6 +496,17 @@ export function startDesktopBackend(
           unexpectedExitCallback = callback;
         },
         port: status.port,
+        ...(status.workReportWorkspaceIdentity === undefined ? {} : {
+          workReportWorkspaceIdentity: status.workReportWorkspaceIdentity,
+        }),
+        drainWorkReportWrites: () => workReportGrantPort?.drainWrites() ?? Promise.resolve(),
+        publishConfirmedWorkReportView(view) {
+          if (workReportGrantPort === undefined) return Promise.resolve();
+          if (view !== undefined && (phase !== 'ready' || stopping || observedExitCode !== undefined)) {
+            return Promise.reject(new Error('WORK_REPORT_VIEW_PUBLICATION_UNAVAILABLE'));
+          }
+          return workReportGrantPort.publishView(view === undefined ? undefined : { ...view, revision: randomUUID() });
+        },
         stop(options) {
           return stopBackend(options?.requireGraceful !== true);
         },

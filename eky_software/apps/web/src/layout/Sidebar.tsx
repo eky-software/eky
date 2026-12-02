@@ -4,17 +4,10 @@ import { WorkspaceBrandButton } from '../features/workspaces/WorkspaceBrandButto
 import type { WorkspaceBrandState } from '../features/workspaces/useWorkspaceManagement.js';
 import styles from './Sidebar.module.css';
 
-type SidebarNavItem =
-  | {
-      id: AppView;
-      label: string;
-      status: 'available';
-    }
-  | {
-      id: 'sites' | 'workOrders';
-      label: string;
-      status: 'soon';
-    };
+interface SidebarNavItem {
+  id: AppView;
+  label: string;
+}
 
 interface SidebarNavSection {
   items: SidebarNavItem[];
@@ -25,10 +18,9 @@ const navSections: SidebarNavSection[] = [
   {
     label: uiText.layout.primaryNavigation,
     items: [
-      { id: 'customers', label: uiText.modules.customers, status: 'available' },
-      { id: 'sites', label: uiText.modules.sites, status: 'soon' },
-      { id: 'workOrders', label: uiText.modules.workOrders, status: 'soon' },
-      { id: 'invoicing', label: uiText.modules.invoicing, status: 'available' },
+      { id: 'customers', label: uiText.modules.customers },
+      { id: 'workReports', label: uiText.modules.workReports },
+      { id: 'invoicing', label: uiText.modules.invoicing },
     ],
   },
   {
@@ -37,7 +29,6 @@ const navSections: SidebarNavSection[] = [
       {
         id: 'companySettings',
         label: uiText.modules.companySettings,
-        status: 'available',
       },
     ],
   },
@@ -50,8 +41,9 @@ interface SidebarProps {
   isCollapsed: boolean;
   isWorkspaceManagementOpen?: boolean;
   onViewChange(view: AppView): void;
-  onOpenWorkspaceManagement?: () => void;
+  onOpenWorkspaceManagement?: React.MouseEventHandler<HTMLButtonElement>;
   workspaceManagementAvailable?: boolean;
+  workReportsAvailable?: boolean;
 }
 
 export function Sidebar({
@@ -63,11 +55,13 @@ export function Sidebar({
   onViewChange,
   onOpenWorkspaceManagement = () => undefined,
   workspaceManagementAvailable = false,
+  workReportsAvailable = false,
 }: SidebarProps): React.JSX.Element {
   return (
     <aside
       className={`${styles.sidebar}${isCollapsed ? ` ${styles.collapsed}` : ''}`}
       aria-label={uiText.layout.modules}
+      inert={isWorkspaceManagementOpen}
     >
       <WorkspaceBrandButton
         activeWorkspaceLabel={activeWorkspaceLabel}
@@ -82,7 +76,7 @@ export function Sidebar({
         {navSections.map((section) => (
           <div className={styles.section} key={section.label}>
             <p className={styles.sectionLabel}>{section.label}</p>
-            {section.items.map((module) => (
+            {section.items.filter(module => module.id !== 'workReports' || workReportsAvailable).map((module) => (
               <button
                 aria-current={
                   isActiveNavigationItem(module.id, activeView)
@@ -90,18 +84,12 @@ export function Sidebar({
                     : undefined
                 }
                 className={styles.navItem}
-                disabled={module.status !== 'available'}
-                key={module.label}
+                key={module.id}
                 tabIndex={isCollapsed ? -1 : undefined}
-                onClick={() => {
-                  if (module.status === 'available') {
-                    onViewChange(module.id);
-                  }
-                }}
+                onClick={() => onViewChange(module.id)}
                 type="button"
               >
                 <span>{module.label}</span>
-                {module.status === 'soon' ? <small>{uiText.common.later}</small> : null}
               </button>
             ))}
           </div>

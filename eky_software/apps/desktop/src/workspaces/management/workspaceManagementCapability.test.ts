@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mapWorkspaceManagementError, WorkspaceManagementError } from './workspaceManagementError.js';
 import { WorkspaceManagementRecoveryRequiredError } from './workspaceManagementOperationGuard.js';
 import { createWorkspaceManagementCapability } from './workspaceManagementCapability.js';
+import type { CaptureWorkReportPrepareLeave, WorkReportPreparedLeave } from '../../main/workReportPrepareLeave.js';
 import {
   createEmptyWorkspaceIpcChannel,
   getWorkspaceManagementStatusIpcChannel,
@@ -39,6 +40,63 @@ const status = Object.freeze({
 });
 
 describe('workspace management capability', () => {
+  it.each([
+    ['workspace-switch', switchWorkspaceIpcChannel, [{ workspaceId: otherWorkspaceId }], 'switchTo'],
+    ['restore', replaceActiveWorkspaceFromBackupIpcChannel, [], 'replaceActiveFromBackup'],
+    ['runtime-restart', createEmptyWorkspaceIpcChannel, [{ workspaceLabel: 'Uusi yritys' }], 'createEmpty'],
+    ['runtime-restart', importWorkspaceBackupAsNewIpcChannel, [{ workspaceLabel: 'Tuotu yritys' }], 'importBackupAsNew'],
+  ] as const)('reserves %s before %s can take maintenance ownership', async (reason, channel, args, effect) => {
+    const started = createDeferred<void>();
+    const verdict = createDeferred<WorkReportPreparedLeave>();
+    const cancel = vi.fn();
+    const prepare = vi.fn(() => { started.resolve(); return verdict.promise; });
+    const capture = vi.fn<CaptureWorkReportPrepareLeave>(() => prepare);
+    const fixture = createFixture({ captureWorkReportPrepareLeave: capture });
+    const pending = fixture.invoke(channel, fixture.trustedEvent, ...args);
+    await started.promise;
+    expect(capture).toHaveBeenCalledExactlyOnceWith(reason);
+    expect(fixture[effect]).not.toHaveBeenCalled();
+    verdict.resolve({ result: 'blocked' });
+    await expect(pending).resolves.toEqual({ formatVersion: 1, status: 'cancelled' });
+    expect(fixture[effect]).not.toHaveBeenCalled();
+    expect(fixture.showSafeError).not.toHaveBeenCalled();
+    await expect(fixture.invoke(getWorkspaceManagementStatusIpcChannel, fixture.trustedEvent)).resolves.toEqual(status);
+
+    prepare.mockResolvedValueOnce({ result: 'ready', isCurrent: () => true, cancel });
+    await expect(fixture.invoke(channel, fixture.trustedEvent, ...args)).resolves.toEqual({ formatVersion: 1, status: 'relaunching' });
+    expect(fixture[effect]).toHaveBeenCalledOnce();
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it('does not prepare a no-op switch and does not revoke a live capability on a prevented close', async () => {
+    const statusRead = createDeferred<unknown>();
+    const capture = vi.fn<CaptureWorkReportPrepareLeave>();
+    const fixture = createFixture({ captureWorkReportPrepareLeave: capture });
+    await expect(fixture.invoke(switchWorkspaceIpcChannel, fixture.trustedEvent, { workspaceId: activeWorkspaceId }))
+      .resolves.toEqual({ formatVersion: 1, status: 'completed' });
+    expect(fixture.switchTo).not.toHaveBeenCalled();
+    fixture.getStatus.mockImplementationOnce(() => statusRead.promise);
+    const pending = fixture.invoke(switchWorkspaceIpcChannel, fixture.trustedEvent, { workspaceId: otherWorkspaceId });
+    fixture.mainWindow.emit('close', { defaultPrevented: true });
+    statusRead.resolve(status);
+    await expect(pending).resolves.toEqual({ formatVersion: 1, status: 'relaunching' });
+    expect(fixture.switchTo).toHaveBeenCalledExactlyOnceWith(otherWorkspaceId);
+  });
+
+  it('refuses a ready from a revoked document before invoking switch', async () => {
+    const verdict = createDeferred<WorkReportPreparedLeave>();
+    const started = createDeferred<void>();
+    const cancel = vi.fn();
+    const fixture = createFixture({ captureWorkReportPrepareLeave: () => () => { started.resolve(); return verdict.promise; } });
+    const pending = fixture.invoke(switchWorkspaceIpcChannel, fixture.trustedEvent, { workspaceId: otherWorkspaceId });
+    await started.promise;
+    fixture.webContents.emit('did-start-navigation', { isMainFrame: true });
+    verdict.resolve({ result: 'ready', isCurrent: () => true, cancel });
+    await expect(pending).rejects.toThrow('WORKSPACE_MANAGEMENT_CAPABILITY_FORBIDDEN');
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(fixture.switchTo).not.toHaveBeenCalled();
+  });
+
   it('returns only the validated safe status to the trusted main frame', async () => {
     const fixture = createFixture();
 
@@ -760,6 +818,7 @@ describe('workspace management capability', () => {
 
 function createFixture(
   options: {
+    captureWorkReportPrepareLeave?: CaptureWorkReportPrepareLeave;
     backupPath?: string | null;
     replacementBackupPath?: string | null;
     replacementConfirmed?: boolean;
@@ -821,6 +880,7 @@ function createFixture(
   );
   const showSafeError = vi.fn();
   const capability = createWorkspaceManagementCapability({
+    ...(options.captureWorkReportPrepareLeave === undefined ? {} : { captureWorkReportPrepareLeave: options.captureWorkReportPrepareLeave }),
     ipcMain: { handle, removeHandler } as never,
     mainWindow: mainWindow as never,
     passwordWindow: { requestPassword },

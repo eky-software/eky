@@ -11,9 +11,23 @@ const httpOperationIds = [
   'invoiceDraft.list',
   'invoiceDraft.readiness',
   'invoiceDraft.update',
+  'workReportFetch.prepareStart',
+  'workReportFetch.start',
+  'workReportFetch.read',
+  'workReportFetch.readCurrent',
+  'workReportFetch.cancel',
+  'workReport.list',
+  'workReport.detail',
+  'workReport.original',
+  'workReport.workingCopy',
+  'workReport.officeNotes',
+  'workReport.handlingState',
+  'workReport.saveResult',
+  'workReport.pdf',
 ] as const;
 
 const httpRequestFailureStages = [
+  'admission',
   'approval',
   'bodyParsing',
   'calculation',
@@ -22,6 +36,21 @@ const httpRequestFailureStages = [
   'queryValidation',
   'requestValidation',
   'resourceValidation',
+  'read',
+  'render',
+  'save',
+  'serializeResponse',
+] as const;
+
+export const workReportPdfHttpFailureCodes = [
+  'WR_PDF_ADMISSION_UNAVAILABLE',
+  'WR_PDF_BUSY',
+  'WR_PDF_CONTENT_FAILED',
+  'WR_PDF_UNSUPPORTED_GLYPH',
+  'WR_PDF_BYTE_LIMIT',
+  'WR_PDF_TIME_LIMIT',
+  'WR_PDF_CANCELLED',
+  'WR_PDF_RENDER_FAILED',
 ] as const;
 
 const httpRequestFailureErrorCodes = [
@@ -37,6 +66,12 @@ const httpRequestFailureErrorCodes = [
   'INVOICE_DRAFT_QUERY_INVALID',
   'INVOICE_DRAFT_REQUEST_INVALID',
   'INVOICE_DRAFT_RESOURCE_INVALID',
+  'WR_LOCAL_READ_FAILED',
+  'WR_LOCAL_RESPONSE_TOO_LARGE',
+  'WR_SAVE_AUDIT_WRITE_FAILED',
+  'WR_SAVE_RECEIPT_WRITE_FAILED',
+  'WR_SAVE_COMMIT_UNKNOWN',
+  ...workReportPdfHttpFailureCodes,
 ] as const;
 
 export type HttpOperationId = (typeof httpOperationIds)[number];

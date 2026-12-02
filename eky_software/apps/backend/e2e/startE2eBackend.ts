@@ -18,6 +18,7 @@ import {
   observeE2eStartupLogs,
   type E2eStartupLogObserver,
 } from './e2eStartupLogObserver.js';
+import { readE2eWorkReportRecipient } from './e2eWorkReportRecipient.js';
 import { installE2eDatabaseFault } from './installE2eDatabaseFault.js';
 import { ProfileMaintenanceState } from '../src/runtime/profileMaintenance/profileMaintenanceState.js';
 import type { MigrationStartupObserver } from '../src/database/migration/migrationStartupObservation.js';
@@ -87,6 +88,11 @@ export async function startE2eBackend(
           configPath,
           options.runtimePaths,
         );
+  // The fixture belongs to the isolated test, not to the selected workspace.
+  const confirmedRecipient =
+    options.runtimePaths !== undefined && options.runtimeSessionSecret !== undefined
+      ? readE2eWorkReportRecipient(sourceConfig)
+      : undefined;
   const operationalIdentity = resolveOperationalRuntimeIdentity({
     appVersion: '0.0.0-e2e',
     operationalIdentity: {
@@ -139,6 +145,13 @@ export async function startE2eBackend(
       appVersion: operationalIdentity.appVersion,
       companyEmailSecretReader,
       companyEmailSecretStore,
+      ...(confirmedRecipient === undefined
+        ? {}
+        : { confirmedWorkReportRecipient: () => confirmedRecipient }),
+      ...((sourceConfig.scenarioId === 'DESK-WORK-REPORT-PDF-001' ||
+        sourceConfig.scenarioId === 'DESK-WORK-REPORT-PDF-EXPORT-001') && confirmedRecipient !== undefined
+        ? { workReportPdf: { mode: 'synthetic' } as const }
+        : {}),
       ...(options.sealCompanyEmailSecretAdmission === undefined
         ? {}
         : { sealCompanyEmailSecretAdmission: options.sealCompanyEmailSecretAdmission }),

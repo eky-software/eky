@@ -43,6 +43,7 @@ export function createInvoicePdfArchiveCapability(
   let disposed = false;
   let documentEpoch = 0;
   const invalidateDocument = () => { documentEpoch += 1; };
+  const onClose = (event?: Electron.Event) => { if (!event?.defaultPrevented) invalidateDocument(); };
   const navigationStarted = (details: { isMainFrame: boolean }) => {
     if (details.isMainFrame) invalidateDocument();
   };
@@ -52,7 +53,7 @@ export function createInvoicePdfArchiveCapability(
   documentEvents.on('did-start-loading', invalidateDocument);
   documentEvents.on('render-process-gone', invalidateDocument);
   documentEvents.on('destroyed', invalidateDocument);
-  options.mainWindow.on('close', invalidateDocument);
+  options.mainWindow.on('close', onClose);
   const channels = [
     getInvoicePdfArchiveStatusIpcChannel,
     chooseInvoicePdfArchiveDirectoryIpcChannel,
@@ -154,7 +155,7 @@ export function createInvoicePdfArchiveCapability(
       documentEvents.off('did-start-loading', invalidateDocument);
       documentEvents.off('render-process-gone', invalidateDocument);
       documentEvents.off('destroyed', invalidateDocument);
-      options.mainWindow.off('close', invalidateDocument);
+      options.mainWindow.off('close', onClose);
     },
   };
 

@@ -41,7 +41,7 @@ kootaan samaan julkaisuun. Versionumeroita ei nosteta jokaisesta työvaiheesta.
 | Kehitystyö ilman versionnostoa | Korjaukset, dokumentit ja testit valmistellaan Git-revisioina. Kehitysbuild ei ole käyttäjälle jaettava uusi päivitys. |
 | `0.3.0` | Omistajan hyväksymä seuraava ominaisuus- ja korjauskokonaisuus; sisältö on [julkaisusuunnitelmassa](release-0.3.0-plan.md). |
 | `0.3.1`, `0.3.2` | Saman ominaisuuskokonaisuuden yhteensopivia korjausjulkaisuja. Yhteen patch-julkaisuun voi kuulua useita pieniä korjauksia. |
-| `0.4.0` | Esimerkki myöhemmästä uudesta ominaisuuskokonaisuudesta, ei päätös sen sisällöstä tai julkaisupäivästä. |
+| `0.4.0` | [Työraporttien Windows-pilotin](work-reports/README.md#jatka-tästä) paikallinen asenninehdokas. Jakelu edellyttää erillisen hyväksynnän. |
 | `1.0.0` | Erikseen hyväksyttävä vakiintuneen julkisen sopimuksen ja käyttöönoton merkkipaalu; numero ei yksin hyväksy laajaa jakelua tai tietoturvaa. |
 
 Julkaisuvalinta perustuu muutosten sisältöön ja yhteensopivuuteen, ei
@@ -316,10 +316,12 @@ varten.
 ### V2:n Exact-Byte-Pilotin Toimitus
 
 Julkisen Windows-CI:n clean-, upgrade- ja legacy-paketoinnin tavalliset
-testilähtöversiot ovat `0.2.81`, `0.3.1` ja `0.3.2`. Omistajan
-22.11.2026 ja 24.11.2026 päätökset sallivat CI:n itse rakentamat
-`0.3.1`- ja `0.3.2`-testiasentimet julkisina Actions-liitteinä vain
-nykyisellä yhden vuorokauden säilytysajalla. Kukin tuottaja ja sen
+testilähtöversiot ovat `0.2.81`, `0.3.1`, `0.3.2` ja `0.4.0`. Omistajan
+22.11., 24.11. ja 1.12.2026 päätökset sallivat CI:n itse rakentamat
+yleiset `0.3.1`-, `0.3.2`- ja `0.4.0`-testiasentimet julkisina Actions-liitteinä vain
+nykyisellä yhden vuorokauden säilytysajalla. Yleinen 0.4.0-paketointi käyttää
+oletusprofiilia. Työraporttipilotin yritys- ja toimistokohtaiset koontisyötteet
+ja niitä sisältävä toimituspaketti pidetään paikallisina. Kukin tuottaja ja sen
 kuluttajat käyttävät edelleen
 saman ajon samoja varmennettuja tavuja. Älä siirrä paikallista
 toimitusasenninta CI:hin tai käytä näitä liitteitä sen tilalla.

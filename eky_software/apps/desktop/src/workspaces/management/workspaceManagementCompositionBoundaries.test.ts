@@ -111,10 +111,13 @@ describe('workspace management composition boundaries', () => {
     expect(desktopComposition).toContain(
       'disposeCapabilities: disposeWorkspaceRuntimeCapabilities,',
     );
-    expect(desktopComposition).toContain(
-      "const capabilities = [\n        purpose === 'delete' ? undefined : workspaceManagementCapability,",
-    );
-    expect(desktopComposition).toContain("purpose === 'delete' ? undefined : workspaceManagementComposition,");
+    const disposalCapabilities = desktopComposition
+      .split('const disposeWorkspaceRuntimeCapabilities =')[1]
+      ?.split('const capabilities = [')[1]
+      ?.split('];')[0];
+    expect(disposalCapabilities).toContain("purpose === 'delete' ? undefined : workspaceManagementCapability,");
+    expect(disposalCapabilities).toContain("purpose === 'delete' ? undefined : workspaceManagementComposition,");
+    expect(disposalCapabilities?.match(/\bworkspaceManagement(?:Capability|Composition)\b/gu)).toHaveLength(2);
     expect(desktopComposition).toContain("if (purpose === 'delete') workspaceManagementComposition.service.closeAdmission();");
     expect(desktopComposition).toContain('capability?.dispose();');
     // Runtime ordering is covered by lifecycle and real composition shutdown tests.

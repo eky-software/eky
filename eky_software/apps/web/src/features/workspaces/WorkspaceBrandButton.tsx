@@ -9,7 +9,7 @@ interface WorkspaceBrandButtonProps {
   readonly isCollapsed: boolean;
   readonly isDialogOpen: boolean;
   readonly workspaceManagementAvailable: boolean;
-  readonly onOpenWorkspaceManagement: () => void;
+  readonly onOpenWorkspaceManagement: React.MouseEventHandler<HTMLButtonElement>;
 }
 
 export function WorkspaceBrandButton({

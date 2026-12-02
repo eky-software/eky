@@ -91,6 +91,56 @@ describe('diagnostic browsing requests', () => {
 });
 
 describe('diagnostics API client', () => {
+  describe('deferred Work Reports receipt retention', () => {
+    const normal = {
+      eventName: 'database.opened', category: 'database', component: 'backend',
+      id: 'backend:normal', level: 'info', outcome: 'success', errorCode: null,
+      occurredAt: '2026-11-25T10:00:00.000Z',
+    };
+    const warning = {
+      ...normal, eventName: 'workReportReceipt.retentionDeferred', id: 'backend:warning',
+      level: 'warn', outcome: 'blocked', errorCode: 'WR_RECEIPT_RETENTION_GUARD_LIMIT',
+      occurredAt: '2026-11-25T10:01:00.000Z', appVersion: '0.3.1', buildRevision: 'development',
+      runtimeInstanceId: '11111111-1111-4111-8111-111111111111',
+    };
+    const readPage = (event: unknown) => createEkyApiClient({
+      baseUrl: '', fetch: async () => jsonResponse({ ...readyPageFields, diagnosticEvents: [event, normal] }),
+    }).listDiagnosticEvents();
+
+    it.each([
+      'WR_RECEIPT_RETENTION_GUARD_LIMIT',
+      'WR_RECEIPT_RETENTION_CLOCK_UNCERTAIN',
+      'WR_RECEIPT_RETENTION_FAILED',
+    ])('keeps a normal row and the exact %s warning on the same page', async errorCode => {
+      const event = { ...warning, errorCode };
+      await expect(readPage(event)).resolves.toEqual({ ...readyPageFields, diagnosticEvents: [event, normal] });
+    });
+
+    it.each([
+      { eventName: 'workReportReceipt.unknown' },
+      { component: 'desktop' },
+      { category: 'backup' },
+      { level: 'info' },
+      { outcome: 'failure' },
+      { errorCode: 'WR_RECEIPT_RETENTION_UNKNOWN' },
+      { errorCode: null },
+      { errorCode: undefined },
+      { stage: 'retention' },
+      { retryable: true },
+      { operationId: 'synthetic-operation' },
+      { correlationId: '22222222-2222-4222-8222-222222222222' },
+      { reportId: 'synthetic-report' },
+      { companyId: 'synthetic-company' },
+      { rawError: 'synthetic-private-error' },
+    ])('rejects an off-contract warning without exposing the row (%#)', async change => {
+      const read = readPage({ ...warning, ...change });
+      await expect(read).rejects.toBeInstanceOf(EkyApiError);
+      await expect(read).rejects.toMatchObject({
+        message: 'Invalid diagnostics response.', responseBody: undefined,
+      });
+    });
+  });
+
   it.each([
     { eventName: 'invoicePdfArchive.queueFailed', component: 'backend', level: 'warn',
       outcome: 'failure', errorCode: 'INVOICE_PDF_ARCHIVE_QUEUE_FAILED', stage: 'queue',

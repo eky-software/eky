@@ -327,7 +327,8 @@ async function actualPhaseFixture(t, mode = {}) {
   const run = use => {
     const work = loaded.test.e2eElectron({ e2eElectronStartupMode: 'normal', e2eBackendStartupFault: 'none',
       e2eDialogMode: 'accept', e2eNativeOpenDialogMode: 'accept', e2eNativeOpenDialogPurpose: 'invoicePdfArchive',
-      e2eWorkspaceBackupFixture: 'none', e2eLegacyInvoiceProfile: 'none', e2eSelectorProfile: 'none' }, use, f.testInfo);
+      e2eWorkReportProfile: 'none', e2eWorkspaceBackupFixture: 'none',
+      e2eLegacyInvoiceProfile: 'none', e2eSelectorProfile: 'none' }, use, f.testInfo);
     runs.push(work);
     return work;
   };

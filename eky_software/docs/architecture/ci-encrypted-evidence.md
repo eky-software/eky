@@ -555,7 +555,15 @@ normaali konsoliraportti säilyy; salattu ote ei anna lupaa lisätä sinne
 salaisuuksia tai oikeaa käyttäjädataa.
 
 Kirjoitus käynnistyy virheen havaitsemisesta. Raportoinnin lopussa käytetään
-nykyistä enintään 500 ms:n rajattua toimitusodotusta, ei kiinteää viivettä.
+enintään 500 ms:n rajattua toimitusodotusta. Käynnissä oleva asynkroninen
+kirjoitus voi määräajan jälkeen valmistua normaalin prosessipoistumisen
+yhteydessä. Yksityinen JSON kirjoitetaan ensin invokaation omaan
+väliaikaistiedostoon. Valmis sisältö julkaistaan atomisesti korvaamatta
+aiempaa tiedostoa linkittämällä se lopulliseen nimeen. Väliaikainen nimi
+poistetaan ja lopulliselta tiedostolta tarkistetaan sama tiedostoidentiteetti,
+koko ja yksi linkki. Keräin hyväksyy vain tunnetun lopullisen nimen ja yhden
+linkin. Näin keskeytyneen julkaisun väliaikainen tai kahteen nimeen linkitetty
+tiedosto ei kelpaa raportiksi.
 Tallennusvirhe ei muuta testitulosta tai korvaa siivousta; julkinen varoitus
 sisältää vain toimituksen tilan ja lukumäärät. Puuttuva loppuyhteenveto voi
 tarkoittaa keskeytystä. Prosessin pakkopysäytys tai runnerin menetys voi

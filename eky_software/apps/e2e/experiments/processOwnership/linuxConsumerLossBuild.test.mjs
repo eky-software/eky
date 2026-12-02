@@ -167,5 +167,5 @@ test('canonical manifest contains the actual consumers and canonical Playwright 
   assert.equal(normal.compilerOptions.noEmit, true);
   assert.equal(normal.compilerOptions.noCheck, undefined);
   assert.deepEqual(normal.include, ['playwright.config.ts', 'playwright.first-start-diagnostic.config.ts',
-    'playwright.packaged-legacy.config.ts', 'src', 'tests']);
+    'playwright.packaged-legacy.config.ts', 'playwright.work-report-joint.config.ts', 'src', 'tests']);
 });

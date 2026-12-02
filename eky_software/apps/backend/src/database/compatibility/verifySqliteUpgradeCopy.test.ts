@@ -57,7 +57,7 @@ describe('verifySqliteUpgradeCopy', () => {
     expect(result).toEqual({
       foreignKeyCheckPassed: true,
       integrityCheckPassed: true,
-      migrationCount: 39,
+      migrationCount: 41,
       originalHashUnchanged: true,
       sqliteVersion: '3.54.1',
       tableCount: expect.any(Number),
@@ -142,7 +142,7 @@ describe('verifySqliteUpgradeCopy', () => {
     await expect(
       verifySqliteUpgradeCopy(sourceDatabaseFilePath),
     ).resolves.toMatchObject({
-      migrationCount: 39,
+      migrationCount: 41,
       originalHashUnchanged: true,
     });
 

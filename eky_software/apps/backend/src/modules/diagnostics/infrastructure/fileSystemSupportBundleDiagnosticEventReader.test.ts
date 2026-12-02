@@ -105,6 +105,44 @@ describe('FileSystemSupportBundleDiagnosticEventReader', () => {
     expect(JSON.stringify(result)).not.toContain('attemptCount');
   });
 
+  it.each([
+    { label: 'a header interruption', fields: { stage: 'responseHeaders' }, sourceTruncated: false },
+    { label: 'a body interruption', fields: { stage: 'responseBody' }, sourceTruncated: false },
+    { label: 'an oversized response', fields: { errorCode: 'WORK_REPORT_READ_RESPONSE_TOO_LARGE', stage: 'responseBody' }, sourceTruncated: false },
+    { label: 'an invalid stage and code pair', fields: { errorCode: 'WORK_REPORT_READ_RESPONSE_TOO_LARGE', stage: 'responseHeaders' }, sourceTruncated: true },
+    { label: 'a missing stage', fields: { stage: undefined }, sourceTruncated: true },
+    { label: 'an extra field', fields: { entityId: 'synthetic-report' }, sourceTruncated: true },
+    { label: 'an invalid timestamp', fields: { timestamp: 'not-a-timestamp' }, sourceTruncated: true },
+    { label: 'an unknown warning', fields: { eventName: 'workReportRead.unknownWarning', stage: 'responseBody' }, sourceTruncated: true },
+  ])('keeps the export unchanged beside $label and reports its coverage', async ({ fields, sourceTruncated }) => {
+    const logsRoot = createLogsRoot();
+    writeLines(logsRoot, 'desktop', 'desktop-warning-error-2026-07-001.jsonl', [
+      {
+        ...eventOptions('local-warning', '2026-07-27T11:00:00.000Z'),
+        category: 'transport',
+        component: 'desktop',
+        errorCode: 'WORK_REPORT_READ_TRANSPORT_INTERRUPTED',
+        eventName: 'workReportRead.transportFailed',
+        level: 'warn',
+        outcome: 'failure',
+        schemaVersion: 1,
+        ...fields,
+      },
+    ]);
+    writeLines(logsRoot, 'backend', 'backend-warning-error-2026-07-001.jsonl', [
+      backendFailure('exportable', '2026-07-27T10:00:00.000Z'),
+    ]);
+
+    const result = await new FileSystemSupportBundleDiagnosticEventReader(logsRoot, {
+      maximumDiagnosticEvents: 1,
+    }).readSupportBundleDiagnosticEvents(julyPeriod);
+
+    expect(result).toEqual({
+      diagnosticEvents: [expect.objectContaining({ id: 'backend:exportable' })],
+      sourceTruncated,
+    });
+  });
+
   it('prioritizes newest segments and reports event limits as truncation', async () => {
     const logsRoot = createLogsRoot();
     writeLines(

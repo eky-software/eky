@@ -409,6 +409,21 @@ describe('desktop backend process messages', () => {
     expect(parseDesktopBackendStatus({ error: 'sensitive details', type: 'failed' })).toBeUndefined();
   });
 
+  it('passes only the closed private Work Reports identity on a ready message', () => {
+    const ready = { port: 32100, smokePdfCreated: false, smokeSecretBrokerVerified: false, type: 'ready' };
+    const identity = { companyId: 'synthetic-company', profileId: 'a'.repeat(64) };
+    expect(parseDesktopBackendStatus({ ...ready, workReportWorkspaceIdentity: identity }))
+      .toEqual({ ...ready, workReportWorkspaceIdentity: identity });
+    for (const invalid of [
+      null, [], { ...identity, installationId: 'private' },
+      { ...identity, companyId: ' ' }, { ...identity, companyId: 'a'.repeat(201) },
+      { ...identity, profileId: 'not-a-lineage' },
+    ]) {
+      expect(parseDesktopBackendStatus({ ...ready, workReportWorkspaceIdentity: invalid })).toEqual(ready);
+    }
+    expect(parseDesktopBackendStatus(ready)).toEqual(ready);
+  });
+
   it('accepts only predefined safe backend failure codes', () => {
     expect(
       parseDesktopBackendStatus({

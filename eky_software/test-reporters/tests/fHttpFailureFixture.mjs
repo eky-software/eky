@@ -41,16 +41,22 @@ import { handleUnexpectedHttpError } from ${JSON.stringify(moduleUrl('../../apps
 import { createOperationalLoggingMiddleware } from ${JSON.stringify(moduleUrl('../../apps/backend/src/http/operationalLogging.ts'))};
 import { listDiagnosticEvents } from ${JSON.stringify(moduleUrl('../../apps/backend/src/modules/diagnostics/application/listDiagnosticEvents.ts'))};
 import { FileSystemDiagnosticEventReader } from ${JSON.stringify(moduleUrl('../../apps/backend/src/modules/diagnostics/infrastructure/fileSystemDiagnosticEventReader.ts'))};
+import { createBackendOperationalEvent } from ${JSON.stringify(moduleUrl('../../apps/backend/src/observability/createOperationalEvent.ts'))};
 import { JsonLineDesktopOperationalLogger } from ${JSON.stringify(moduleUrl('../../apps/desktop/src/observability/infrastructure/jsonLineDesktopOperationalLogger.ts'))};
 import { IncidentIndexDesktopLogFailureSink } from ${JSON.stringify(moduleUrl('../../apps/desktop/src/observability/infrastructure/incidentIndexDesktopLogFailureSink.ts'))};
 import { createDesktopOperationalEvent } from ${JSON.stringify(moduleUrl('../../apps/desktop/src/observability/createDesktopOperationalEvent.ts'))};
 import { createRunnerFailureSink } from ${JSON.stringify(moduleUrl('../runnerFailureEvidence.mjs'))};
 import { createHttpRequestFailureCapture } from ${JSON.stringify(moduleUrl('../httpRequestFailureCapture.mjs'))};
 
+const diagnosticRoot = () => join(process.env.TMPDIR, 'synthetic-diagnostic-source');
+const diagnosticFile = () => join(diagnosticRoot(), 'backend', 'backend-info-2026-10-001.jsonl');
 vi.mock('node:fs/promises', async importOriginal => {
   const actual = await importOriginal();
   return { ...actual, open: async (...args) => {
-    if (${mode === 'diagnostic-read'}) throw createOriginalFailure();
+    // Fail only the intended source read. The evidence sink also opens files.
+    if (${mode === 'diagnostic-read'} && args[0] === diagnosticFile() && args[1] === 'r') {
+      throw createOriginalFailure();
+    }
     return actual.open(...args);
   } };
 });
@@ -91,10 +97,15 @@ test(${JSON.stringify(TEST_NAME)}, { fails: ${mode === 'expected-failure'} }, as
       logger.write(createDesktopOperationalEvent({ eventName: 'desktop.started' }, operationalIdentity));
       return context.json({ failureObserved: failureSink.failureObserved });
     }
-    if (${mode === 'diagnostic-read'}) {
-      const logsRoot = join(process.env.TMPDIR, 'synthetic-diagnostic-source');
+    if (${['diagnostic-read', 'diagnostic-success'].includes(mode)}) {
+      const logsRoot = diagnosticRoot();
       mkdirSync(join(logsRoot, 'backend'), { recursive: true });
-      writeFileSync(join(logsRoot, 'backend', 'backend-info-2026-10-001.jsonl'), '{}\\n');
+      const event = createBackendOperationalEvent({ eventName: 'backend.started' }, {
+        appVersion: '0.0.0', buildRevision: 'a'.repeat(40),
+        runtimeInstanceId: '11111111-1111-4111-8111-111111111111',
+        eventId: 'synthetic-diagnostic-started', timestamp: '2026-10-01T00:00:00.000Z',
+      });
+      writeFileSync(diagnosticFile(), JSON.stringify(event) + '\\n');
       const reader = new FileSystemDiagnosticEventReader(logsRoot, selected);
       try {
         const result = await listDiagnosticEvents({ actorContext: {
@@ -124,6 +135,16 @@ test(${JSON.stringify(TEST_NAME)}, { fails: ${mode === 'expected-failure'} }, as
     expect(order).toEqual(${JSON.stringify(observe ? ['original'] : [])});
     expect(write).not.toHaveBeenCalled();
     expect(body.readState.status, 'H4_EXPECTED_COMPLETE_READ').toBe('complete');
+    return;
+  }
+  if (${mode === 'diagnostic-success'}) {
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      state: 'ready', diagnosticEvents: [{ id: 'backend:synthetic-diagnostic-started' }],
+      readState: { status: 'complete', reasons: [] },
+    });
+    expect(order).toEqual([]);
+    expect(write).not.toHaveBeenCalled();
     return;
   }
   if (${mode === 'success'}) {

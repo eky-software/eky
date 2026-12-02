@@ -2,6 +2,7 @@ import { diagnosticUpdateEventNames } from './diagnosticUpdateProjection.js';
 import type { DiagnosticReadState } from './diagnosticsReadState.js';
 
 export const maximumDiagnosticEventLimit = 200;
+export const workReportReceiptRetentionDeferred = 'workReportReceipt.retentionDeferred';
 
 export type {
   DiagnosticReadReason,
@@ -107,6 +108,7 @@ export const diagnosticEventNames = Object.freeze([
   'supportBundle.creationFailed',
   'supportBundle.creationStarted',
   'tenant.boundaryBlocked',
+  workReportReceiptRetentionDeferred,
 ] as const);
 
 export type DiagnosticEventName = (typeof diagnosticEventNames)[number];

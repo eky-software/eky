@@ -1,0 +1,17 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "reports",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "submittedByUid", "order": "ASCENDING" },
+        { "fieldPath": "cloudReceivedAt", "order": "ASCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": [
+    { "collectionGroup": "workReportRateLimits", "fieldPath": "expiresAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "reports", "fieldPath": "expiresAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "officeReadAudit", "fieldPath": "expiresAt", "ttl": true, "indexes": [] }
+  ]
+}

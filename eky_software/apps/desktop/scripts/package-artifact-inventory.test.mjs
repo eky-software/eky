@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, test } from 'node:test';
@@ -11,8 +11,35 @@ import {
 } from './package-artifact-inventory.mjs';
 import { BACKEND_BUILD_METADATA_PATHS } from './backendBuildMetadata.mjs';
 import { profileInspectionNativeContract as inspectionNative } from '../../backend/src/database/connection/profileInspectionNativeContract.ts';
+import {
+  workReportPdfFontAssets,
+  workReportPdfFontDirectory,
+} from '../../backend/src/modules/workReports/infrastructure/pdf/workReportPdfFontAssets.ts';
 
 const temporaryDirectories = [];
+
+for (const [stage, prefix] of [
+  ['backendStage', ''],
+  ['packagedApp', 'resources/backend/'],
+]) {
+  test('validates the two pinned font faces and both notices in ' + stage, async () => {
+    const rendererPath = prefix + 'dist/modules/workReports/infrastructure/pdf/renderWorkReportPdf.js';
+    const root = await createStageFixture(rendererPath, 'synthetic renderer');
+    const inspect = () => inspectPackageArtifactInventory({ root, stage });
+    await assert.rejects(inspect(), /WORK_REPORT_PDF_FONT_SET/u);
+
+    const destination = prefix + 'dist/' + workReportPdfFontDirectory + '/';
+    for (const asset of workReportPdfFontAssets) {
+      const font = new URL('../../backend/src/' + workReportPdfFontDirectory + '/' + asset.name, import.meta.url);
+      await writeFixture(root, destination + asset.name, await readFile(font));
+    }
+    assert.equal((await inspect()).fileCount, 5);
+
+    const bold = workReportPdfFontAssets[1];
+    await writeFixture(root, destination + bold.name, Buffer.alloc(bold.bytes));
+    await assert.rejects(inspect(), /WORK_REPORT_PDF_FONT_HASH/u);
+  });
+}
 
 test('validated file observation follows complete admission and cannot alter its result', async () => {
   const root = await createStageFixture('Eky.exe', 'synthetic executable');
@@ -599,3 +626,8 @@ async function writeFixture(root, name, content) {
     typeof content === 'string' ? 'utf8' : undefined,
   );
 }
+
+test('a package name alone does not grant the desktop dependency budget', async () => {
+  const root = await createStageFixture('node_modules/google-auth-library/package.json', '{"version":"11.3.4"}');
+  await assert.rejects(inspectPackageArtifactInventory({ root, stage: 'applicationStage' }), /DESKTOP_GOOGLE_DEPENDENCY_TREE_INVALID/);
+});

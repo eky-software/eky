@@ -5,6 +5,7 @@ import {
   readFile,
   readdir,
   rm,
+  stat,
   writeFile,
 } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -34,6 +35,14 @@ import {
   inspectStagedBetterSqliteRuntime,
   verifyStagedBetterSqliteDatabase,
 } from './staged-better-sqlite-runtime.mjs';
+import {
+  prepareWorkReportPdfWriter,
+  verifyWorkReportPdfWriter,
+  workReportPdfWriterDirectory,
+} from './prepareWorkReportPdfExportNative.mjs';
+import { desktopGoogleTree, stageDesktopGoogleDependencies } from './desktopGoogleDependencyStage.mjs';
+import { readApprovedWorkReportOfficeModule, stageWorkReportOfficeModule } from './stageWorkReportOfficeBuildProfile.mjs';
+import { stageWorkReportGoogleBuildPin } from './stageWorkReportGoogleBuildPin.mjs';
 import { preparePackageBackendStage } from './preparePackageBackendStage.mjs';
 import {
   prepareProfileInspectionNativeStage,
@@ -59,6 +68,13 @@ const profileSnapshotRuntimeFiles = [
   'profileSnapshotBrokerTransport.js',
 ];
 
+const workReportUtilityModules = [
+  'main/protocolPolicy.js',
+  'workspaces/registry/workspaceIdValidation.js',
+  'workspaces/registry/workspaceRegistryError.js',
+  'workspaces/registry/workspaceRegistryValueShape.js',
+];
+
 const PACKAGE_BUILD_PHASES = new Set([
   'stagingPreparation', 'workspaceBuild', 'backendPreparation', 'buildIdentity',
   'backendValidation', 'applicationPreparation', 'applicationValidation',
@@ -67,8 +83,37 @@ const PACKAGE_BUILD_PHASES = new Set([
   'pilotManifest',
 ]);
 
+const SAFE_PACKAGE_PLATFORM_FAILURES = new Set([
+  'ENOENT', 'EEXIST', 'EACCES', 'EPERM', 'EBUSY', 'ENOSPC', 'EIO',
+  'ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN',
+]);
+
+const SAFE_PACKAGE_PREPARATION_FAILURES = new Set([
+  'DESKTOP_GOOGLE_DEPENDENCY_ENTRY_INVALID', 'DESKTOP_GOOGLE_DEPENDENCY_TREE_INVALID',
+  'WR_PDF_NATIVE_TOOLCHAIN', 'WR_PDF_NATIVE_PLATFORM', 'WR_PDF_NATIVE_SIZE',
+  'WR_PDF_NATIVE_IMAGE', 'WR_PDF_NATIVE_CHANGED', 'WR_PDF_NATIVE_INVENTORY',
+]);
+
 export function normalizePackageBuildPhase(phase) {
   return PACKAGE_BUILD_PHASES.has(phase) ? phase : null;
+}
+
+export function packageBuildFailureSummary(phase, error) {
+  const code = Object.getOwnPropertyDescriptor(error ?? {}, 'code')?.value;
+  const message = Object.getOwnPropertyDescriptor(error ?? {}, 'message')?.value;
+  let failureCode = 'unclassifiedBuildFailure';
+  if (SAFE_PACKAGE_PREPARATION_FAILURES.has(message)) {
+    failureCode = message;
+  } else if (SAFE_PACKAGE_PLATFORM_FAILURES.has(code)) {
+    failureCode = code;
+  }
+  return {
+    schemaVersion: 1,
+    operation: 'windowsApplicationPackaging',
+    status: 'failed',
+    packagePhase: normalizePackageBuildPhase(phase),
+    failureCode,
+  };
 }
 
 export function createPackageBuildPhaseObserver(observer) {
@@ -178,6 +223,49 @@ async function buildWorkspaceArtifacts(backendStage) {
   ]);
 }
 
+export async function stageDesktopUtilityRuntime(distribution, desktopRuntimeStage) {
+  await cp(
+    resolve(distribution, 'runtime'),
+    join(desktopRuntimeStage, 'runtime'),
+    {
+      recursive: true,
+    },
+  );
+  await cp(
+    resolve(distribution, 'secrets'),
+    join(desktopRuntimeStage, 'secrets'),
+    {
+      recursive: true,
+    },
+  );
+  await cp(
+    resolve(distribution, 'invoicePdfArchive'),
+    join(desktopRuntimeStage, 'invoicePdfArchive'),
+    {
+      recursive: true,
+    },
+  );
+  for (const modulePath of workReportUtilityModules) {
+    const destination = join(desktopRuntimeStage, modulePath);
+    await mkdir(dirname(destination), { recursive: true });
+    await cp(join(distribution, modulePath), destination);
+  }
+  await mkdir(join(desktopRuntimeStage, 'profileBackup'), {
+    recursive: true,
+  });
+  for (const fileName of profileSnapshotRuntimeFiles) {
+    await cp(
+      resolve(distribution, 'profileBackup', fileName),
+      join(desktopRuntimeStage, 'profileBackup', fileName),
+    );
+  }
+  await writeFile(
+    join(desktopRuntimeStage, 'package.json'),
+    `${JSON.stringify({ private: true, type: 'module' }, null, 2)}\n`,
+    'utf8',
+  );
+}
+
 async function prepareApplicationStage(
   layout,
   buildInfo,
@@ -195,41 +283,7 @@ async function prepareApplicationStage(
   await cp(resolve(repositoryRoot, 'apps/web/dist'), join(applicationStage, 'web'), {
     recursive: true,
   });
-  await cp(
-    resolve(desktopDirectory, 'dist/runtime'),
-    join(desktopRuntimeStage, 'runtime'),
-    {
-      recursive: true,
-    },
-  );
-  await cp(
-    resolve(desktopDirectory, 'dist/secrets'),
-    join(desktopRuntimeStage, 'secrets'),
-    {
-      recursive: true,
-    },
-  );
-  await cp(
-    resolve(desktopDirectory, 'dist/invoicePdfArchive'),
-    join(desktopRuntimeStage, 'invoicePdfArchive'),
-    {
-      recursive: true,
-    },
-  );
-  await mkdir(join(desktopRuntimeStage, 'profileBackup'), {
-    recursive: true,
-  });
-  for (const fileName of profileSnapshotRuntimeFiles) {
-    await cp(
-      resolve(desktopDirectory, 'dist/profileBackup', fileName),
-      join(desktopRuntimeStage, 'profileBackup', fileName),
-    );
-  }
-  await writeFile(
-    join(desktopRuntimeStage, 'package.json'),
-    `${JSON.stringify({ private: true, type: 'module' }, null, 2)}\n`,
-    'utf8',
-  );
+  await stageDesktopUtilityRuntime(resolve(desktopDirectory, 'dist'), desktopRuntimeStage);
   await writeFile(
     join(applicationStage, 'package.json'),
     `${JSON.stringify(
@@ -321,6 +375,7 @@ async function assertPackagedDiagnosticsArtifacts(layout, { hasReleaseInfo }) {
     'invoicePdfArchive/invoicePdfArchiveBrokerClient.js',
     'invoicePdfArchive/invoicePdfArchiveBrokerProtocol.js',
     'invoicePdfArchive/electronInvoicePdfArchiveBrokerTransport.js',
+    ...workReportUtilityModules,
     ...profileSnapshotRuntimeFiles.map(
       (fileName) => `profileBackup/${fileName}`,
     ),
@@ -381,14 +436,14 @@ async function assertPackagedElectronVersion(packagedPath) {
   }
 }
 
-export async function packageWindowsApplication({
+async function buildWindowsApplication({
   layout,
-  onBuildPhase,
   pilotBuild,
+  workReportPilot = false,
   prepareBackendStage,
   reportPackagedPath,
   releaseOverride,
-}) {
+}, observePhase) {
   const {
     applicationStage,
     backendStage,
@@ -398,7 +453,7 @@ export async function packageWindowsApplication({
     stagingRoot,
     updateRuntimeStage,
   } = layout;
-  const observePhase = createPackageBuildPhaseObserver(onBuildPhase);
+  const officeModule = await readApprovedWorkReportOfficeModule({ repositoryRoot, pilotBuild, workReportPilot });
   observePhase('stagingPreparation');
   await rm(stagingRoot, { force: true, recursive: true });
   await rm(outputDirectory, { force: true, recursive: true });
@@ -493,6 +548,12 @@ export async function packageWindowsApplication({
 
   observePhase('applicationPreparation');
   await prepareApplicationStage(layout, buildInfo, packageMode, releaseInfo);
+  await stageWorkReportGoogleBuildPin({ applicationStage, repositoryRoot, pilotBuild, workReportPilot });
+  await stageWorkReportOfficeModule(applicationStage, officeModule);
+  await stageDesktopGoogleDependencies({
+    applicationStage, deployDirectory: join(stagingRoot, 'desktop-production'), runPnpm,
+  });
+  const pdfWriterDigest = await prepareWorkReportPdfWriter(join(desktopRuntimeStage, workReportPdfWriterDirectory));
   observePhase('applicationValidation');
   await assertPackagedDiagnosticsArtifacts(layout, {
     hasReleaseInfo: pilotBuild,
@@ -543,6 +604,10 @@ export async function packageWindowsApplication({
 
   observePhase('electronVersion');
   await assertPackagedElectronVersion(packagedPath);
+  // The generic inventory also supports historical packages. This producer requires the SDK.
+  if ((await stat(join(packagedPath, 'resources', 'app.asar'))).size < desktopGoogleTree.bytes) {
+    throw Error('DESKTOP_GOOGLE_DEPENDENCY_TREE_INVALID');
+  }
   observePhase('electronFuses');
   await applyAndVerifyFuses(executablePath);
   observePhase('packagedInventory');
@@ -550,6 +615,7 @@ export async function packageWindowsApplication({
     root: packagedPath,
     stage: 'packagedApp',
   });
+  await verifyWorkReportPdfWriter(join(packagedPath, 'resources', 'desktop-runtime', workReportPdfWriterDirectory), pdfWriterDigest);
   await verifyPackagedProfileInspectionNative({
     packagedPath,
     expectedMetadata: inspectionNativeMetadata,
@@ -585,17 +651,32 @@ export async function packageWindowsApplication({
   });
 }
 
-export async function packageDefaultWindowsApplication({
-  pilotBuild,
-  reportPackagedPath,
-}) {
-  return packageWindowsApplication(
-    createDefaultPackageRequest({ pilotBuild, reportPackagedPath }),
-  );
+export async function packageWindowsApplication(options) {
+  const notifyPhase = createPackageBuildPhaseObserver(options.onBuildPhase);
+  let packagePhase = null;
+  function observePhase(phase) {
+    packagePhase = normalizePackageBuildPhase(phase);
+    notifyPhase(packagePhase);
+  }
+  try {
+    return await buildWindowsApplication(options, observePhase);
+  } catch (error) {
+    try {
+      console.error(JSON.stringify(packageBuildFailureSummary(packagePhase, error)));
+    } catch {
+      // Logging cannot change the packaging failure.
+    }
+    throw error;
+  }
+}
+
+export async function packageDefaultWindowsApplication(options) {
+  return packageWindowsApplication(createDefaultPackageRequest(options));
 }
 
 export function createDefaultPackageRequest({
   pilotBuild,
+  workReportPilot = false,
   reportPackagedPath,
 }) {
   return Object.freeze({
@@ -604,6 +685,7 @@ export function createDefaultPackageRequest({
       stagingRoot: defaultStagingRoot,
     }),
     pilotBuild,
+    ...(workReportPilot ? { workReportPilot: true } : {}),
     reportPackagedPath,
   });
 }

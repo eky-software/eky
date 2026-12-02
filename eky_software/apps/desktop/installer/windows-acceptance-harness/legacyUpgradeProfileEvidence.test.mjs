@@ -21,8 +21,8 @@ import {
   LEGACY_SECOND_START_EVIDENCE_FILENAME,
 } from './legacyUpgradeProfileEvidence.mjs';
 import { createLegacyDatabaseFixture, createLegacyDatabasePackageFixture, TARGET_DATABASE_IDENTITY,
-  writeLegacyDatabaseBuildInfoFixture } from './legacyUpgradeDatabaseEvidence.fixture.mjs';
-import { readLegacyDatabaseContract, verifyLegacyUpgradeDatabaseEvidence } from './legacyUpgradeDatabaseEvidence.mjs';
+  WORK_REPORTS_TARGET_DATABASE_IDENTITY, writeLegacyDatabaseBuildInfoFixture } from './legacyUpgradeDatabaseEvidence.fixture.mjs';
+import { readLegacyDatabaseTargetContract, verifyLegacyUpgradeDatabaseEvidence } from './legacyUpgradeDatabaseEvidence.mjs';
 import { inspectPackageArtifactInventory } from '../../scripts/package-artifact-inventory.mjs';
 import { verifyLegacyUpgradeSemanticPostcondition } from './legacyUpgradePostcondition.mjs';
 
@@ -158,7 +158,7 @@ test('source and target evidence prove copy adoption and idempotent second start
   assert.equal(second.workspaceId, WORKSPACE_ID);
   assert.notEqual(second.runtimeInstanceId, first.runtimeInstanceId);
 
-  for (const appVersion of ['0.3.1', '0.3.2']) await t.test(`${appVersion} second startup accepts only the exact promoted registry bytes`, async () => {
+  for (const appVersion of ['0.3.1', '0.3.2', '0.4.0']) await t.test(`${appVersion} second startup accepts only the exact promoted registry bytes`, async () => {
     const identities = { source: SOURCE, target: { ...TARGET, appVersion } };
     const acceptedPath = resolve(userDataRoot, 'update-state', 'accepted-build-v1.json');
     const oldBuild = await readFile(acceptedPath);
@@ -251,33 +251,43 @@ test('target evidence rejects changed adopted business bytes', async (t) => {
   );
 });
 
-test('real migration is required at first adoption and complete bytes are required at the second start', async t => {
+for (const [targetCount, targetIdentity, expectedMode] of [
+  [39, TARGET_DATABASE_IDENTITY, 'migration038To039'],
+  [41, WORK_REPORTS_TARGET_DATABASE_IDENTITY, 'migration038To041'],
+]) {
+  test(`migration to ${targetCount} preserves business data and complete bytes on second startup`, async t => {
+    await verifyMigratedProfile(t, targetCount, targetIdentity, expectedMode);
+  });
+}
+
+async function verifyMigratedProfile(t, targetCount, targetIdentity, expectedMode) {
   const root = await mkdtemp(join(tmpdir(), 'eky-legacy-migration-profile-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const paths = await createLegacyDatabaseFixture(resolve(root, 'database-fixture'));
+  const paths = await createLegacyDatabaseFixture(resolve(root, 'database-fixture'), { targetCount });
+  const identities = { source: SOURCE, target: { ...TARGET, appVersion: targetIdentity.appVersion } };
   const userDataRoot = deriveLegacySourceUserDataRoot(root, RUN_NONCE);
   await mkdir(userDataRoot, { recursive: true });
   await rename(dirname(paths.sourceDataRoot), resolve(userDataRoot, 'runtime'));
   await mkdir(resolve(userDataRoot, 'update-state'));
   const acceptedPath = resolve(userDataRoot, 'update-state', 'accepted-build-v1.json');
   await writeFile(acceptedPath, JSON.stringify(accepted(SOURCE)));
-  const sourceEvidence = await captureLegacySourceEvidence({ identities: IDENTITIES, scenarioRoot: root, runNonce: RUN_NONCE });
+  const sourceEvidence = await captureLegacySourceEvidence({ identities, scenarioRoot: root, runNonce: RUN_NONCE });
   await mkdir(resolve(userDataRoot, 'workspaces', WORKSPACE_ID), { recursive: true });
   const targetRoot = resolve(userDataRoot, 'workspaces', WORKSPACE_ID, 'runtime');
   await rename(dirname(paths.targetDataRoot), targetRoot);
-  await writeFile(acceptedPath, JSON.stringify(accepted(TARGET_DATABASE_IDENTITY)));
+  await writeFile(acceptedPath, JSON.stringify(accepted(targetIdentity)));
   await writeFile(resolve(userDataRoot, 'workspace-registry-v1.json'), JSON.stringify({
     formatVersion: 1, activeWorkspaceId: WORKSPACE_ID, workspaces: [{ workspaceId: WORKSPACE_ID,
       workspaceLabel: 'Oma yritys', lineageIdentity: { formatVersion: 1, profileId: 'd'.repeat(64) },
       layoutVersion: 1, lifecycleState: 'ready', createdAt: '2026-09-04T08:00:00.000Z' }],
   }));
-  const { contract, contractSha256 } = await readLegacyDatabaseContract();
-  const packageBinding = { ...TARGET_DATABASE_IDENTITY, contractSha256, migrationCount: 39,
-    migrationChainSha256: contract.migrations[38].chainSha256 };
-  const input = { identities: IDENTITIES, sourceEvidence, userDataRoot };
+  const { contract, contractSha256 } = await readLegacyDatabaseTargetContract(targetCount);
+  const packageBinding = { ...targetIdentity, contractSha256, migrationCount: targetCount,
+    migrationChainSha256: contract.migrations[targetCount - 1].chainSha256 };
+  const input = { identities, sourceEvidence, userDataRoot };
   await assert.rejects(captureLegacyTargetEvidence({ ...input, runtimeInstanceId: RUNTIME_ONE }), /legacyAdoptedDataMismatch/);
   const first = await captureLegacyTargetEvidence({ ...input, packageBinding, runtimeInstanceId: RUNTIME_ONE });
-  assert.equal(first.databaseProof.mode, 'migration038To039');
+  assert.equal(first.databaseProof.mode, expectedMode);
   const evidencePath = resolve(root, 'first-evidence.json');
   await writeLegacyTargetEvidence(evidencePath, first);
   assert.deepEqual(await readLegacyTargetEvidence(evidencePath), first);
@@ -293,10 +303,10 @@ test('real migration is required at first adoption and complete bytes are requir
   process.env.LOCALAPPDATA = resolve(root, 'local-app-data');
   t.after(() => { if (localAppData === undefined) delete process.env.LOCALAPPDATA; else process.env.LOCALAPPDATA = localAppData; });
   const installRoot = resolve(process.env.LOCALAPPDATA, 'Programs', 'Eky');
-  await createLegacyDatabasePackageFixture(installRoot);
+  await createLegacyDatabasePackageFixture(installRoot, { targetCount });
   const payloadInventory = await inspectPackageArtifactInventory({ root: installRoot, stage: 'packagedApp' });
   const artifact = { source: { ...SOURCE, runtimeBuildRevision: SOURCE.buildRevision },
-    target: { ...TARGET, payloadInventory }, artifactRoot: resolve(root, 'missing-artifact') };
+    target: { ...identities.target, payloadInventory }, artifactRoot: resolve(root, 'missing-artifact') };
   const postconditionInput = { artifact, runtimeRoot: root, runNonce: RUN_NONCE };
   // This synthetic package exercises the real reader; final artifact acceptance remains independent.
   assert.deepEqual(await verifyLegacyUpgradeSemanticPostcondition(postconditionInput), {
@@ -304,7 +314,7 @@ test('real migration is required at first adoption and complete bytes are requir
   });
   const buildPath = resolve(installRoot, 'resources/app.asar');
   const originalArchive = await readFile(buildPath);
-  await writeLegacyDatabaseBuildInfoFixture(installRoot, { ...TARGET_DATABASE_IDENTITY,
+  await writeLegacyDatabaseBuildInfoFixture(installRoot, { ...targetIdentity,
     schemaVersion: 1, buildDirty: false, buildCreatedAt: '2026-09-04T08:00:00.000Z', buildRevision: 'c'.repeat(12) });
   assert.deepEqual(await verifyLegacyUpgradeSemanticPostcondition(postconditionInput), {
     status: 'failed', errorCode: 'legacyTargetPayloadChanged',
@@ -326,10 +336,10 @@ test('real migration is required at first adoption and complete bytes are requir
   const proofInput = { sourceDataRoot: resolve(userDataRoot, 'runtime', 'data'),
     sourceStorageRoot: resolve(userDataRoot, 'runtime', 'storage'), targetDataRoot: resolve(targetRoot, 'data'),
     targetStorageRoot: resolve(targetRoot, 'storage'), packageBinding };
-  assert.equal((await verifyLegacyUpgradeDatabaseEvidence(proofInput)).mode, 'migration038To039');
+  assert.equal((await verifyLegacyUpgradeDatabaseEvidence(proofInput)).mode, expectedMode);
   await assert.rejects(captureLegacyTargetEvidence({ ...input, packageBinding, previousEvidence: first,
     runtimeInstanceId: RUNTIME_TWO }), /targetSecondStartupNotIdempotent/);
   await writeFile(file, bytes);
   await writeFile(resolve(targetRoot, 'data', 'unexpected.bin'), 'unexpected');
   await assert.rejects(captureLegacyTargetEvidence({ ...input, packageBinding, runtimeInstanceId: RUNTIME_TWO }), /legacyAdoptedDataMismatch/);
-});
+}

@@ -161,3 +161,34 @@ export type {
   UpdateInvoiceVatRatesRequest,
 } from './invoicing/invoiceVatRates/index.js';
 export { getCompanyEmailSecretErrorCode, type CompanyEmailSecretErrorCode } from './companySettings/companyEmailSecretError.js';
+export {
+  readWorkReportViewContext,
+  isValidWorkReportSearch,
+  workReportListDefaults,
+  workReportPageSizes,
+  workReportSorts,
+} from './workReports/read/workReportsRequest.js';
+export { getWorkReportReadErrorCode } from './workReports/read/workReportsHttp.js';
+export type { WorkReportsApi } from './workReports/read/workReportsClient.js';
+export type { WorkReportSaveApi } from './workReports/workReportSaveClient.js';
+export { getWorkReportSaveErrorCode, WorkReportSaveRejected } from './workReports/workReportSaveErrors.js';
+export type { WorkReportField, WorkReportFieldError, WorkReportSaveErrorCode } from './workReports/workReportSaveErrors.js';
+export { workReportSaveLimits } from './workReports/workReportSaveTypes.js';
+export type {
+  WorkReportSaveClose, WorkReportSaveCommand, WorkReportSaveReceipt, WorkReportSaveResult,
+  WorkReportSaveSection, WorkReportWorkingContent,
+} from './workReports/workReportSaveTypes.js';
+export type {
+  OriginalWorkReport,
+  WorkReportContent,
+  WorkReportDetail,
+  WorkReportHandlingState,
+  WorkReportListQuery,
+  WorkReportPage,
+  WorkReportPageSize,
+  WorkReportSort,
+  WorkReportViewContext,
+} from './workReports/read/workReportsTypes.js';
+
+export { WorkReportFetchError, type WorkReportFetchApi } from './workReports/fetch/workReportFetchClient.js';
+export type { WorkReportFetchStatus } from './workReports/fetch/workReportFetchStatus.js';

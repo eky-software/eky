@@ -520,3 +520,33 @@ function createDesktopApi(
     ...overrides,
   };
 }
+
+it('exposes Google setup only to the desktop business page and closes unexpected replies', async () => {
+  const { getDesktopWorkReportOAuthSetup } = await import('./desktopBridge.js');
+  const choose = vi.fn().mockResolvedValueOnce('cancelled').mockResolvedValueOnce({ file: 'private' }).mockRejectedValueOnce(Error('private'));
+  const target = { location: { href: 'eky://app/index.html' } as Location, ekyDesktop: createDesktopApi({ configureWorkReportDesktopOAuth: choose }) };
+  expect(getDesktopWorkReportOAuthSetup({ location: target.location })).toBeUndefined();
+  expect(getDesktopWorkReportOAuthSetup({ ...target, location: { href: 'eky://app/index.html#workspace-selector' } as Location })).toBeUndefined();
+  const configure = getDesktopWorkReportOAuthSetup(target)!;
+  expect(await configure()).toBe('cancelled');
+  expect(await configure()).toBe('setupUnavailable');
+  expect(await configure()).toBe('setupUnavailable');
+  expect(choose.mock.calls).toEqual([[], [], []]);
+});
+
+it('exposes only the fixed owner setup statuses to the desktop business page', async () => {
+  const { getDesktopWorkReportOwnerSetup } = await import('./desktopBridge.js');
+  const open = vi.fn<() => Promise<unknown>>();
+  const target = { location: { href: 'eky://app/index.html' } as Location, ekyDesktop: createDesktopApi({ openWorkReportOwnerSetup: open }) };
+  expect(getDesktopWorkReportOwnerSetup({ location: target.location })).toBeUndefined();
+  expect(getDesktopWorkReportOwnerSetup({ ...target, location: { href: 'eky://app/index.html#workspace-selector' } as Location })).toBeUndefined();
+  const run = getDesktopWorkReportOwnerSetup(target)!;
+  for (const result of ['confirmed', 'confirmedWithFetch', 'cancelled', 'bindingConfirmedFetchUnavailable']) {
+    open.mockResolvedValueOnce(result);
+    expect(await run()).toBe(result);
+  }
+  open.mockResolvedValueOnce({ status: 'confirmed', secret: 'synthetic' }).mockRejectedValueOnce(new Error('synthetic'));
+  expect(await run()).toBe('unavailable');
+  expect(await run()).toBe('unavailable');
+  expect(open.mock.calls.every(args => args.length === 0)).toBe(true);
+});

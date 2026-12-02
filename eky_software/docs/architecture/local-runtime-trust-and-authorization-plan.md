@@ -106,6 +106,18 @@ Local ownerin oikeudet luetellaan eksplisiittisesti. Uuden permission-arvon
 lisääminen `packages/permissions`-pakettiin ei saa automaattisesti antaa sitä
 local ownerille.
 
+WR-01:n toteutukseen hyväksyttiin 25.11.2026 erillinen `viewWorkReports`-lukuoikeus.
+Backend saa myöntää sen vain varmentamansa `localSession`-istunnon `local-owner`ille.
+Listaus ja avaus sallitaan vain, kun backendin vahvistama aktiivinen yritystyötila
+vastaa pilotin vastaanottajaksi sidottua työtilaa. Puuttuva tai vaihtunut sidonta
+estää luvun. Kehitystilan luottamus ja pilvitoimija eivät saa tätä oikeutta.
+WR-02:ssa (25.11.2026) omistaja hyväksyi myös `manageWorkReports`-oikeuden
+paikallisen toimiston työraporttimuokkauksiin. Kirjoituksen yhteydessä backend
+varmistaa elävän `localSession`-istunnon, nykyisen paikallisen toimijan ja saman
+vahvistetun vastaanottajatyötilan kuin luvussa. Yrityksen vaihto mitätöi vanhan
+muokkauskontekstin. Puuttuva sidonta estää kirjoituksen myös tuotantokäynnistyksessä.
+Pilvihaun oikeus käsitellään erikseen. [WR-02:n rajaus](work-reports/wr-02-client-assignments.md)
+
 Nämä permissionit ovat backendin teknisiä toimintokohtaisia portteja. Ne eivät
 vielä tarkoita valmista käyttäjä-, rooli- tai työntekijähallintaa. Ensimmäisessä
 yhden käyttäjän local-asennuksessa pysyvä `local-owner` toimii

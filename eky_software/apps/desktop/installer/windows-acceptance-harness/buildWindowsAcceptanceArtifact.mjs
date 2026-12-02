@@ -29,6 +29,29 @@ import { verifyWindowsAcceptanceArtifact } from './verifyWindowsAcceptanceArtifa
 
 const DIRECTORY = dirname(fileURLToPath(import.meta.url));
 const REPOSITORY_ROOT = resolve(DIRECTORY, '..', '..', '..', '..');
+const CLEAN_BUILD_PHASES = new Set([
+  'argumentValidation', 'gitPreflight', 'applicationPackaging',
+  'packagedPayloadVerification', 'releaseCandidateSmoke', 'installerRelease',
+  'installerPayloadVerification', 'installerFixture', 'pilotBundle',
+  'sourceFixtureVerification', 'resultPublication',
+]);
+const CLEAN_BUILD_FAILURE_CODES = new Set([
+  'WINDOWS_ACCEPTANCE_ARTIFACT_BUILD_ARGUMENTS_INVALID',
+  'WINDOWS_ACCEPTANCE_ARTIFACT_BUILD_IDENTITY_MISMATCH',
+  'WINDOWS_ACCEPTANCE_ARTIFACT_PILOT_BUNDLE_MISMATCH',
+  'WINDOWS_ACCEPTANCE_ARTIFACT_IDENTITY_INVALID',
+  'WINDOWS_ACCEPTANCE_ARTIFACT_IDENTITY_MISMATCH',
+  'WINDOWS_ACCEPTANCE_ARTIFACT_INVALID',
+  'WINDOWS_ACCEPTANCE_ARTIFACT_INVENTORY_INVALID',
+  'WINDOWS_ACCEPTANCE_ARTIFACT_PACKAGE_INVALID',
+  'WINDOWS_ACCEPTANCE_ARTIFACT_UNEXPECTED_FAILURE',
+  'WINDOWS_ACCEPTANCE_BUILD_OUTPUT_INVALID',
+  'WINDOWS_ACCEPTANCE_LOCAL_FIXTURE_CHANGED',
+  'WINDOWS_ACCEPTANCE_LOCAL_FIXTURE_COPY_INVALID',
+  'WINDOWS_ACCEPTANCE_LOCAL_FIXTURE_INVALID',
+  'WINDOWS_ACCEPTANCE_RELEASE_CANDIDATE_FAILED',
+  'WINDOWS_ACCEPTANCE_RESULT_PATH_OCCUPIED',
+]);
 
 function isPathInside(parent, candidate) {
   const relation = relative(parent, candidate);
@@ -86,19 +109,22 @@ export async function buildWindowsAcceptanceArtifact({
   inspectPayload = inspectPackageArtifactInventory,
   createPilotBundle = createLocalPilotReleaseBundle,
   verifyReleaseCandidate = runReleaseCandidateSmoke,
-}) {
+}, observeBuildPhase = () => undefined) {
   let fixture = null;
   try {
     if (typeof releaseCandidate !== 'boolean') {
       throw new Error('WINDOWS_ACCEPTANCE_ARTIFACT_BUILD_ARGUMENTS_INVALID');
     }
+    observeBuildPhase('gitPreflight');
     const buildRevision = await readReleaseGitState({
       repositoryRoot: REPOSITORY_ROOT,
     });
+    observeBuildPhase('applicationPackaging');
     const packagedApplication = await packageApplication({
       pilotBuild: true,
       reportPackagedPath: false,
     });
+    observeBuildPhase('packagedPayloadVerification');
     if (
       typeof packagedApplication?.appVersion !== 'string' ||
       typeof packagedApplication?.buildInfo?.buildRevision !== 'string' ||
@@ -111,17 +137,22 @@ export async function buildWindowsAcceptanceArtifact({
     }
     const payload = await inspectPayload({ root: packagedApplication.packagedPath, stage: 'packagedApp' });
     if (releaseCandidate) {
+      observeBuildPhase('releaseCandidateSmoke');
       await verifyReleaseCandidate();
+      observeBuildPhase('packagedPayloadVerification');
       const payloadAfterSmoke = await inspectPayload({ root: packagedApplication.packagedPath, stage: 'packagedApp' });
       if (JSON.stringify(payloadAfterSmoke) !== JSON.stringify(payload)) {
         throw new Error('WINDOWS_ACCEPTANCE_ARTIFACT_BUILD_IDENTITY_MISMATCH');
       }
     }
+    observeBuildPhase('installerRelease');
     const release = await createInstallerRelease({ buildRevision });
+    observeBuildPhase('installerPayloadVerification');
     const payloadAfter = await inspectPayload({ root: packagedApplication.packagedPath, stage: 'packagedApp' });
     if (JSON.stringify(payloadAfter) !== JSON.stringify(payload)) {
       throw new Error('WINDOWS_ACCEPTANCE_ARTIFACT_BUILD_IDENTITY_MISMATCH');
     }
+    observeBuildPhase('installerFixture');
     await detachWindowsInstallerBuildOutput(release.manifestPath);
     fixture = await materializeImmutableInstallerFixture(
       release.manifestPath,
@@ -143,6 +174,7 @@ export async function buildWindowsAcceptanceArtifact({
 
     // Exercise the release-byte contract without publishing a pilot bundle.
     // The producer owns this temporary copy; consumers receive only the artifact.
+    observeBuildPhase('pilotBundle');
     const bundleRoot = resolve(artifactRoot, 'pilot-bundle-verification');
     const bundle = await createPilotBundle({
       buildRevision,
@@ -160,6 +192,7 @@ export async function buildWindowsAcceptanceArtifact({
       throw new Error('WINDOWS_ACCEPTANCE_ARTIFACT_PILOT_BUNDLE_MISMATCH');
     }
     await rm(bundleRoot, { recursive: true });
+    observeBuildPhase('sourceFixtureVerification');
     await verifyWindowsAcceptanceArtifact({
       artifactRoot,
       expectedDescriptorSha256: descriptorSha256,
@@ -187,24 +220,30 @@ export async function buildWindowsAcceptanceArtifact({
   }
 }
 
-function safeErrorCode(error) {
-  return (
-    typeof error?.message === 'string' &&
-    /^WINDOWS_ACCEPTANCE_[A-Z0-9_]{2,95}$/.test(error.message)
-  )
-    ? error.message
-    : 'WINDOWS_ACCEPTANCE_ARTIFACT_BUILD_FAILED';
+export function cleanArtifactBuildFailureSummary(phase, error) {
+  const message = error instanceof Error ? Object.getOwnPropertyDescriptor(error, 'message')?.value : undefined;
+  return {
+    schemaVersion: 1,
+    status: 'failed',
+    buildPhase: CLEAN_BUILD_PHASES.has(phase) ? phase : null,
+    errorCode: CLEAN_BUILD_FAILURE_CODES.has(message)
+      ? message : 'WINDOWS_ACCEPTANCE_ARTIFACT_BUILD_FAILED',
+  };
 }
 
 async function main() {
   let arguments_;
   let artifactBuilt = false;
+  let buildPhase = 'argumentValidation';
   try {
     arguments_ = parseWindowsAcceptanceArtifactBuildArguments(
       process.argv.slice(2),
     );
-    const summary = await buildWindowsAcceptanceArtifact(arguments_);
+    const summary = await buildWindowsAcceptanceArtifact(arguments_, (phase) => {
+      buildPhase = phase;
+    });
     artifactBuilt = true;
+    buildPhase = 'resultPublication';
     await writeJsonAtomicExclusive(arguments_.summaryPath, summary);
     console.log(JSON.stringify(summary));
   } catch (error) {
@@ -213,13 +252,7 @@ async function main() {
         () => undefined,
       );
     }
-    console.error(
-      JSON.stringify({
-        schemaVersion: 1,
-        status: 'failed',
-        errorCode: safeErrorCode(error),
-      }),
-    );
+    console.error(JSON.stringify(cleanArtifactBuildFailureSummary(buildPhase, error)));
     process.exitCode = 1;
   }
 }

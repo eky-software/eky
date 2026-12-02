@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { DesktopReleaseInfo } from '../release/desktopReleaseInfo.js';
+import type { PrepareWorkReportLeave, WorkReportPreparedLeave } from '../main/workReportPrepareLeave.js';
 import { createLocalUpdateSelectionCapability } from './localUpdateSelectionCapability.js';
 import {
   cancelLocalUpdateIpcChannel,
@@ -51,6 +52,31 @@ const candidateSummary: Readonly<LocalUpdatePackageStatusSummary> =
   });
 
 describe('local update selection capability', () => {
+  it('waits for the named runtime-restart preparation before the update fence', async () => {
+    let settle!: (value: WorkReportPreparedLeave) => void;
+    let markEntered!: () => void;
+    const entered = new Promise<void>(resolve => { markEntered = resolve; });
+    const prepare = vi.fn(() => new Promise<WorkReportPreparedLeave>(resolve => { settle = resolve; markEntered(); }));
+    const fixture = createFixture({ candidate: candidateSummary, current: currentSummary, confirmResult: true,
+      captureWorkReportRestart: () => prepare });
+    const pending = fixture.invoke(confirmLocalUpdateIpcChannel, fixture.trustedEvent);
+    await entered;
+    expect(fixture.confirmUpdate).toHaveBeenCalledOnce();
+    expect(fixture.prepareConfirmedUpdate).not.toHaveBeenCalled();
+    settle({ result: 'blocked' });
+    await expect(pending).resolves.toEqual({ status: 'cancelled' });
+    expect(fixture.prepareConfirmedUpdate).not.toHaveBeenCalled();
+    expect(fixture.handoffPreparedUpdate).not.toHaveBeenCalled();
+    expect(fixture.showSafeError).not.toHaveBeenCalled();
+
+    const cancel = vi.fn();
+    prepare.mockResolvedValueOnce({ result: 'ready', isCurrent: () => true, cancel });
+    await expect(fixture.invoke(confirmLocalUpdateIpcChannel, fixture.trustedEvent)).resolves.toEqual({ status: 'handoffStarted' });
+    expect(fixture.prepareConfirmedUpdate).toHaveBeenCalledOnce();
+    expect(fixture.handoffPreparedUpdate).toHaveBeenCalledOnce();
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
   it('returns a bounded status without paths, full hashes or session data', async () => {
     const fixture = createFixture({
       candidate: candidateSummary,
@@ -345,6 +371,7 @@ const allChannels = [
 
 function createFixture(
   options: {
+    captureWorkReportRestart?: () => PrepareWorkReportLeave | undefined;
     candidate?: Readonly<LocalUpdatePackageStatusSummary>;
     confirmResult?: boolean;
     current?: Readonly<LocalUpdatePackageStatusSummary>;
@@ -393,6 +420,7 @@ function createFixture(
   const operationCompleted = vi.fn();
   const operationFailed = vi.fn();
   const capability = createLocalUpdateSelectionCapability({
+    ...(options.captureWorkReportRestart === undefined ? {} : { captureWorkReportRestart: options.captureWorkReportRestart }),
     cache: {
       discardCandidate,
       getPackageStatus,

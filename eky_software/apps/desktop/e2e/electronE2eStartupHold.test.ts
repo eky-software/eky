@@ -184,7 +184,10 @@ describe('Electron E2E startup mode config admission', () => {
 describe('Electron E2E startup hold structure boundary', () => {
   it('connects main stage collection only in the E2E entrypoint through the existing controller', () => {
     const source = readFileSync(join(desktopRoot, 'e2e', 'electronE2eEntrypoint.ts'), 'utf8');
-    expect(source).toMatch(/startDesktopComposition\(\{\s*observeStartupStage: signal => startupObservation\.recordMainStartup\(signal\),/);
+    const compositionOptions = source.match(/startDesktopComposition\(\{([\s\S]*?)^ {6}\}\);/mu)?.[1];
+    expect(compositionOptions).toMatch(
+      /^ {8}observeStartupStage: signal => startupObservation\.recordMainStartup\(signal\),$/mu,
+    );
     expect(source).toContain('startupObservation: () => startupObservation.snapshot()');
     const production = readFileSync(join(desktopRoot, 'src', 'main', 'index.ts'), 'utf8');
     expect(production).not.toMatch(/observeStartupStage|recordMainStartup|createElectronE2eStartupObservation/);

@@ -50,7 +50,7 @@ test('DESK-LEGACY-PACKAGED-RESTORE-001 restores the original 038 backup through 
         const active = readElectronE2eActiveWorkspace(join(smokeRootDirectory, 'user-data'));
         expect(active.profileId).toBe(prepared.fixture.profileId);
         const inspection = inspectSqliteProfileDatabase(active.databaseFilePath, workspaceBackupMigrationsDirectory);
-        expect(inspection.appliedMigrationNames).toHaveLength(39);
+        expect(inspection.appliedMigrationNames).toHaveLength(41);
         expect(inspection.profileId).toBe(prepared.fixture.profileId);
         assertLegacyInvoiceRecoveryPreserved(sourceContent, readLegacyInvoiceRecoverySnapshot(active.databaseFilePath));
         // The replacement candidate has already migrated under the real owner.

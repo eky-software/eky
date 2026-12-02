@@ -7,6 +7,7 @@ import { dirname, join, normalize, posix, resolve } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { readApplicationArchiveHeaderSize } from './desktopGoogleDependencyStage.mjs';
 
 const require = createRequire(import.meta.url);
 const asarEntry = require.resolve('@electron/asar');
@@ -31,11 +32,10 @@ test('the real packager and direct ASAR reader use the same coordinated matching
 });
 
 test('optimized parent traversals obey the existing pattern expansion budget', () => {
-  const matcher = new Minimatch('a/**/../b/**/../c/**/../d/**/../e/f', {
+  assert.throws(() => new Minimatch('a/**/../b/**/../c/**/../d/**/../e/f', {
     optimizationLevel: 2,
     braceExpandMax: 2,
-  });
-  assert.ok(matcher.globParts.length <= 2);
+  }), { name: 'RangeError', message: "optimizationLevel 2: too many patterns from '**/..'" });
   const ordinary = new Minimatch('**/*.js', { optimizationLevel: 2, braceExpandMax: 2 });
   assert.equal(ordinary.match('dist/main.js'), true);
   assert.equal(ordinary.match('dist/main.js.map'), false);
@@ -43,8 +43,10 @@ test('optimized parent traversals obey the existing pattern expansion budget', (
 
 for (const [entry, { Glob }] of globImplementations) {
   test(`glob ${entry} enforces the expansion budget in the implementation ASAR actually loads`, () => {
-    const traversal = new Glob('a/**/../b/**/../c/**/../d/**/../e/f', { braceExpandMax: 2 });
-    assert.ok(traversal.patterns.length <= 2, 'An embedded matcher must honor the same expansion budget');
+    assert.throws(() => new Glob('a/**/../b/**/../c/**/../d/**/../e/f', { braceExpandMax: 2 }),
+      { name: 'RangeError', message: "optimizationLevel 2: too many patterns from '**/..'" });
+    const ordinary = new Glob('**/*.js', { braceExpandMax: 2 });
+    assert.equal(ordinary.patterns.length, 1);
   });
 }
 
@@ -85,6 +87,7 @@ for (const mode of ['packager', 'legacy']) {
     }
     assert.deepEqual(asar.listPackage(archive).map((name) => name.replaceAll('\\', '/')).sort(),
       [...expectedMembers].sort());
+    let embeddedBytes = 0;
     for (const [name, expected] of files) {
       const member = normalize(name);
       const info = asar.statFile(archive, member);
@@ -95,12 +98,28 @@ for (const mode of ['packager', 'legacy']) {
       if (unpacked) {
         assert.ok((await readFile(join(`${archive}.unpacked`, name))).equals(expected), name);
       } else {
+        embeddedBytes += expected.length;
         assert.equal(info.integrity.hash, createHash('sha256').update(expected).digest('hex'), name);
       }
     }
+    const archiveBytes = (await readFile(archive)).length;
+    assert.equal(await readApplicationArchiveHeaderSize(archive), archiveBytes - embeddedBytes);
     completed = true;
   });
 }
+
+test('a valid archive with excessive directory metadata exceeds the header budget', async (context) => {
+  const root = await mkdtemp(join(tmpdir(), 'eky-asar-header-'));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const archive = join(root, 'app.asar');
+  const directories = Array.from({ length: 2400 }, (_, index) => ({
+    type: 'directory', path: `directory-${index}-${'a'.repeat(120)}`, unpacked: false,
+  }));
+  await asar.createPackageFromStreams(archive, directories);
+  await assert.rejects(readApplicationArchiveHeaderSize(archive), {
+    message: 'DESKTOP_APPLICATION_ARCHIVE_HEADER_INVALID',
+  });
+});
 
 // Exercise the dependency's public cancellation boundary, not a claimed EKY user-input path.
 for (const [entry, { glob, globStream }] of globImplementations) {

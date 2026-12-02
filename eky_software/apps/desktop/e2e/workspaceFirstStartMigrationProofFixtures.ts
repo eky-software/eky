@@ -15,6 +15,7 @@ import { pathToFileURL } from 'node:url';
 
 import { acquireDesktopWorkspaceReservation } from '../src/main/desktopComposition.js';
 import { assertProofSingleInstanceOwnership } from './workspaceManagementCompositionProofRuntime.js';
+import { workspaceFirstStartProofSeedMigration } from './workspaceFirstStartProofSeedSchema.js';
 import { createDesktopProfilePaths } from '../src/runtime/desktopProfilePaths.js';
 import { createProfileSnapshotRuntimePaths } from '../src/profileBackup/profileSnapshotRuntimePaths.js';
 import { validateWorkspaceCreationOperationId } from '../src/workspaces/creation/workspaceCreationOperationId.js';
@@ -508,11 +509,13 @@ async function createHistoricalMigrationPrefix(input: {
     .filter((entry) => entry.isFile() && entry.name.endsWith('.sql'))
     .map((entry) => entry.name)
     .sort();
-  const latestMigration = migrationNames.at(-1);
-  if (latestMigration === undefined || migrationNames.length < 2) {
+  const seedMigrationIndex = migrationNames.indexOf(workspaceFirstStartProofSeedMigration);
+  if (seedMigrationIndex < 0 || seedMigrationIndex === migrationNames.length - 1) {
     throw new Error('WORKSPACE_FIRST_START_PROOF_PREFIX_INVALID');
   }
-  await rm(join(input.destination, latestMigration));
+  for (const migrationName of migrationNames.slice(seedMigrationIndex + 1)) {
+    await rm(join(input.destination, migrationName));
+  }
   if (process.platform !== 'win32') await chmod(input.destination, 0o755);
 }
 

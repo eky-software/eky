@@ -1,6 +1,7 @@
 import {
   backendOperationalEventSpecs,
   backendRequiredPayloadFields,
+  workReportReceiptRetentionErrorCodes,
   type BackendOperationalEvent,
   type BackendOperationalEventName,
   type OperationalSideEffectState,
@@ -239,6 +240,12 @@ function validateEventSpecificPayload(
   eventName: BackendOperationalEventName,
   value: Record<string, unknown>,
 ): void {
+  if (eventName === 'workReportReceipt.retentionDeferred') {
+    if (!workReportReceiptRetentionErrorCodes.some(code => code === value.errorCode)) {
+      throw new OperationalEventValidationError('Work report receipt retention code is invalid.');
+    }
+    return;
+  }
   const isSmtpSuccessEvent =
     eventName === 'smtp.connectionSecured' ||
     eventName === 'smtp.deliveryCompleted';

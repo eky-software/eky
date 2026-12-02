@@ -19,7 +19,10 @@ export const LEGACY_DATABASE_ERROR_CODES = Object.freeze({
   legacyDatabaseReadOnlyInvalid: 'WINDOWS_ACCEPTANCE_LEGACY_DATABASE_READ_ONLY_INVALID',
 });
 const contractPath = new URL('./legacyUpgradeDatabase038To039.contract.json', import.meta.url);
+const workReportsExtensionPath = new URL('./legacyUpgradeDatabase040To041.extension.json', import.meta.url);
 const CONTRACT_MAXIMUM_BYTES = 256 * 1024;
+const WORK_REPORT_MIGRATIONS = ['040_create_work_reports.sql', '041_work_report_receipt_retention_clock.sql'];
+const WORK_REPORT_CLOCK_TABLE = 'work_report_receipt_elapsed_clock';
 const sha256Pattern = /^[0-9a-f]{64}$/;
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const serialized = value => JSON.stringify(value, (_, entry) =>
@@ -76,10 +79,45 @@ function validSchemaContract(value) {
   });
 }
 
+export async function readLegacyDatabaseTargetContract(migrationCount) {
+  const historical = await readLegacyDatabaseContract();
+  if ([38, 39].includes(migrationCount)) return historical;
+  if (migrationCount !== 41) fail('legacyDatabasePackageBindingInvalid');
+
+  const bytes = await readFile(workReportsExtensionPath);
+  const extension = parseStrictJsonObjectBytes(bytes, {
+    errorCode: 'legacyDatabasePackageBindingInvalid', maximumBytes: CONTRACT_MAXIMUM_BYTES,
+  });
+  if (!hasKeys(extension, ['schemaVersion', 'migrations', 'addedSchema']) ||
+      extension.schemaVersion !== 1 || !Array.isArray(extension.migrations) ||
+      extension.migrations.length !== WORK_REPORT_MIGRATIONS.length ||
+      !extension.migrations.every((entry, index) => hasKeys(entry, ['fileName', 'sourceSha256', 'chainSha256']) &&
+        entry.fileName === WORK_REPORT_MIGRATIONS[index] && [entry.sourceSha256, entry.chainSha256].every(isSha256)) ||
+      !validSchemaContract(extension.addedSchema)) fail('legacyDatabasePackageBindingInvalid');
+
+  const objects = new Map(historical.contract.targetSchema.map(entry => [`${entry.type}:${entry.name}`, entry]));
+  for (const entry of extension.addedSchema) {
+    const key = `${entry.type}:${entry.name}`;
+    if (objects.has(key)) fail('legacyDatabasePackageBindingInvalid');
+    objects.set(key, entry);
+  }
+  const addedTables = extension.addedSchema.filter(entry => entry.type === 'table');
+  if (!addedTables.some(entry => entry.name === WORK_REPORT_CLOCK_TABLE)) fail('legacyDatabasePackageBindingInvalid');
+  return {
+    contract: {
+      ...historical.contract,
+      migrations: [...historical.contract.migrations, ...extension.migrations],
+      targetSchema: [...objects.keys()].sort().map(key => objects.get(key)),
+    },
+    contractSha256: hash(`${historical.contractSha256}:${hash(bytes)}`),
+    addedTables,
+  };
+}
+
 export function isLegacyDatabaseProof(value) {
   if (!value || Object.getPrototypeOf(value) !== Object.prototype ||
       Object.keys(value).sort().join(',') !== 'appVersion,buildRevision,contractSha256,mode,schemaVersion,sourceChainSha256,targetChainSha256') return false;
-  return value.schemaVersion === 1 && ['sameChain', 'migration038To039'].includes(value.mode) &&
+  return value.schemaVersion === 1 && ['sameChain', 'migration038To039', 'migration038To041'].includes(value.mode) &&
     typeof value.appVersion === 'string' && /^\d+\.\d+\.\d+$/.test(value.appVersion) &&
     typeof value.buildRevision === 'string' && /^[0-9a-f]{7,40}$/.test(value.buildRevision) &&
     [value.contractSha256, value.sourceChainSha256, value.targetChainSha256].every(isSha256);
@@ -89,9 +127,9 @@ export function isLegacyDatabaseProof(value) {
 // SQL bytes are then pinned to the reviewed contract, never to a live profile.
 export async function readLegacyDatabasePackageBinding(installRoot, identity) {
   try {
-    const { contract, contractSha256 } = await readLegacyDatabaseContract();
     const manifest = readMigrationManifest(resolve(installRoot, 'resources', 'backend', 'dist', 'database', 'migrations'));
-    if (![38, 39].includes(manifest.length) || !equal(manifest.map(({ fileName, sourceSha256, chainSha256 }) =>
+    const { contract, contractSha256 } = await readLegacyDatabaseTargetContract(manifest.length);
+    if (!equal(manifest.map(({ fileName, sourceSha256, chainSha256 }) =>
       ({ fileName, sourceSha256, chainSha256 })), contract.migrations.slice(0, manifest.length))) {
       fail('legacyDatabasePackageBindingInvalid');
     }
@@ -126,12 +164,12 @@ function typedCell(type, value) {
   fail('legacyDatabaseOriginalContentChanged');
 }
 
-function rows(database, table, columns, filter = '') {
+function rows(database, table, columns, filter = '', parameters = []) {
   const projection = columns.flatMap(column => [`typeof(${quoted(column)})`, quoted(column)]).join(',');
   const statement = database.prepare(`SELECT ${projection} FROM ${quoted(table)} ${filter}`);
   statement.setReadBigInts(true);
   statement.setReturnArrays(true);
-  return statement.all().map(row => columns.map((_, index) => typedCell(row[index * 2], row[index * 2 + 1])));
+  return statement.all(...parameters).map(row => columns.map((_, index) => typedCell(row[index * 2], row[index * 2 + 1])));
 }
 
 function multiset(value) { return value.map(row => JSON.stringify(row)).sort(); }
@@ -160,23 +198,32 @@ function validateLedger(database, migrations) {
 }
 
 function validateOriginalContent(source, target, contract, binding) {
-  validateLedger(source, contract.migrations.slice(0, 38));
+  const sourceMigrations = contract.migrations.slice(0, 38);
+  validateLedger(source, sourceMigrations);
   const targetLedger = validateLedger(target, contract.migrations.slice(0, binding.migrationCount));
-  if (binding.migrationCount === 39) {
-    const entry = contract.migrations[38];
-    const meta = targetLedger.metadata[38];
-    if (meta.metadata_origin !== 'applied' || meta.recorded_at !== targetLedger.history[38].run_at ||
+  for (let index = sourceMigrations.length; index < binding.migrationCount; index += 1) {
+    const entry = contract.migrations[index];
+    const meta = targetLedger.metadata[index];
+    if (meta.metadata_origin !== 'applied' || meta.recorded_at !== targetLedger.history[index].run_at ||
         meta.recorded_app_version !== binding.appVersion || meta.recorded_build_revision !== binding.buildRevision ||
-        meta.source_sha256 !== entry.sourceSha256 || meta.chain_sha256 !== binding.migrationChainSha256) fail('legacyDatabaseLedgerInvalid');
+        meta.source_sha256 !== entry.sourceSha256 || meta.chain_sha256 !== entry.chainSha256) fail('legacyDatabaseLedgerInvalid');
   }
   const tableSchemas = contract.sourceSchema.filter(object => object.type === 'table');
   for (const table of tableSchemas) {
     const columns = table.columns.map(column => column.name);
     const ledgerColumn = table.name === 'schema_migrations' ? 'name' : table.name === 'schema_migration_metadata' ? 'migration_name' : null;
-    const filter = ledgerColumn && binding.migrationCount === 39
-      ? `WHERE ${quoted(ledgerColumn)} <> '039_add_invoice_content_revisions.sql'` : '';
-    requireRows(rows(target, table.name, columns, filter), rows(source, table.name, columns),
+    const filter = ledgerColumn ? `WHERE ${quoted(ledgerColumn)} <= ?` : '';
+    const parameters = ledgerColumn ? [sourceMigrations.at(-1).fileName] : [];
+    requireRows(rows(target, table.name, columns, filter, parameters), rows(source, table.name, columns),
       ledgerColumn ? 'legacyDatabaseLedgerInvalid' : 'legacyDatabaseOriginalContentChanged');
+  }
+}
+
+function validateWorkReportBaseline(target, addedTables) {
+  for (const table of addedTables) {
+    const expectedRows = table.name === WORK_REPORT_CLOCK_TABLE ? [[['integer', '1'], ['integer', '0']]] : [];
+    requireRows(rows(target, table.name, table.columns.map(column => column.name)), expectedRows,
+      'legacyDatabaseOriginalContentChanged');
   }
 }
 
@@ -276,10 +323,11 @@ export async function verifyLegacyUpgradeDatabaseEvidence({ sourceDataRoot, sour
   let failure;
   const roots = [sourceDataRoot, sourceStorageRoot, targetDataRoot, targetStorageRoot];
   try {
-    const { contract, contractSha256 } = await readLegacyDatabaseContract();
-    if (!hasKeys(packageBinding, ['contractSha256', 'migrationCount', 'migrationChainSha256', 'appVersion', 'buildRevision']) ||
-        packageBinding.contractSha256 !== contractSha256 ||
-        ![38, 39].includes(packageBinding.migrationCount) ||
+    if (!hasKeys(packageBinding, ['contractSha256', 'migrationCount', 'migrationChainSha256', 'appVersion', 'buildRevision'])) {
+      fail('legacyDatabasePackageBindingInvalid');
+    }
+    const { contract, contractSha256, addedTables } = await readLegacyDatabaseTargetContract(packageBinding.migrationCount);
+    if (packageBinding.contractSha256 !== contractSha256 ||
         packageBinding.migrationChainSha256 !== contract.migrations[packageBinding.migrationCount - 1].chainSha256 ||
         typeof packageBinding.appVersion !== 'string' || !/^\d+\.\d+\.\d+$/.test(packageBinding.appVersion) ||
         typeof packageBinding.buildRevision !== 'string' || !/^[0-9a-f]{7,40}$/.test(packageBinding.buildRevision)) fail('legacyDatabasePackageBindingInvalid');
@@ -297,11 +345,13 @@ export async function verifyLegacyUpgradeDatabaseEvidence({ sourceDataRoot, sour
     if (!equal(snapshotLegacyDatabaseSchema(source), contract.sourceSchema) ||
         !equal(snapshotLegacyDatabaseSchema(target), packageBinding.migrationCount === 38 ? contract.sourceSchema : contract.targetSchema)) fail('legacyDatabaseSchemaInvalid');
     validateOriginalContent(source, target, contract, packageBinding);
-    if (packageBinding.migrationCount === 39) validateRevisionBindings(source, target, contract);
+    if (packageBinding.migrationCount > 38) validateRevisionBindings(source, target, contract);
     else if (!inventoriesMatch(before.inventories[0], before.inventories[2])) fail('legacyDatabaseOriginalContentChanged');
+    if (addedTables) validateWorkReportBaseline(target, addedTables);
     validateCatalog(source, before.inventories[1], sourceStorageRoot);
     validateCatalog(target, before.inventories[3], targetStorageRoot);
-    result = Object.freeze({ schemaVersion: 1, contractSha256, mode: packageBinding.migrationCount === 39 ? 'migration038To039' : 'sameChain',
+    const mode = addedTables ? 'migration038To041' : packageBinding.migrationCount === 39 ? 'migration038To039' : 'sameChain';
+    result = Object.freeze({ schemaVersion: 1, contractSha256, mode,
       sourceChainSha256: contract.migrations[37].chainSha256, targetChainSha256: packageBinding.migrationChainSha256,
       appVersion: packageBinding.appVersion, buildRevision: packageBinding.buildRevision });
   } catch (error) {

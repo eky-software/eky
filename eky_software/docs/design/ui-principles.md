@@ -173,7 +173,7 @@ Layout-ajatus:
 - `Main area` sisältää aktiivisen työalueen
 - Asiakkaat on ensimmäinen aktiivinen moduuli
 - Oma yritys kuuluu sivupalkin Yritys-osioon
-- Laskutus, työmääräykset ja muut moduulit voivat näkyä myöhemmin passiivisina tai tulevina osioina
+- Laskutus avaa laskutuksen työalueen. [Työraporttien ensimmäisen toimituksen yhteydessä](../architecture/work-reports/README.md#pilven-jälkeinen-työnjako) Päätoiminnot-osioon lisätään toimiva raporttilista ja poistetaan Kohteiden ja Työmääräysten passiiviset valikkopaikat.
 
 Nykyinen kevyt päämoduulien view state säilyy niin kauan kuin sovellus vaihtaa
 vain rajattujen työalueiden välillä. Kun asiakaskortti, laskuluonnos tai muu

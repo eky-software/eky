@@ -54,7 +54,7 @@ test('SYS-LEGACY-PACKAGED-INPUT-001 @critical @recovery seeds independent histor
     const database = createDatabaseConnection({ databaseFilePath: seededDatabase });
     try {
       await runMigrations(database);
-      expect(database.prepare('SELECT name FROM schema_migrations').all()).toHaveLength(39);
+      expect(database.prepare('SELECT name FROM schema_migrations').all()).toHaveLength(41);
       expect(database.prepare('SELECT binding_kind, revision_id, send_mode FROM invoice_delivery_events WHERE id = ?')
         .get(prepared.fixture.eventId)).toEqual({ binding_kind: 'legacyOriginal', revision_id: null, send_mode: 'legacyUnknown' });
     } finally { database.close(); }

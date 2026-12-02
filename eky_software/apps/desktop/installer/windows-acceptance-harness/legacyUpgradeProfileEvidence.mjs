@@ -227,7 +227,7 @@ async function fileIdentity(path, errorCode, maximumBytes) {
   }
 }
 
-const legacyRegistryPromotionTargets = new Set(['0.3.1', '0.3.2']);
+const legacyRegistryPromotionTargets = new Set(['0.3.1', '0.3.2', '0.4.0']);
 
 export async function readLegacyWorkspaceRegistry(userDataRoot, targetAppVersion, afterFirstStartup = false) {
   const registryPath = resolve(userDataRoot, 'workspace-registry-v1.json');
@@ -453,11 +453,13 @@ export async function captureLegacyTargetEvidence({
   const storageInventory = await createClosedDirectoryInventory(
     resolve(workspaceRuntimeRoot, 'storage'),
   );
+  // The package-bound SQLite proof below verifies both supported migrations.
+  const schemaMigrated = packageBinding?.migrationCount === 39 || packageBinding?.migrationCount === 41;
   for (const [actual, expected, errorCode] of [
     [legacyData, sourceEvidence.dataInventory, 'legacySourceDataChanged'],
     [legacyStorage, sourceEvidence.storageInventory, 'legacySourceStorageChanged'],
-    [packageBinding?.migrationCount === 39 ? withoutDatabaseBytes(dataInventory) : dataInventory,
-      packageBinding?.migrationCount === 39 ? withoutDatabaseBytes(sourceEvidence.dataInventory) : sourceEvidence.dataInventory,
+    [schemaMigrated ? withoutDatabaseBytes(dataInventory) : dataInventory,
+      schemaMigrated ? withoutDatabaseBytes(sourceEvidence.dataInventory) : sourceEvidence.dataInventory,
       'legacyAdoptedDataMismatch'],
     [storageInventory, sourceEvidence.storageInventory, 'legacyAdoptedStorageMismatch'],
   ]) {

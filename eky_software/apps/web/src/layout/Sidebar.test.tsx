@@ -20,6 +20,21 @@ describe('Sidebar', () => {
     expect(companySettings).toBeGreaterThan(companySection);
     expect(html).not.toContain('Tapahtumat');
     expect(html).not.toContain('Diagnostiikka');
+    expect(html).not.toContain('Työraportit');
+    expect(html).not.toContain('Kohteet');
+    expect(html).not.toContain('Työmääräykset');
+    expect(html).not.toContain('Myöhemmin');
+  });
+
+  it('adds the active Work Reports button only to the available desktop menu', () => {
+    const html = renderToStaticMarkup(
+      <Sidebar activeView="workReports" isCollapsed={false} onViewChange={() => undefined} workReportsAvailable />,
+    );
+
+    expect(html).toMatch(/<button aria-current="page"[^>]*><span>Työraportit<\/span><\/button>/);
+    for (const name of ['Asiakkaat', 'Laskutus', 'Oma yritys']) {
+      expect(html).toContain(`<span>${name}</span>`);
+    }
   });
 
   it('keeps company settings active for its operational subviews', () => {

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { lstat, mkdir, realpath, writeFile } from 'node:fs/promises';
+import { link, lstat, mkdir, open, realpath, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -90,6 +90,29 @@ export function runnerFailureBinding(env) {
     jobKeySource: env.EKY_EVIDENCE_JOB_KEY ? 'explicit' : 'githubJob' };
 }
 
+async function publishPrivateEvidence(path, bytes) {
+  const staged = `${path}.${randomUUID()}.pending`;
+  const handle = await open(staged, 'wx', 0o600);
+  try {
+    let identity;
+    try {
+      await handle.writeFile(bytes);
+      identity = await handle.stat({ bigint: true });
+    } finally { await handle.close(); }
+    if (!identity.isFile() || identity.nlink !== 1n || identity.size !== BigInt(bytes.length)) invalid();
+    // Publish the completed bytes without replacing existing evidence. The collector
+    // only admits the final name with one link, after our staging name is removed.
+    await link(staged, path);
+    await unlink(staged);
+    const published = await lstat(path, { bigint: true });
+    if (!published.isFile() || published.nlink !== 1n || published.dev !== identity.dev ||
+      published.ino !== identity.ino || published.size !== identity.size) invalid();
+  } catch (error) {
+    await unlink(staged).catch(() => undefined);
+    throw error;
+  }
+}
+
 // A private reporter sink only: no console capture, process control or result override.
 export function createRunnerFailureSink({ env = process.env, tempRoot = tmpdir(), secrets = [] } = {}) {
   const invocationId = randomUUID();
@@ -154,8 +177,8 @@ export function createRunnerFailureSink({ env = process.env, tempRoot = tmpdir()
         if (!info.isDirectory() || info.isSymbolicLink() || await realpath(root) !== root) throw new Error();
         return root;
       })();
-      const task = directory.then(root => writeFile(join(root, `${String(sequence).padStart(3, '0')}-${randomUUID()}.private.json`), bytes,
-        { flag: 'wx', mode: 0o600, signal: AbortSignal.timeout(STARTUP_EXCEPTION_DELIVERY_TIMEOUT_MS) }))
+      const task = directory.then(root => publishPrivateEvidence(
+        join(root, `${String(sequence).padStart(3, '0')}-${randomUUID()}.private.json`), bytes))
         .then(() => { recorded++; }, () => { rejected++; });
       pending.add(task);
       void task.finally(() => pending.delete(task));
@@ -170,11 +193,12 @@ export function createRunnerFailureSink({ env = process.env, tempRoot = tmpdir()
           try {
             const summary = validateRunnerFailureEvidence({ schemaVersion: 1, kind: 'runnerFailureSummary',
               binding, invocationId, ...snapshot(status) });
-            await writeFile(join(await directory, `${invocationId}.summary.private.json`), JSON.stringify(summary) + '\n',
-              { flag: 'wx', mode: 0o600, signal: AbortSignal.timeout(STARTUP_EXCEPTION_DELIVERY_TIMEOUT_MS) });
+            await publishPrivateEvidence(join(await directory, `${invocationId}.summary.private.json`),
+              Buffer.from(JSON.stringify(summary) + '\n'));
             return status;
           } catch { return 'partial'; }
         });
+        // Bound reporter waiting, without cancelling a write that can still publish intact.
         const deadline = new Promise(resolve => {
           timer = setTimeout(() => resolve('timedOut'), STARTUP_EXCEPTION_DELIVERY_TIMEOUT_MS);
         });

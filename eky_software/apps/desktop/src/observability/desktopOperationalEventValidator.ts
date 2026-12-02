@@ -5,6 +5,7 @@ import {
   recoveryPointKinds,
   restoreAcceptanceFailureCodes,
   updateOperationalStages,
+  workReportReadFailureStages,
   type DesktopPermissionType,
   type DesktopOperationalEvent,
   type DesktopOperationalEventName,
@@ -173,6 +174,11 @@ export function validateDesktopOperationalEvent(
   validateRecoveryEventSemantics(eventName, normalized);
   if (eventName === 'workspaceManagement.operationFailed' && !isWorkspaceManagementFailureContext(normalized)) {
     throw new DesktopOperationalEventValidationError('Workspace management failure is invalid.');
+  }
+  if (eventName === 'workReportRead.transportFailed' &&
+    !Object.entries(workReportReadFailureStages).some(([errorCode, stages]) =>
+      value.errorCode === errorCode && stages.some(stage => value.stage === stage))) {
+    throw new DesktopOperationalEventValidationError('Work Reports read transport failure is invalid.');
   }
 
   if (Buffer.byteLength(JSON.stringify(normalized), 'utf8') > maximumEventBytes) {

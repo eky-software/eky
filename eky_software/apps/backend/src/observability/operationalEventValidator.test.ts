@@ -68,6 +68,20 @@ describe('backend operational event contracts', () => {
     ).toThrow(OperationalEventValidationError);
   });
 
+  it('allows only a closed technical reason for deferred work report receipt retention', () => {
+    const event = createBackendOperationalEvent({
+      eventName: 'workReportReceipt.retentionDeferred',
+      errorCode: 'WR_RECEIPT_RETENTION_GUARD_LIMIT',
+    }, options);
+    expect(event).toMatchObject({ category: 'database', level: 'warn', outcome: 'blocked' });
+    expect(() => validateBackendOperationalEvent({ ...event, errorCode: 'WR_RECEIPT_CUSTOM' }))
+      .toThrow(OperationalEventValidationError);
+    for (const field of ['companyId', 'actorId', 'reportId', 'mutationId']) {
+      expect(() => validateBackendOperationalEvent({ ...event, [field]: 'synthetic-id' }))
+        .toThrow(OperationalEventValidationError);
+    }
+  });
+
   it('rejects events that omit a required payload field', () => {
     const event = createBackendOperationalEvent(
       {

@@ -98,11 +98,17 @@ export interface DesktopBackendMigrationGateReadyMessage {
   type: 'migrationGateReady';
 }
 
+export interface DesktopBackendWorkReportWorkspaceIdentity {
+  readonly companyId: string;
+  readonly profileId: string;
+}
+
 export interface DesktopBackendReadyMessage {
   port: number;
   smokePdfCreated: boolean;
   smokeSecretBrokerVerified: boolean;
   type: 'ready';
+  workReportWorkspaceIdentity?: DesktopBackendWorkReportWorkspaceIdentity;
 }
 
 export interface DesktopBackendFailedMessage {
@@ -341,9 +347,9 @@ export function parseDesktopBackendStatus(
 
   if (
     value.type === 'ready' &&
-    hasExactKeys(value, [
-      'port', 'smokePdfCreated', 'smokeSecretBrokerVerified', 'type',
-    ]) &&
+    hasExactKeys(value, Object.hasOwn(value, 'workReportWorkspaceIdentity')
+      ? ['port', 'smokePdfCreated', 'smokeSecretBrokerVerified', 'type', 'workReportWorkspaceIdentity']
+      : ['port', 'smokePdfCreated', 'smokeSecretBrokerVerified', 'type']) &&
     Number.isInteger(value.port) &&
     typeof value.port === 'number' &&
     value.port >= 1 &&
@@ -351,15 +357,26 @@ export function parseDesktopBackendStatus(
     typeof value.smokePdfCreated === 'boolean' &&
     typeof value.smokeSecretBrokerVerified === 'boolean'
   ) {
+    const identity = parseDesktopBackendWorkReportWorkspaceIdentity(value.workReportWorkspaceIdentity);
     return {
       port: value.port,
       smokePdfCreated: value.smokePdfCreated,
       smokeSecretBrokerVerified: value.smokeSecretBrokerVerified,
       type: 'ready',
+      ...(identity === undefined ? {} : { workReportWorkspaceIdentity: identity }),
     };
   }
 
   return undefined;
+}
+
+function parseDesktopBackendWorkReportWorkspaceIdentity(value: unknown): DesktopBackendWorkReportWorkspaceIdentity | undefined {
+  if (!isRecord(value) || !hasExactKeys(value, ['companyId', 'profileId'])) return undefined;
+  const { companyId, profileId } = value;
+  if (typeof companyId !== 'string' || companyId.length === 0 || companyId.length > 200 ||
+      companyId.trim() !== companyId || /[\u0000-\u001f\u007f]/u.test(companyId) ||
+      typeof profileId !== 'string' || !/^[0-9a-f]{64}$/u.test(profileId)) return undefined;
+  return Object.freeze({ companyId, profileId });
 }
 
 function isMigrationStartupInspection(value: unknown): value is {

@@ -155,6 +155,20 @@ describe('invoice PDF archive capability', () => {
     );
   });
 
+  it('retains an in-flight archive selection if close is vetoed', async () => {
+    const fixture = createFixture();
+    const entered = deferred<void>();
+    const finish = deferred<string | null>();
+    fixture.selectDirectory.mockImplementationOnce(async () => { entered.resolve(); return finish.promise; });
+    const pending = fixture.invoke(chooseInvoicePdfArchiveDirectoryIpcChannel, fixture.trustedEvent);
+    await entered.promise;
+    fixture.mainWindow.emit('close', { defaultPrevented: true });
+    finish.resolve('C:\\SyntheticArchive');
+    await pending;
+    expect(fixture.chooseDirectory).toHaveBeenCalledOnce();
+    expect(fixture.showSafeError).not.toHaveBeenCalled();
+  });
+
   it.each(['dispose', 'navigation', 'loading', 'rendererGone', 'windowClose'] as const)(
     'rejects a late directory selection after %s without new effects', async invalidation => {
       const fixture = createFixture();

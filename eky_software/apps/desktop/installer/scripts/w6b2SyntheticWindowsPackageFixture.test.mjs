@@ -6,16 +6,16 @@ import {
   createW6b2SyntheticReleasePair,
 } from './w6b2SyntheticWindowsPackageFixture.mjs';
 import {
+  cp,
   mkdir,
   mkdtemp,
   readFile,
-  readdir,
   rm,
-  writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { readMigrationManifest } from '../../../backend/src/database/migration/migrationManifest.ts';
 import { W6B2_PRIVATE_PROOF_PACKAGE_MARKER_FILE } from './w6b2PrivateProofPackageMarker.mjs';
 
 const canonicalRelease = Object.freeze({
@@ -58,15 +58,18 @@ test('limits historical preparation and package markers to private W6B.2 fixture
   const targetStage = await mkdtemp(join(tmpdir(), 'eky-w6b2-target-'));
   context.after(() => rm(sourceStage, { force: true, recursive: true }));
   context.after(() => rm(targetStage, { force: true, recursive: true }));
-  const sourceMigrations = join(sourceStage, 'dist', 'database', 'migrations');
-  await mkdir(sourceMigrations, { recursive: true });
-  await writeFile(join(sourceMigrations, '001_first.sql'), 'SELECT 1;\n');
-  await writeFile(join(sourceMigrations, '002_second.sql'), 'SELECT 2;\n');
+  const repositoryMigrations = new URL('../../../backend/src/database/migrations/', import.meta.url);
+  const sourceMigrations = await copyMigrationStage(sourceStage, repositoryMigrations);
+  const targetMigrations = await copyMigrationStage(targetStage, repositoryMigrations);
+  const targetBefore = readMigrationManifest(targetMigrations);
 
   await source.prepareBackendStage(sourceStage);
   await target.prepareBackendStage(targetStage);
 
-  assert.deepEqual(await readdir(sourceMigrations), ['001_first.sql']);
+  const sourceManifest = readMigrationManifest(sourceMigrations);
+  assert.equal(sourceManifest.at(-1).fileName, '038_create_invoice_numbering_series_transitions.sql');
+  assert.deepEqual(sourceManifest, targetBefore.slice(0, 38));
+  assert.deepEqual(readMigrationManifest(targetMigrations), targetBefore);
   assert.equal(
     await readFile(
       join(sourceStage, W6B2_PRIVATE_PROOF_PACKAGE_MARKER_FILE),
@@ -105,3 +108,11 @@ test('rejects unsupported fixture release baselines and package kinds', () => {
     /W6B2_PACKAGE_REQUEST_INVALID/u,
   );
 });
+
+async function copyMigrationStage(stage, repositoryMigrations) {
+  const database = join(stage, 'dist', 'database');
+  const migrations = join(database, 'migrations');
+  await mkdir(database, { recursive: true });
+  await cp(repositoryMigrations, migrations, { recursive: true });
+  return migrations;
+}

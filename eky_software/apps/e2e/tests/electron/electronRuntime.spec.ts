@@ -75,6 +75,7 @@ test('DESK-RUNTIME-001 starts an isolated Electron runtime', async ({
     exposedDesktopKeys: [
       'cancelLocalUpdate',
       'chooseInvoicePdfArchiveDirectory',
+      'configureWorkReportDesktopOAuth',
       'confirmLocalUpdate',
       'createEmptyWorkspace',
       'createEncryptedProfileBackup',
@@ -91,16 +92,29 @@ test('DESK-RUNTIME-001 starts an isolated Electron runtime', async ({
       'importWorkspaceBackupAsNew',
       'inspectEncryptedProfileBackup',
       'onOperationalLogFailure',
+      'onWorkReportPrepareLeave',
       'openInvoicePdf',
       'openInvoicePdfArchiveDirectory',
       'openOperationalLogFolder',
+      'openWorkReportOwnerSetup',
+      'openWorkReportPdf',
+      'readWorkReportViewContext',
       'renameWorkspace',
       'replaceActiveWorkspaceFromBackup',
       'retryPendingInvoicePdfArchiveTasks',
+      'saveWorkReportPdf',
       'selectLocalUpdate',
       'switchWorkspace',
     ],
   });
+  // The development runtime has no admitted Windows pilot build pin.
+  const setup = await e2eElectron.page.evaluate(() =>
+    (window as typeof window & { ekyDesktop: { configureWorkReportDesktopOAuth(): Promise<unknown> } })
+      .ekyDesktop.configureWorkReportDesktopOAuth());
+  expect(setup).toBe('setupUnavailable');
+  await e2eElectron.page.getByRole('button', { name: 'Oma yritys', exact: true }).click();
+  await e2eElectron.page.getByRole('button', { name: 'Avaa yritysparin vahvistus' }).click();
+  await expect(e2eElectron.page.getByText('Yritysparin vahvistus ei ole käytettävissä tässä työtilassa.', { exact: true })).toBeVisible();
 });
 
 test('DESK-RUNTIME-002 @critical identifies the approved Electron 44 runtime', async ({
@@ -128,7 +142,7 @@ test('DESK-RUNTIME-002 @critical identifies the approved Electron 44 runtime', a
   expect(diagnosticsResponse.status()).toBe(200);
   await expect(diagnosticsResponse.json()).resolves.toEqual(
     expect.objectContaining({
-      appliedMigrationCount: 39,
+      appliedMigrationCount: 41,
       databaseHealth: 'ok',
       electronVersion: null,
       nodeVersion: 'v24.22.3',
