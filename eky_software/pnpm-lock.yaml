@@ -11,7 +11,7 @@ overrides:
   glob@14.0.6>minimatch: 11.0.8
   glob@14.0.6>path-scurry: 3.0.0
   minimatch@11.0.8>@isaacs/nonrecursive-glob-match: 1.1.0
-  faye-websocket@0.11.4>websocket-driver: 0.8.1
+  faye-websocket@0.11.4>websocket-driver: 0.8.3
   '@malept/cross-spawn-promise@2.0.0>cross-spawn': 7.1.0
   '@xmldom/xmldom': 0.9.12
   source-map-js: 1.2.2
@@ -1598,8 +1598,8 @@ packages:
     resolution: {integrity: sha512-d2JWLCivmZYTSIoge9MsgFCZrt571BikcWGYkjC1khllbTeDlGqZ2D8vD8E/lJa8WGWbb7Plm8/XJYV7IJHZZw==}
     engines: {node: '>= 8'}
 
-  websocket-driver@0.8.1:
-    resolution: {integrity: sha512-Pp2Dio/XE6xCI5if9noFTRpnFsHI6g/bC2IPzKWWtjHodk9v8v8xOHE/XQl64fLiNuJlDSK7gsFdVB+W08Z7Zw==}
+  websocket-driver@0.8.3:
+    resolution: {integrity: sha512-p8+UX0d2H+gKfbaHOhr201sNQ/+vmkCULSGqRJp5pOxzOG8KKGnbuzqDuhoPqnKNC/vgM1c0COdMKSTjasDNpA==}
     engines: {node: '>=0.10.0'}
 
   websocket-extensions@0.2.0:
@@ -2330,7 +2330,7 @@ snapshots:
 
   faye-websocket@0.11.4:
     dependencies:
-      websocket-driver: 0.8.1
+      websocket-driver: 0.8.3
 
   fdir@6.5.0(picomatch@4.0.5):
     optionalDependencies:
@@ -3154,7 +3154,7 @@ snapshots:
 
   web-streams-polyfill@3.3.3: {}
 
-  websocket-driver@0.8.1:
+  websocket-driver@0.8.3:
     dependencies:
       http-parser-js: 0.5.10
       safe-buffer: 5.2.1
