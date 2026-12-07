@@ -7,7 +7,7 @@ import { createWorkReportEditor, type WorkReportEditor } from '../hooks/workRepo
 import { editorLimits, validEditorText } from '../hooks/workReportEditorForm.js';
 import { useWorkReportRead, type WorkReportRead } from '../hooks/useWorkReportRead.js';
 import type { OpenWorkReportPdf, SaveWorkReportPdf } from '../workReportPdf.js';
-import { WorkReportContentView, WorkReportMessage, WorkReportReceivedTimes } from './WorkReportContentView.js';
+import { WorkReportContentView, WorkReportMessage, WorkReportReceiptDetails } from './WorkReportContentView.js';
 import { WorkReportEditorFields, WorkReportFieldInput } from './WorkReportEditorFields.js';
 import { WorkReportPdfActions, WorkReportPdfFeedback } from './WorkReportPdfControls.js';
 import { WorkReportSaveFeedback } from './WorkReportSaveFeedback.js';
@@ -162,7 +162,7 @@ function ActiveWorkReport({ api, context, onContextChanged, onBack, reportId, re
             handlingState.revision !== report.handlingState.revision) ? <p role="status">{copy.saved}</p> : null}
         <dl className={styles.metadata}>
           <div><dt>{labels.handlingState}</dt><dd>{labels.states[handlingState.confirmed]}</dd></div>
-          <WorkReportReceivedTimes {...report.received} />
+          <WorkReportReceiptDetails reportId={report.reportId} {...report.received} />
         </dl>
         {canManage && !editing ? <div className={styles.actions}>
           <button className="secondary-action" type="button" disabled={locked || stale || handlingState.phase !== 'clean'}
@@ -218,7 +218,7 @@ function WorkReportOriginal({ api, context, onContextChanged, onBack, reportId, 
       {read.status !== 'ready' ? null : (
         <>
           <h3>{read.value.report.title}</h3>
-          <dl className={styles.metadata}><WorkReportReceivedTimes {...read.value.received} /></dl>
+          <dl className={styles.metadata}><WorkReportReceiptDetails reportId={read.value.report.reportId} {...read.value.received} /></dl>
           <WorkReportContentView authorName={read.value.report.authorName ?? null} content={read.value.report} />
           <WorkReportMessage title={labels.officeMessage} text={read.value.report.officeMessage} empty={labels.noMessage} />
         </>

@@ -15,7 +15,7 @@ const received = '2026-11-25T09:00:00.123456Z';
 const page = Buffer.from(JSON.stringify({ responseVersion: 1, source: { environmentId: source.environmentId, cloudCompanyId: source.cloudCompanyId },
   items: [{ report, receipt: { submittedByUid: 'synthetic-worker', cloudReceivedAt: received } }], nextCursor: null }));
 
-function runtimeFixture() {
+function runtimeFixture(openFailure?: 'WR_FETCH_RESPONSE_INVALID' | 'WR_FETCH_AUTH_REQUIRED') {
   const root = mkdtempSync(join(tmpdir(), 'eky-fetch-runtime-'));
   const workspaceId = randomUUID();
   const bindingRevision = randomUUID();
@@ -42,6 +42,7 @@ function runtimeFixture() {
     let identity: { companyId: string; profileId: string };
     server = await startServer({ hostname: '127.0.0.1', port: 0, runtimeTrust: { mode: 'localSession', sessionSecret: session }, appOptions: {
       profileMaintenanceState: maintenance,
+      ...(openFailure ? { operationalLogsRoot: join(root, 'logs') } : {}),
       databaseFilePath: join(root, 'workspace.sqlite'), invoiceDocumentStorageRoot: join(root, 'documents'),
       operationalIdentity: { runtimeInstanceId: generationId, buildRevision: 'development', appVersion: '0.0.0' },
       registerWorkReportWorkspaceIdentity(value) { identity = value; },
@@ -53,7 +54,7 @@ function runtimeFixture() {
         ? { bindingRevision, revision: grantRevision, ...(expected?.revision === grantRevision && expected.bindingRevision === bindingRevision ? { releaseWrite } : {}) }
         : undefined;
       },
-      openDesktopWorkReportOffice: async () => ({
+      openDesktopWorkReportOffice: async () => openFailure ? { openFailure } : ({
         runtime: { workspaceId, generationId }, readFailure: () => undefined, close() {},
         readCurrentOfficeScope: (_cursor, signal) => ({
           runtime: { workspaceId, generationId },
@@ -254,4 +255,50 @@ it('waits during shutdown for the owned page operation and prevents a late page 
   expect(list.workReportPage.totalCount).toBe(0);
   expect(f.releaseWrite).not.toHaveBeenCalled();
   expect(f.readPage).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ['WR_FETCH_RESPONSE_INVALID', 'workReportFetch.failed'],
+  ['WR_FETCH_AUTH_REQUIRED', 'workReportFetch.interrupted'],
+] as const)('reports a classified office open failure once through the diagnostics endpoint: %s', async (reason, eventName) => {
+  const f = runtimeFixture(reason);
+  await f.boot();
+  const operationId = randomUUID();
+  const permit = await f.request(f.fetchPath + '/start-permit', 'POST', { operationId });
+  expect(permit.status).toBe(200);
+  const input = await permit.json();
+  expect((await f.request(f.fetchPath, 'POST', input)).status).toBe(202);
+  await vi.waitFor(async () => {
+    const status = await f.request(f.fetchPath + '/' + operationId);
+    expect(status.status).toBe(200);
+    expect(await status.json()).toMatchObject({ state: 'failed', reasonCode: reason, newReportCount: 0 });
+  });
+  expect((await f.request(f.fetchPath, 'POST', input)).status).toBe(200);
+  let path = '/diagnostics/events?limit=100';
+  let diagnosticEvents: { eventName: string; correlationId?: string }[] = [];
+  await vi.waitFor(async () => {
+    const response = await f.request(path);
+    expect(response.status).toBe(200);
+    const page = await response.json();
+    if (page.state === 'scanning') path = '/diagnostics/events?cursor=' + encodeURIComponent(page.cursor);
+    expect(page.state).toBe('ready');
+    diagnosticEvents = page.diagnosticEvents;
+  });
+  const events = diagnosticEvents.filter((event: { eventName: string }) => event.eventName === eventName);
+  expect(events).toHaveLength(1);
+  expect(events[0]).toMatchObject({ stage: 'cloudSession', errorCode: reason, primaryReasonCode: reason,
+    sideEffectState: 'none', correlationId: expect.any(String) });
+  expect(events[0]?.correlationId).not.toBe(operationId);
+  expect(JSON.stringify(events)).not.toContain(operationId);
+  const supportResponse = await f.request('/diagnostics/support-bundle-data');
+  expect(supportResponse.status).toBe(200);
+  const support = await supportResponse.json();
+  const exported = support.diagnosticEvents.filter((row: { eventName: string }) => row.eventName === eventName);
+  expect(exported).toHaveLength(1);
+  expect(exported[0]).toMatchObject({ stage: 'cloudSession', errorCode: reason, primaryReasonCode: reason });
+  expect(exported[0]).not.toHaveProperty('correlationId');
+  expect(exported[0]).not.toHaveProperty('runtimeInstanceId');
+  expect(support.incidentSummaries.some((row: { eventName: string }) => row.eventName === eventName)).toBe(false);
+  expect(f.readPage).not.toHaveBeenCalled();
+  expect(f.releaseWrite).not.toHaveBeenCalled();
 });

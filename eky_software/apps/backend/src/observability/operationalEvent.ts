@@ -22,6 +22,27 @@ export const workReportReceiptRetentionErrorCodes = [
   'WR_RECEIPT_RETENTION_FAILED',
 ] as const;
 
+export const workReportFetchOpenInterruptedReasons = [
+  'WR_FETCH_AUTH_REQUIRED', 'WR_FETCH_ACCESS_DENIED', 'WR_FETCH_NETWORK_FAILED',
+  'WR_FETCH_PAGE_TIMEOUT', 'WR_FETCH_RATE_LIMITED', 'WR_FETCH_SERVICE_UNAVAILABLE',
+  'WR_FETCH_VERSION_UNSUPPORTED',
+] as const;
+export const workReportFetchOpenFailedReasons = [
+  'WR_FETCH_SOURCE_MISMATCH', 'WR_FETCH_RESPONSE_INVALID', 'WR_FETCH_INTERNAL_ERROR',
+] as const;
+
+export type WorkReportFetchOpenInterruptedReason = typeof workReportFetchOpenInterruptedReasons[number];
+export type WorkReportFetchOpenFailedReason = typeof workReportFetchOpenFailedReasons[number];
+
+interface WorkReportFetchOpenFailureFields<Reason extends string> {
+  correlationId: string;
+  durationMs: number;
+  errorCode: Reason;
+  primaryReasonCode: Reason;
+  sideEffectState: 'none';
+  stage: 'cloudSession';
+}
+
 export interface BackendOperationalEventPayloadMap {
   'backend.starting': Record<never, never>;
   'backend.started': { durationMs?: number };
@@ -78,6 +99,10 @@ export interface BackendOperationalEventPayloadMap {
   };
   'businessAudit.retentionFailed': FailureFields;
   'workReportReceipt.retentionDeferred': { errorCode: string };
+  'workReportFetch.interrupted': WorkReportFetchOpenFailureFields<WorkReportFetchOpenInterruptedReason>;
+  'workReportFetch.failed': WorkReportFetchOpenFailureFields<WorkReportFetchOpenFailedReason> & {
+    completionErrorCode: null;
+  };
   'supportBundle.creationStarted': { correlationId: string };
   'supportBundle.creationCompleted': {
     correlationId: string;
@@ -160,11 +185,20 @@ interface SmtpTransportFailureFields {
 export type BackendOperationalEventName =
   keyof BackendOperationalEventPayloadMap;
 
-export type BackendOperationalEventInput = {
-  [Name in BackendOperationalEventName]: Readonly<
-    { eventName: Name } & BackendOperationalEventPayloadMap[Name]
-  >;
-}[BackendOperationalEventName];
+// These names share one payload. The grouped input lets the caller select the
+// name at runtime without expanding every combination of its payload values.
+type InvoiceDeliveryFailureEventName =
+  | 'invoiceDelivery.finalizationFailed'
+  | 'invoiceDelivery.outcomeUnknown'
+  | 'invoiceDelivery.providerFailed';
+
+export type BackendOperationalEventInput =
+  | {
+      [Name in BackendOperationalEventName]: Readonly<
+        { eventName: Name } & BackendOperationalEventPayloadMap[Name]
+      >;
+    }[BackendOperationalEventName]
+  | Readonly<{ eventName: InvoiceDeliveryFailureEventName } & EntityFailureFields>;
 
 export interface BackendOperationalEventCore extends OperationalRuntimeIdentity {
   category: string;
@@ -195,6 +229,11 @@ export interface BackendOperationalEventSpec {
   outcome: OperationalEventOutcome;
   payloadFields: readonly string[];
 }
+
+const workReportFetchInterruptedFields = [
+  'correlationId', 'durationMs', 'errorCode', 'primaryReasonCode', 'sideEffectState', 'stage',
+] as const;
+const workReportFetchFailedFields = [...workReportFetchInterruptedFields, 'completionErrorCode'] as const;
 
 const failureFields = [
   'correlationId',
@@ -421,6 +460,8 @@ export const backendOperationalEventSpecs = Object.freeze({
     failureFields,
   ),
   'workReportReceipt.retentionDeferred': spec('database', 'warn', 'blocked', ['errorCode']),
+  'workReportFetch.interrupted': spec('workReportFetch', 'warn', 'failure', workReportFetchInterruptedFields),
+  'workReportFetch.failed': spec('workReportFetch', 'error', 'failure', workReportFetchFailedFields),
   'supportBundle.creationStarted': spec('supportBundle', 'info', 'success', [
     'correlationId',
   ]),
@@ -524,6 +565,8 @@ export const backendRequiredPayloadFields = Object.freeze({
   'businessAudit.retentionCompleted': ['deletedEventCount'],
   'businessAudit.retentionFailed': ['errorCode'],
   'workReportReceipt.retentionDeferred': ['errorCode'],
+  'workReportFetch.interrupted': workReportFetchInterruptedFields,
+  'workReportFetch.failed': workReportFetchFailedFields,
   'supportBundle.creationStarted': ['correlationId'],
   'supportBundle.creationCompleted': ['correlationId'],
   'supportBundle.creationFailed': ['errorCode'],

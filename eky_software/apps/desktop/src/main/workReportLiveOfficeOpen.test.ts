@@ -55,6 +55,26 @@ it('checks the originating document again after the asynchronous membership chec
   expect(await f.open(f.document)).toBeUndefined();
 });
 
+it('discards a session retrieval error after the local grant changes', async () => {
+  const f = fixture();
+  f.sessions.getOfficeSession.mockImplementationOnce(async () => {
+    f.grant.isCurrent.mockReturnValue(false);
+    throw new Error('private detail');
+  });
+  expect(await f.open(f.document)).toBeUndefined();
+  expect(f.reader.checkAccess).not.toHaveBeenCalled();
+});
+
+it('discards an invalid access response after the originating document changes', async () => {
+  const f = fixture();
+  f.reader.checkAccess.mockImplementationOnce(async () => {
+    f.accepts.mockReturnValue(false);
+    throw new WorkReportOfficeReadError('response_invalid');
+  });
+  expect(await f.open(f.document)).toBeUndefined();
+  expect(f.reader.readPage).not.toHaveBeenCalled();
+});
+
 it('retains one epoch for a refreshed token and continues background pages until the workspace changes', async () => {
   const f = fixture();
   const first = await f.open(f.document);

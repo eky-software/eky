@@ -41,6 +41,22 @@ describe('DiagnosticEventDetail', () => {
     expect(html).not.toContain('responseBody');
   });
 
+  it('shows the safe technical cause of a work report opening failure', () => {
+    const html = renderToStaticMarkup(
+      <DiagnosticEventDetail event={{
+        category: 'workReportFetch', component: 'backend',
+        completionErrorCode: null, errorCode: 'WR_FETCH_RESPONSE_INVALID',
+        eventName: 'workReportFetch.failed', id: 'backend:11111111-1111-4111-8111-111111111111',
+        level: 'error', occurredAt: '2026-07-27T10:00:00.000Z', outcome: 'failure',
+        primaryReasonCode: 'WR_FETCH_RESPONSE_INVALID', sideEffectState: 'none', stage: 'cloudSession',
+      }}/>,
+    );
+    expect(html).toContain('Ensisyy');
+    expect(html).toContain('WR_FETCH_RESPONSE_INVALID');
+    expect(html).toContain('cloudSession');
+    expect(html).toContain('Ei lisävirhettä');
+  });
+
   it('omits optional context that is not available', () => {
     const html = renderToStaticMarkup(
       <DiagnosticEventDetail

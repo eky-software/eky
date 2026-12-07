@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { createWorkReportPdfExport } from './workReportPdfExport.js';
@@ -54,6 +55,40 @@ it.each([
   ['saved\n', 0, null, false, 'unknown'], ['output not part of the protocol\n', 0, null, true, 'unknown'],
 ] as const)('maps a native result from exactly one line and actual exit (%j, %j, %j, %j)', (line, code, signal, delivered, expected) => {
   expect(readWorkReportPdfExportOutcome(Buffer.from(line), code, signal, delivered)).toBe(expected);
+});
+
+it('reads the current archive for each dialog and publishes only to the chosen destination', async () => {
+  const directory = join('archive', id);
+  const readDefaultDirectory = vi.fn<() => Promise<string | null>>()
+    .mockResolvedValueOnce(directory).mockResolvedValueOnce(null).mockRejectedValueOnce(new Error('archive unavailable'));
+  const selectTarget = vi.fn<() => Promise<string | undefined>>()
+    .mockResolvedValueOnce(destination).mockResolvedValue(undefined);
+  const publish = vi.fn(async () => 'saved' as const);
+  const exporter = createWorkReportPdfExport({ readDefaultDirectory, selectTarget, publish });
+  const current = () => ({ bytes, defaultFileName: defaultName, isCurrent: () => true });
+
+  expect(await exporter.save(current, defaultName)).toMatchObject({ status: 'saved' });
+  expect(await exporter.save(current, defaultName)).toMatchObject({ status: 'cancelled' });
+  expect(await exporter.save(current, defaultName)).toMatchObject({ status: 'cancelled' });
+  expect(selectTarget).toHaveBeenNthCalledWith(3, defaultName);
+  expect(selectTarget).toHaveBeenNthCalledWith(1, join(directory, defaultName));
+  expect(selectTarget).toHaveBeenNthCalledWith(2, defaultName);
+  expect(publish).toHaveBeenCalledExactlyOnceWith(destination, bytes);
+});
+
+it('discards the archive lookup when the workspace changes before the dialog opens', async () => {
+  const lookup = pending<string | null>();
+  const selectTarget = vi.fn();
+  const publish = vi.fn();
+  const exporter = createWorkReportPdfExport({ readDefaultDirectory: () => lookup.task, selectTarget, publish });
+  const saving = exporter.save(() => ({ bytes, defaultFileName: defaultName, isCurrent: () => true }), defaultName);
+  await Promise.resolve();
+  exporter.cancelDialog();
+  expect(await saving).toMatchObject({ status: 'cancelled' });
+  lookup.resolve('old-archive');
+  await lookup.task;
+  expect(selectTarget).not.toHaveBeenCalled();
+  expect(publish).not.toHaveBeenCalled();
 });
 
 it('releases the caller on context loss before publication but discards the late dialog until it settles', async () => {

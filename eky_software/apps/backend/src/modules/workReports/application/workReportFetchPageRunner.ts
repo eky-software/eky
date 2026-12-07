@@ -9,7 +9,8 @@ interface OfficeOperation {
     status: 'acceptedPage'; nextCursor: string | null;
   } | { status: 'rejectedPage'; failure: { stage: string; reasonCode: WorkReportFetchReason } }>;
 }
-type Open = (run: WorkReportFetchRun, authority: WorkReportFetchAuthority, firstPageSignal: AbortSignal) => Promise<OfficeOperation | undefined>;
+type Open = (run: WorkReportFetchRun, authority: WorkReportFetchAuthority, firstPageSignal: AbortSignal) =>
+  Promise<OfficeOperation | Readonly<{ openFailure: WorkReportFetchReason }> | undefined>;
 
 export function createWorkReportFetchPageRunner(open: Open) {
   return async (run: WorkReportFetchRun, authority: WorkReportFetchAuthority) => {
@@ -35,12 +36,22 @@ export function createWorkReportFetchPageRunner(open: Open) {
         if (pages >= 400) { run.stop('WR_FETCH_REQUEST_LIMIT'); return; }
         const deadline = new AbortController();
         const end = performance.now() + 30_000;
-        const expire = () => { run.stop('WR_FETCH_PAGE_TIMEOUT'); deadline.abort(); };
+        const expire = () => {
+          run.stop('WR_FETCH_PAGE_TIMEOUT', op ? undefined : 'cloudSession');
+          deadline.abort();
+        };
         const timer = setTimeout(expire, 30_000);
         const signal = AbortSignal.any([run.signal, deadline.signal]);
         const received = () => { clearTimeout(timer); if (performance.now() >= end) expire(); };
         try {
-          op ??= await open(run, authority, signal);
+          if (!op) {
+            const opened = await open(run, authority, signal);
+            if (opened && 'openFailure' in opened) {
+              if (run.isCurrent()) run.stop(opened.openFailure, 'cloudSession');
+              return;
+            }
+            op = opened;
+          }
           if (!run.isCurrent()) return;
           if (!op) { run.stop('WR_FETCH_ACCESS_DENIED'); return; }
           pages++;

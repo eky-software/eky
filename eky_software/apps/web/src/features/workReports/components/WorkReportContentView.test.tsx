@@ -2,9 +2,19 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import { uiText } from '../../../i18n/fi.js';
-import { WorkReportContentView, WorkReportMessage } from './WorkReportContentView.js';
+import { WorkReportContentView, WorkReportMessage, WorkReportReceiptDetails } from './WorkReportContentView.js';
 
 describe('Work Reports read-only content', () => {
+  it('shows the full report identifier as selectable text alongside the receipt times', () => {
+    const reportId = 'c91d31f0-81d1-4462-b5ec-54417b2f3c93';
+    const html = renderToStaticMarkup(<dl>
+      <WorkReportReceiptDetails reportId={reportId} cloudReceivedAt="2026-01-15T10:00:00Z"
+        localImportedAt="2026-01-15T11:00:00Z" />
+    </dl>);
+    expect(html).toContain('<dt>Raportin tunniste</dt>');
+    expect(html).toContain(`>${reportId}</dd>`);
+  });
+
   it('renders a message-only report without empty tables or invented hours and escapes its text', () => {
     const html = renderToStaticMarkup(
       <>

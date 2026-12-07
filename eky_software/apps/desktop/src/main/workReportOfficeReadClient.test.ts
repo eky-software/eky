@@ -102,6 +102,13 @@ it.each([
   await expect(fixture().access()).rejects.toMatchObject({ code: 'response_invalid', message: 'response_invalid' });
   expect(https.request).toHaveBeenCalledTimes(1);
 });
+it('treats a non-JSON platform 401 on the access check as an invalid response', async () => {
+  status = 401;
+  extraHeaders = { 'content-type': ['text/html'] };
+  chunks = [Buffer.from('<p>private platform response</p>')];
+  await expect(fixture().access()).rejects.toMatchObject({ code: 'response_invalid', message: 'response_invalid' });
+  expect(https.request).toHaveBeenCalledTimes(1);
+});
 it.each(['garbled', 'type', 'encoding', 'duplicate', 'length', 'cache'])('rejects invalid transport or JSON %s', async kind => {
   if (kind === 'garbled') chunks = [Buffer.from([0xff])];
   if (kind === 'type') extraHeaders = { 'content-type': ['text/html'] };

@@ -52,7 +52,7 @@ export type OpenDesktopWorkReportOffice = (operationId: string, signal: AbortSig
   readCurrentOfficeScope(cursor: string | null, pageSignal: AbortSignal): WorkReportReceptionScope | undefined;
   readFailure(): string | undefined;
   close(): void;
-} | undefined>;
+} | Readonly<{ openFailure: string }> | undefined>;
 
 export interface WorkReportFetchSnapshot extends WorkspaceRuntime {
   readonly viewRevision: string;

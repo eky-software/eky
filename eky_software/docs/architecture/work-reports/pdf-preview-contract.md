@@ -206,6 +206,12 @@ tiedostona**. Main ehdottaa reportId:stä ja omasta turvallisesti muotoillusta
 PDF-hetkestä johdettua .pdf-nimeä. Raportin otsikko/nimi ei määrää polkua.
 Renderer ei toimita natiivikohdetta tai korvausparametria.
 
+Oletuskansio on sama yrityskohtainen kansio, jonka aktiivisen työtilan
+**Oma yritys → Paikallinen arkisto → Avaa kansio** avaa. Main hakee asetuksen jokaisella
+tallennuskerralla. Jos arkistoa ei ole asetettu tai kansio ei ole käytettävissä,
+valintaikkuna ehdottaa pelkkää tiedostonimeä. Käyttäjä voi vaihtaa kansiota
+ja vahvistaa tallennuksen valintaikkunassa.
+
 Dialogin peruminen ennen julkaisua palauttaa cancelled.
 Olemassa oleva kohde palauttaa turvallisen **Valitse toinen tiedostonimi**
 -palautteen. Dialogin mahdollinen oma korvausvahvistus ei muuta

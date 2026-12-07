@@ -6,8 +6,11 @@ import type { WorkspaceId } from '../workspaces/registry/workspaceRegistryTypes.
 import { requireInvoicePdfArchiveDirectoryPath } from './invoicePdfArchivePaths.js';
 import { InvoicePdfArchiveError } from './invoicePdfArchiveTypes.js';
 
+export type ArchiveDirectoryMode = 'ensure' | 'existing';
+
 export type ResolveInvoicePdfArchiveDirectory = (
   configuredArchiveRoot: string,
+  mode?: ArchiveDirectoryMode,
 ) => Promise<string>;
 
 export function createWorkspaceInvoicePdfArchiveDirectoryResolver(
@@ -15,7 +18,7 @@ export function createWorkspaceInvoicePdfArchiveDirectoryResolver(
 ): ResolveInvoicePdfArchiveDirectory {
   const validatedWorkspaceId = validateWorkspaceId(workspaceId);
 
-  return async (configuredArchiveRoot) => {
+  return async (configuredArchiveRoot, mode = 'ensure') => {
     try {
       const validatedRoot = requireInvoicePdfArchiveDirectoryPath(
         configuredArchiveRoot,
@@ -30,11 +33,13 @@ export function createWorkspaceInvoicePdfArchiveDirectoryResolver(
       if (!isDirectChild(canonicalRoot, workspaceDirectory)) {
         throw new Error('invalid workspace archive directory');
       }
-      await mkdir(workspaceDirectory, { mode: 0o700 }).catch((error) => {
-        if (!isNodeError(error) || error.code !== 'EEXIST') throw error;
-      });
-      if (process.platform !== 'win32') {
-        await chmod(workspaceDirectory, 0o700);
+      if (mode === 'ensure') {
+        await mkdir(workspaceDirectory, { mode: 0o700 }).catch((error) => {
+          if (!isNodeError(error) || error.code !== 'EEXIST') throw error;
+        });
+        if (process.platform !== 'win32') {
+          await chmod(workspaceDirectory, 0o700);
+        }
       }
 
       const metadata = await lstat(workspaceDirectory);

@@ -23,6 +23,7 @@ export interface DiagnosticEventItem {
   buildRevision?: string;
   category: string;
   cipherName?: string;
+  completionErrorCode?: null;
   component: DiagnosticEventComponent;
   correlationId?: string;
   durationMs?: number;
@@ -35,6 +36,7 @@ export interface DiagnosticEventItem {
   operationId?: string;
   outcome: DiagnosticEventOutcome;
   peerCertificateFingerprint256?: string;
+  primaryReasonCode?: string;
   recoveryPointKind?: DiagnosticRecoveryPointKind;
   retryable?: boolean;
   runtimeInstanceId?: string;

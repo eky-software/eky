@@ -111,3 +111,27 @@ describe('owned work report fetch lifetime', () => {
     expect(JSON.stringify(snapshot)).not.toContain('private-value');
   });
 });
+
+it('retains the first open failure and waits for the runner before best-effort diagnostics', async () => {
+  const reported = vi.fn(() => { throw new Error('test logger is unavailable'); });
+  const first = deferred<void>();
+  const end = deferred<void>();
+  let time = 0;
+  const operations = createWorkReportFetchOperations(async run => {
+    run.stop('WR_FETCH_RESPONSE_INVALID', 'cloudSession');
+    first.resolve();
+    await end.promise;
+    run.stop('WR_FETCH_AUTH_REQUIRED', 'cloudSession');
+  }, () => time, reported);
+  const id = randomUUID();
+  operations.register(scope, id);
+  await first.promise;
+  expect(operations.read(scope, id).state).toBe('stopping');
+  expect(reported).not.toHaveBeenCalled();
+  time = 12.75;
+  end.resolve();
+  await setImmediate();
+  expect(operations.read(scope, id)).toMatchObject({ state: 'failed', reasonCode: 'WR_FETCH_RESPONSE_INVALID' });
+  expect(reported).toHaveBeenCalledExactlyOnceWith('WR_FETCH_RESPONSE_INVALID', expect.any(String), 12);
+  await operations.close();
+});

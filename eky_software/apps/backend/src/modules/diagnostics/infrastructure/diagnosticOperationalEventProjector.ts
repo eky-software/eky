@@ -324,6 +324,9 @@ function projectBackendEvent(
 ): DiagnosticEventItem {
   return {
     ...projectSafeTechnicalContext(event, event.eventName),
+    ...(event.eventName === 'workReportFetch.interrupted' || event.eventName === 'workReportFetch.failed'
+      ? { primaryReasonCode: event.primaryReasonCode } : {}),
+    ...(event.eventName === 'workReportFetch.failed' ? { completionErrorCode: event.completionErrorCode } : {}),
     category: event.category,
     component: 'backend',
     errorCode: readErrorCode(event),

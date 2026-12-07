@@ -9,7 +9,8 @@ const labels = uiText.workReports;
 const amount = new Intl.NumberFormat('fi-FI', { maximumFractionDigits: 2 });
 type Material = NonNullable<WorkReportContent['entries'][number]['materials']>[number];
 
-export function WorkReportReceivedTimes({ cloudReceivedAt, localImportedAt }: {
+export function WorkReportReceiptDetails({ reportId, cloudReceivedAt, localImportedAt }: {
+  reportId: string;
   cloudReceivedAt: string;
   localImportedAt: string;
 }): React.JSX.Element {
@@ -17,6 +18,7 @@ export function WorkReportReceivedTimes({ cloudReceivedAt, localImportedAt }: {
     <>
       <div><dt>{labels.cloudReceipt}</dt><dd><WorkReportTime value={cloudReceivedAt} /></dd></div>
       <div><dt>{labels.localImport}</dt><dd><WorkReportTime value={localImportedAt} /></dd></div>
+      <div><dt>{labels.reportId}</dt><dd className={styles.reportId}>{reportId}</dd></div>
     </>
   );
 }

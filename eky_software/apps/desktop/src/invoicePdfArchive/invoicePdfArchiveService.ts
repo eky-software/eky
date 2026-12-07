@@ -13,7 +13,7 @@ import {
   type InvoicePdfArchiveStatus,
   type InvoicePdfArchiveTask,
 } from './invoicePdfArchiveTypes.js';
-import type { ResolveInvoicePdfArchiveDirectory } from './workspaceInvoicePdfArchiveDirectory.js';
+import type { ArchiveDirectoryMode, ResolveInvoicePdfArchiveDirectory } from './workspaceInvoicePdfArchiveDirectory.js';
 
 const maximumAutomaticRetryTasks = 10;
 export const archiveDrainMilliseconds = 5_000;
@@ -112,14 +112,14 @@ export class InvoicePdfArchiveService {
     });
   }
 
-  async getOpenDirectoryPath(): Promise<string | null> {
+  async getOpenDirectoryPath(mode: ArchiveDirectoryMode = 'ensure'): Promise<string | null> {
     return this.runExclusive(async () => {
       try {
         const configuredRoot =
           (await this.dependencies.configStore.read())?.directoryPath ?? null;
         return configuredRoot === null
           ? null
-          : await this.resolveArchiveDirectory(configuredRoot);
+          : await this.resolveArchiveDirectory(configuredRoot, mode);
       } catch (error) {
         this.observeFailure(error);
         return null;
@@ -252,8 +252,8 @@ export class InvoicePdfArchiveService {
     return this.dependencies.now?.() ?? new Date();
   }
 
-  private resolveArchiveDirectory(directoryPath: string): Promise<string> {
-    return this.dependencies.resolveArchiveDirectory?.(directoryPath) ??
+  private resolveArchiveDirectory(directoryPath: string, mode: ArchiveDirectoryMode = 'ensure'): Promise<string> {
+    return this.dependencies.resolveArchiveDirectory?.(directoryPath, mode) ??
       Promise.resolve(directoryPath);
   }
 

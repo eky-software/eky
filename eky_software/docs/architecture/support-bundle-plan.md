@@ -503,6 +503,12 @@ pakettiin; `.ekysupport`-lukuyhteensopivuus säilyy ilman uudelleenkirjoitusta.
   virhekoodilla, vaiheella, outcome-arvolla, retryable- ja
   side-effect-tilalla; ei lasku-, dokumentti-, toimitus-, yritys- tai
   polkutunnisteita
+- `workReportFetch.interrupted` ja `workReportFetch.failed` vain
+  [pilvi-istunnon avauksen](r0-observability-event-catalog.md#työraporttihaun-pilvi-istunnon-avaus)
+  vaihe-, syy-, lisäsyy-, kesto- ja sivuvaikutustiedoilla sekä build-kontekstilla.
+  Tapahtumarivin projektiotunniste säilyy deduplikointia varten. Haku-,
+  korrelaatio- ja runtime-tunnisteet eivät kuulu tapahtumaprojektioon.
+  Electron main ja paikallinen tarkastin validoivat tämän kenttäjoukon uudelleen.
 - SHA-256-checksum jokaiselle dataosiolle
 
 Tukipakettia varten on oma reader, joka lukee vain warning/error- ja

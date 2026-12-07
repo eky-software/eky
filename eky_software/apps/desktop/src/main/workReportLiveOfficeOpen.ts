@@ -36,7 +36,17 @@ export function createWorkReportLiveOfficeOpen(options: Options): OpenMainOffice
         now.generationId === ready.generationId && sameWorkReportWorkspace(now, ready) &&
         binding?.isCurrent() === true && grant?.isCurrent() === true;
     }
-    const lease = await options.sessions.getOfficeSession();
+    const openingLocalCurrent = () => localCurrent() && options.acceptsOpeningDocument(document);
+    function failIfOpeningCurrent(error: unknown): undefined {
+      if (openingLocalCurrent()) throw error;
+      return undefined;
+    }
+    let lease;
+    try {
+      lease = await options.sessions.getOfficeSession();
+    } catch (error) {
+      return failIfOpeningCurrent(error);
+    }
     const signal = AbortSignal.any([operationSignal, options.signal, lease.signal]);
     const isCurrent = () => !signal.aborted && localCurrent() && lease.isCurrent();
     const openingCurrent = () => isCurrent() && options.acceptsOpeningDocument(document);
@@ -46,11 +56,18 @@ export function createWorkReportLiveOfficeOpen(options: Options): OpenMainOffice
     try {
       officeAccess = await options.reader.checkAccess(lease, { signal, isCurrent: openingCurrent });
     } catch (error) {
+      const wasCurrent = openingCurrent();
+      let failure: unknown = error;
       if (isCurrent() && error instanceof WorkReportOfficeReadError &&
           (error.code === 'session_revoked' || error.code === 'user_disabled' || error.code === 'user_unavailable')) {
-        await options.sessions.rejectSession(lease, error.code);
+        try {
+          await options.sessions.rejectSession(lease, error.code);
+        } catch (sessionFailure) {
+          failure = sessionFailure;
+        }
       }
-      throw error;
+      if (!wasCurrent) return undefined;
+      return failIfOpeningCurrent(failure);
     }
     if (!openingCurrent()) return undefined;
     let generationId = sessionEpochs.get(lease.signal);

@@ -427,7 +427,10 @@ function validateDocument(value) {
     !isOperationalSummary(value.operationalSummary) ||
     !isRuntimeSummary(value.runtimeSummary) ||
     !Array.isArray(value.diagnosticEvents) ||
-    !Array.isArray(value.incidentSummaries)
+    !value.diagnosticEvents.every(isWorkReportFetchDiagnosticEvent) ||
+    !Array.isArray(value.incidentSummaries) ||
+    value.incidentSummaries.some(summary => isRecord(summary) &&
+      typeof summary.eventName === 'string' && summary.eventName.startsWith('workReportFetch.'))
   ) {
     throw new SupportBundleInspectorError(
       supportBundleInspectorErrorCodes.jsonInvalid,
@@ -448,6 +451,43 @@ function validateDocument(value) {
       supportBundleInspectorErrorCodes.checksumFailed,
     );
   }
+}
+
+// Node-only mirror of the cloudSession subset in supportBundleWorkReportFetchProjection.ts.
+function isWorkReportFetchDiagnosticEvent(value) {
+  if (!isRecord(value)) return true;
+  const { eventName } = value;
+  if (typeof eventName !== 'string' || !eventName.startsWith('workReportFetch.')) {
+    return !Object.hasOwn(value, 'primaryReasonCode') && !Object.hasOwn(value, 'completionErrorCode');
+  }
+  const interrupted = eventName === 'workReportFetch.interrupted';
+  const failed = eventName === 'workReportFetch.failed';
+  if (!interrupted && !failed) return false;
+
+  const reasons = interrupted ? [
+    'WR_FETCH_AUTH_REQUIRED', 'WR_FETCH_ACCESS_DENIED', 'WR_FETCH_NETWORK_FAILED',
+    'WR_FETCH_PAGE_TIMEOUT', 'WR_FETCH_RATE_LIMITED', 'WR_FETCH_SERVICE_UNAVAILABLE',
+    'WR_FETCH_VERSION_UNSUPPORTED',
+  ] : ['WR_FETCH_SOURCE_MISMATCH', 'WR_FETCH_RESPONSE_INVALID', 'WR_FETCH_INTERNAL_ERROR'];
+  const fields = [
+    'appVersion', 'buildRevision', 'category', 'component', 'durationMs', 'errorCode',
+    'eventName', 'id', 'level', 'occurredAt', 'outcome', 'primaryReasonCode', 'sideEffectState', 'stage',
+    ...(failed ? ['completionErrorCode'] : []),
+  ];
+  return hasOnlyKeys(value, fields) &&
+    value.component === 'backend' && value.category === 'workReportFetch' &&
+    isBoundedString(value.appVersion, 80) && /^[A-Za-z0-9.+_-]+$/.test(value.appVersion) &&
+    typeof value.buildRevision === 'string' && /^(?:[0-9a-f]{7,40}|development)$/.test(value.buildRevision) &&
+    typeof value.id === 'string' && value.id.startsWith('backend:') &&
+    technicalUuidPattern.test(value.id.slice('backend:'.length)) &&
+    typeof value.occurredAt === 'string' &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(value.occurredAt) &&
+    Number.isFinite(Date.parse(value.occurredAt)) &&
+    value.outcome === 'failure' && value.level === (interrupted ? 'warn' : 'error') &&
+    value.stage === 'cloudSession' && value.sideEffectState === 'none' &&
+    Number.isSafeInteger(value.durationMs) && value.durationMs >= 0 &&
+    value.primaryReasonCode === value.errorCode && reasons.includes(value.errorCode) &&
+    (!failed || value.completionErrorCode === null);
 }
 
 function validateDesktopOnlyDocument(value) {

@@ -39,6 +39,45 @@ function exercise(page:(index:number)=>Payload,write?: WorkReportOriginals['rece
   return {done:async()=>{await done.promise;await setImmediate();return operations.read(scope,id);},
     pages:()=>pages,cancel:()=>operations.cancel(scope,id),operations,id};
 }
+it.each([
+  [{ openFailure: 'WR_FETCH_RESPONSE_INVALID' as const }, 'WR_FETCH_RESPONSE_INVALID', 'cloudSession'],
+  [undefined, 'WR_FETCH_ACCESS_DENIED', undefined],
+] as const)('reports the existing fetch status for an open result of %j', async (openResult, reasonCode, stage) => {
+  const stop = vi.fn();
+  const runner = createWorkReportFetchPageRunner(async () => openResult);
+  const operationId = randomUUID();
+  const done = latch();
+  const operations = createWorkReportFetchOperations(async (run, authority) => {
+    try {
+      await runner({ ...run, stop(reason, phase) { stop(reason, phase); run.stop(reason, phase); } }, authority);
+    } finally { done.resolve(); }
+  });
+  operations.register(scope, operationId);
+  await done.promise;
+  await setImmediate();
+  expect(stop).toHaveBeenCalledExactlyOnceWith(reasonCode, stage);
+  expect(operations.read(scope, operationId)).toMatchObject({
+    state: 'failed', reasonCode, newReportCount: 0, duplicateReportCount: 0,
+  });
+});
+it('keeps cancellation as the first reason when an opening error arrives late', async () => {
+  const runnerStarted = latch(), releaseOpen = latch();
+  const runner = createWorkReportFetchPageRunner(async () => {
+    runnerStarted.resolve();
+    await releaseOpen.promise;
+    return { openFailure: 'WR_FETCH_RESPONSE_INVALID' };
+  });
+  const operationId = randomUUID();
+  const operations = createWorkReportFetchOperations(runner);
+  operations.register(scope, operationId);
+  await runnerStarted.promise;
+  operations.cancel(scope, operationId);
+  releaseOpen.resolve();
+  await setImmediate();
+  expect(operations.read(scope, operationId)).toMatchObject({
+    state: 'stopped', reasonCode: 'WR_FETCH_CANCELLED', newReportCount: 0, duplicateReportCount: 0,
+  });
+});
 it.each([1000,1001])('checks the extra page and respects the %i-row boundary',async n=>{
   const f=exercise(index=>{
     const start=index*20+1;
@@ -80,6 +119,44 @@ it('a timed out first page closes before any write and a late result stays disca
   await vi.advanceTimersByTimeAsync(30_001);
   released.resolve();
   expect(await f.done()).toMatchObject({state:'failed',reasonCode:'WR_FETCH_PAGE_TIMEOUT',newReportCount:0});
+});
+
+it.each(['opening', 'reading'] as const)('reports an opening timeout only while opening, with the deadline expiring during %s', async phase => {
+  vi.useFakeTimers();
+  const started = latch();
+  const release = latch();
+  const close = vi.fn();
+  const observeOpenFailure = vi.fn();
+  const runner = createWorkReportFetchPageRunner(async () => {
+    if (phase === 'opening') {
+      started.resolve();
+      await release.promise;
+    }
+    return {
+      close,
+      async receivePage() {
+        started.resolve();
+        await release.promise;
+        return { status: 'acceptedPage', nextCursor: null };
+      },
+    };
+  });
+  const operations = createWorkReportFetchOperations(runner, () => performance.now(), observeOpenFailure);
+  const id = randomUUID();
+  operations.register(scope, id);
+  await started.promise;
+  await vi.advanceTimersByTimeAsync(30_000);
+  release.resolve();
+  await setImmediate();
+  expect(operations.read(scope, id)).toMatchObject({
+    state: 'failed', reasonCode: 'WR_FETCH_PAGE_TIMEOUT', newReportCount: 0, duplicateReportCount: 0,
+  });
+  if (phase === 'opening') {
+    expect(observeOpenFailure).toHaveBeenCalledExactlyOnceWith('WR_FETCH_PAGE_TIMEOUT', expect.any(String), 30_000);
+  } else {
+    expect(observeOpenFailure).not.toHaveBeenCalled();
+  }
+  expect(close).toHaveBeenCalledOnce();
 });
 
 it('the 15 minute registration deadline spans successful short pages and stops further writes',async()=>{

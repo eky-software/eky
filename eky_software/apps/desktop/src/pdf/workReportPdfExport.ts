@@ -1,3 +1,5 @@
+import { join } from 'node:path';
+
 import type { WorkReportPdfExportOutcome } from './workReportPdfExportProcess.js';
 import type { SaveWorkReportPdfReply, WorkReportPdfExportFailure } from './workReportPdfProtocol.js';
 
@@ -14,7 +16,8 @@ interface ActivePdfExport {
 }
 
 export interface WorkReportPdfExportPorts {
-  selectTarget(defaultFileName: string): Promise<string | undefined>;
+  readDefaultDirectory?(): Promise<string | null>;
+  selectTarget(defaultPath: string): Promise<string | undefined>;
   publish(destination: string, bytes: Uint8Array): Promise<WorkReportPdfExportOutcome>;
   observeUncertain?(reason: 'savedCleanupPending' | 'unknown'): void;
 }
@@ -43,11 +46,17 @@ export function createWorkReportPdfExport(ports: WorkReportPdfExportPorts) {
     if (!getCurrent()?.isCurrent()) return workReportPdfSaveFailed('WR_PDF_HANDLE_INVALID');
     let cancel!: () => void;
     const invalidated = new Promise<typeof cancelled>(resolve => { cancel = () => resolve(cancelled); });
-    const slot = { cancel };
+    let cancelledBeforeSelection = false;
+    const slot = { cancel() { cancelledBeforeSelection = true; cancel(); } };
     dialog = slot;
     // A dialog does not own the bytes or a publication lease.
-    const answer = Promise.resolve().then(() => !closed && getCurrent()?.isCurrent()
-      ? ports.selectTarget(fileName) : undefined)
+    const canSelect = () => !closed && !cancelledBeforeSelection && getCurrent()?.isCurrent();
+    const answer = Promise.resolve().then(async () => {
+      if (!canSelect()) return undefined;
+      const directory = ports.readDefaultDirectory ? await ports.readDefaultDirectory().catch(() => null) : null;
+      if (!canSelect()) return undefined;
+      return ports.selectTarget(directory === null ? fileName : join(directory, fileName));
+    })
       .then(destination => ({ destination }), () => ({ error: true } as const))
       .finally(() => { if (dialog === slot) dialog = undefined; });
     const selected = await Promise.race([answer, invalidated]);

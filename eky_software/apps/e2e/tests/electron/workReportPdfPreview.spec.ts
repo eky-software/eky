@@ -58,8 +58,13 @@ test('DESK-WORK-REPORT-PDF-001 opens the real report PDF with pending office edi
   await openReport(page, bathroom.title);
   expect(await windowCount(electronApp)).toBe(1);
 
+  const shownReportId = page.locator('dl > div').filter({ has: page.getByText('Raportin tunniste', { exact: true }) }).getByRole('definition');
+  await expect(shownReportId).toBeVisible();
+  const visibleId = (await shownReportId.innerText()).trim();
+  expect(visibleId).toBe(bathroom.reportId);
   await pdfButton(page).click();
   const original = await readOpenedPdf();
+  expect(original.text.split('\n')).toContain('Raportin tunniste: ' + visibleId);
   expect(original.text).toContain(`Työntekijä: ${bathroom.authorName}\n${bathroom.title}`);
   expect(original.text).toContain('Versio: Alkuperäinen | Käsittelytila: Käsittelemätön');
   expect(original.text).toContain('13/01/2026 | 8 h');
@@ -69,7 +74,7 @@ test('DESK-WORK-REPORT-PDF-001 opens the real report PDF with pending office edi
 
   await page.getByRole('button', { name: 'Muokkaa', exact: true }).click();
   const hours = page.getByRole('listitem').filter({
-    has: page.getByText('Kirjaus 2 · 2026-01-13', { exact: true }),
+    has: page.locator('summary time[datetime="2026-01-13"]'),
   }).getByRole('textbox', { name: 'Tunnit', exact: true });
   const notes = page.getByRole('textbox', { name: 'Toimiston lisätiedot', exact: true });
   await expect(hours).toHaveValue('8');

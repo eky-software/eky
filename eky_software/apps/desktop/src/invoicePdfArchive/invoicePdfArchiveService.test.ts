@@ -137,6 +137,20 @@ describe('InvoicePdfArchiveService', () => {
     expect(loadDocument).toHaveBeenCalledTimes(2);
   });
 
+  it('suggests only an existing archive for this workspace and leaves a missing folder alone', async () => {
+    const workspaceId = validateWorkspaceId('33333333-3333-4333-8333-333333333333');
+    const { archiveRoot, service } = await createService({
+      resolveArchiveDirectory: createWorkspaceInvoicePdfArchiveDirectoryResolver(workspaceId),
+    });
+    const target = join(archiveRoot, workspaceId);
+    await expect(service.getOpenDirectoryPath('existing')).resolves.toBeNull();
+    await service.chooseDirectory(archiveRoot);
+    await expect(service.getOpenDirectoryPath('existing')).resolves.toBe(target);
+    await rm(target, { recursive: true });
+    await expect(service.getOpenDirectoryPath('existing')).resolves.toBeNull();
+    await expect(access(target)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
   it('stores a configured root but writes and opens only the workspace child', async () => {
     const workspaceId = validateWorkspaceId(
       '33333333-3333-4333-8333-333333333333',

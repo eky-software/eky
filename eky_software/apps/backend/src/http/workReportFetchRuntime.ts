@@ -3,7 +3,7 @@ import type { DatabaseConnection } from '../database/connection/createDatabaseCo
 import { createWorkReportFetchAuthority } from '../composition/workReportFetchAuthority.js';
 import { createConfirmedWorkReportViewReader, type ReadConfirmedWorkReportRecipient } from '../composition/workReportsComposition.js';
 import { createWorkReportFetchAdmission, type WorkReportFetchAuthority } from '../modules/workReports/application/workReportFetchAdmission.js';
-import { createWorkReportFetchOperations } from '../modules/workReports/application/workReportFetchOperations.js';
+import { createWorkReportFetchOperations, type ObserveOfficeOpenFailure } from '../modules/workReports/application/workReportFetchOperations.js';
 import { createWorkReportFetchPageRunner } from '../modules/workReports/application/workReportFetchPageRunner.js';
 import { createWorkReportFetchStartRoutes } from '../modules/workReports/http/workReportFetchStartRoutes.js';
 import type { ProfileMaintenanceState } from '../runtime/profileMaintenance/profileMaintenanceState.js';
@@ -15,7 +15,7 @@ export function createWorkReportFetchRuntime(
   db: DatabaseConnection, generationId: string, maintenance: ProfileMaintenanceState,
   recipient: ReadConfirmedWorkReportRecipient | undefined,
   options: Pick<CreateAppOptions, 'readDesktopWorkReportConfirmedView' | 'readDesktopWorkReportFetchGrant' | 'openDesktopWorkReportOffice'>,
-  reception: CreateWorkReportReception,
+  reception: CreateWorkReportReception, observeOpenFailure: ObserveOfficeOpenFailure,
 ) {
   const views = createConfirmedWorkReportViewReader(db, recipient);
   const scopes = createWorkReportFetchAuthority({
@@ -37,7 +37,7 @@ export function createWorkReportFetchRuntime(
     if (!context || !expected || !run.isCurrent()) return undefined;
     return openAdmittedWorkReportReception(context, run.operationId, firstPageSignal, reception,
       options.openDesktopWorkReportOffice, expected, { isCurrent: run.isCurrent });
-  }));
+  }), undefined, observeOpenFailure);
   const admission = createWorkReportFetchAdmission(operations);
   const routes = createWorkReportFetchStartRoutes({
     admission, operations,

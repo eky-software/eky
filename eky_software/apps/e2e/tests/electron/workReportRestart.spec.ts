@@ -169,10 +169,20 @@ test('DESK-WORK-REPORT-OFFICE-001 @recovery saves independent office edits and p
   await before.getByRole('row').filter({ hasText: report.title }).getByRole('button').click();
   await before.getByRole('button', { name: 'Muokkaa', exact: true }).click();
   const correctedEntry = (page: Page) => page.getByRole('listitem').filter({
-    has: page.getByText('Kirjaus 2 · 2026-01-13', { exact: true }),
+    has: page.locator('summary time[datetime="2026-01-13"]'),
   }).getByRole('textbox', { name: 'Tunnit', exact: true });
   await expect(correctedEntry(before)).toHaveValue('8');
   await correctedEntry(before).fill('7,25');
+  const newDay = '2026-01-15';
+  await before.getByRole('button', { name: 'Lisää kirjaus', exact: true }).click();
+  const addedEntry = before.getByRole('listitem').filter({ has: before.getByText('Kirjaus 4', { exact: true }) });
+  const calendar = addedEntry.locator('input[type=date]');
+  await expect(calendar).toBeVisible();
+  await calendar.fill(newDay);
+  const datedEntry = (page: Page) => page.getByRole('listitem').filter({ has: page.locator('summary time[datetime="2026-01-15"]') });
+  await expect(datedEntry(before).locator('summary time')).toHaveText('15.1.2026');
+  await datedEntry(before).getByRole('textbox', { name: 'Työn kuvaus', exact: true }).fill('Synteettinen kalenterikoe');
+  await datedEntry(before).getByRole('textbox', { name: 'Tunnit', exact: true }).fill('1');
   await before.getByRole('textbox', { name: 'Toimiston lisätiedot' }).fill(syntheticOfficeNote);
   await expect(before.getByRole('status').filter({ hasText: /^Tallennettu$/u })).toBeVisible();
   await before.getByRole('button', { name: 'Takaisin raporttiin', exact: true }).click();
@@ -198,6 +208,9 @@ test('DESK-WORK-REPORT-OFFICE-001 @recovery saves independent office edits and p
   await expect(page.getByRole('textbox', { name: 'Toimiston lisätiedot' })).toHaveValue(syntheticOfficeNote);
   await page.getByRole('button', { name: 'Muokkaa', exact: true }).click();
   await expect(correctedEntry(page)).toHaveValue('7,25');
+  await expect(datedEntry(page).locator('input[type=date]')).toHaveValue(newDay);
+  await expect(datedEntry(page).locator('summary time')).toHaveText('15.1.2026');
+
   await page.getByRole('button', { name: 'Takaisin raporttiin', exact: true }).click();
   await page.getByRole('button', { name: 'Näytä alkuperäinen', exact: true }).click();
   await expect(page.getByText(report.officeMessage, { exact: true })).toBeVisible();

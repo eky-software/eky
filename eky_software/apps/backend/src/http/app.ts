@@ -8,6 +8,7 @@ import {
 } from './runtimeTrust.js';
 
 import { workReportFetchMaintenanceResponse, workReportFetchPath } from '../modules/workReports/http/workReportFetchStartRoutes.js';
+import { observeWorkReportOfficeOpenFailure } from '../composition/workReportOfficeOpenFailureObserver.js';
 import { createWorkReportFetchRuntime } from './workReportFetchRuntime.js';
 import type { DatabaseConnection } from '../database/connection/createDatabaseConnection.js';
 import { readLocalRuntimeIdentity } from '../database/localRuntimeIdentityReader.js';
@@ -408,7 +409,8 @@ export async function createApp(
     });
     options.registerWorkReportReceptionRuntime?.(reception);
     fetchRuntime = createWorkReportFetchRuntime(database, operationalIdentity.runtimeInstanceId,
-      profileMaintenanceState, readConfirmedWorkReportRecipient, options, reception);
+      profileMaintenanceState, readConfirmedWorkReportRecipient, options, reception,
+      observeWorkReportOfficeOpenFailure(operationalLogger, operationalIdentity));
     options.registerWorkReportFetchShutdown?.(fetchRuntime.close);
   }
   const app = new Hono<BackendEnvironment>();

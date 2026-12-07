@@ -30,6 +30,9 @@ export function DiagnosticEventDetail({
     ),
     detail(uiText.diagnostics.operationId, event.operationId),
     detail(uiText.diagnostics.stage, event.stage),
+    detail(uiText.diagnostics.primaryReasonCode, event.primaryReasonCode),
+    detail(uiText.diagnostics.completionErrorCode,
+      event.completionErrorCode === null ? uiText.diagnostics.noCompletionError : undefined),
     detail(
       uiText.diagnostics.sideEffectState,
       event.sideEffectState === undefined

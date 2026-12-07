@@ -3727,6 +3727,7 @@ async function startDesktopCompositionRuntime({
     admission: backendRequestQuiescence,
     ...(process.platform !== 'win32' || workReportPdfExport === undefined ? {} : {
       exportPdf: {
+        readDefaultDirectory: () => invoicePdfArchiveService.getOpenDirectoryPath('existing'),
         async selectTarget(defaultPath) {
           const selected = await dependencies.showSaveDialog(mainWindow, {
             defaultPath, title: 'Tallenna PDF uutena tiedostona',
