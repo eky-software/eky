@@ -26,13 +26,19 @@ afterEach(async () => {
 });
 
 describe('runMigrations', () => {
-  it.each([false, true])('bounds observation to five phase pairs for fresh and current history (observer throws: %s)', async throws => {
+  it.each([false, true])('reports each pending ordinal around its transaction only (observer throws: %s)', async throws => {
     const directory = await createMigrationDirectory({
       '001_create_observation.sql': 'CREATE TABLE observation_probe (id TEXT PRIMARY KEY);',
       '002_alter_observation.sql': 'ALTER TABLE observation_probe ADD COLUMN value TEXT;',
     });
     const database = new Database(':memory:');
-    const observer = vi.fn(() => { if (throws) throw new Error('synthetic observer'); });
+    const commits: number[] = [];
+    const observer = vi.fn((_stage, phase, ordinal?: number) => {
+      if (phase === 'returned' && ordinal !== undefined && !database.inTransaction) {
+        commits.push(readMetadataRows(database).length);
+      }
+      if (throws) throw new Error('synthetic observer');
+    });
     try {
       for (const current of [false, true]) {
         observer.mockClear();
@@ -41,7 +47,12 @@ describe('runMigrations', () => {
           ['manifestRead', 'entered'], ['manifestRead', 'returned'],
           ['initialAttestation', 'entered'], ['initialAttestation', 'returned'],
           ['historyPreparation', 'entered'], ['historyPreparation', 'returned'],
-          ['migrationExecution', 'entered'], ['migrationExecution', 'returned'],
+          ['migrationExecution', 'entered'],
+          ...(current ? [] : [
+            ['migrationExecution', 'entered', 1], ['migrationExecution', 'returned', 1],
+            ['migrationExecution', 'entered', 2], ['migrationExecution', 'returned', 2],
+          ]),
+          ['migrationExecution', 'returned'],
           ['finalAttestation', 'entered'], ['finalAttestation', 'returned'],
         ]);
         expect(readAppliedMigrationNames(database)).toHaveLength(2);
@@ -50,6 +61,7 @@ describe('runMigrations', () => {
         if (!current) database.prepare('INSERT INTO observation_probe (id, value) VALUES (?, ?)').run('one', 'preserved');
         else expect(database.prepare('SELECT value FROM observation_probe').get()).toEqual({ value: 'preserved' });
       }
+      expect(commits).toEqual([1, 2]);
     } finally { database.close(); }
   });
 
@@ -431,8 +443,12 @@ describe('runMigrations', () => {
       observeStartup: observer,
     }).catch((error: unknown) => error);
 
-    expect(observer.mock.calls.at(-1)).toEqual(['migrationExecution', 'entered']);
-    expect(observer).toHaveBeenCalledTimes(7);
+    expect(observer.mock.calls.slice(-4)).toEqual([
+      ['migrationExecution', 'entered'],
+      ['migrationExecution', 'entered', 1], ['migrationExecution', 'returned', 1],
+      ['migrationExecution', 'entered', 2],
+    ]);
+    expect(observer).toHaveBeenCalledTimes(10);
     expect(failure).toBeInstanceOf(MigrationRunError);
     expect(failure).toMatchObject({
       completedMigrationCount: 1,

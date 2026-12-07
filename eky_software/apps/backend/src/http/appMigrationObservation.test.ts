@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import * as connections from '../database/connection/createDatabaseConnection.js';
-import { migrationStartupStages } from '../database/migration/migrationStartupObservation.js';
+import { migrationStartupStages, type MigrationStartupObserver } from '../database/migration/migrationStartupObservation.js';
+import { readMigrationManifest } from '../database/migration/migrationManifest.js';
+import { resolveMigrationsDirectory } from '../database/migration/runMigrations.js';
 import type { BackendOperationalEvent } from '../observability/operationalEvent.js';
 import { createApp } from './app.js';
 
@@ -27,7 +29,7 @@ describe('createApp migration startup observation wiring', () => {
       return database;
     });
     const events: BackendOperationalEvent[] = [];
-    const observer = vi.fn(() => { if (throws) throw new Error('synthetic observation failure'); });
+    const observer = vi.fn<MigrationStartupObserver>(() => { if (throws) throw new Error('synthetic observation failure'); });
     const app = await createApp({
       databaseFilePath: join(root, 'synthetic.sqlite'),
       migrationStartupObserver: observer,
@@ -36,9 +38,14 @@ describe('createApp migration startup observation wiring', () => {
 
     expect((await app.request('/health')).status).toBe(200);
     expect(observer.mock.calls).toEqual(migrationStartupStages.flatMap(stage => [
-      [stage, 'entered'], [stage, 'returned'],
+      [stage, 'entered'],
+      ...(stage === 'migrationExecution'
+        ? readMigrationManifest(resolveMigrationsDirectory()).flatMap((_migration, index) => [
+            [stage, 'entered', index + 1], [stage, 'returned', index + 1],
+          ])
+        : []),
+      [stage, 'returned'],
     ]));
-    expect(observer).toHaveBeenCalledTimes(14);
     expect(events.filter(event => event.eventName.startsWith('migration.')).map(event => event.eventName))
       .toEqual(['migration.started', 'migration.completed']);
     expect(JSON.stringify(events)).not.toContain('synthetic observation failure');

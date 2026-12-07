@@ -22,6 +22,7 @@ import {
   type ElectronE2eBackendFailureStage,
   type ElectronE2eBackendLogStage,
   type ElectronE2eBackendObservationStage,
+  type ElectronE2eMigrationPhase,
 } from './electronE2eBackendStatus.js';
 
 interface E2eBackendServer {
@@ -38,7 +39,7 @@ interface StartE2eBackend {
       sealCompanyEmailSecretAdmission(): void;
       deliveredInvoiceArchiveTaskSink: InvoicePdfArchiveBrokerClient;
       observeStartupLog?: (stage: ElectronE2eBackendLogStage) => void;
-      observeMigrationStartup?: (stage: string, phase: string) => void;
+      observeMigrationStartup?: (stage: string, phase: ElectronE2eMigrationPhase, ordinal?: number) => void;
       profileSnapshotStagingRoot: string;
       runtimePaths: {
         databaseFilePath: string;
@@ -203,8 +204,8 @@ parentPort.on('message', (event) => {
         },
         deliveredInvoiceArchiveTaskSink: invoicePdfArchiveBrokerClient,
         observeStartupLog: reportStartupStage,
-        observeMigrationStartup: (stage, phase) => reportElectronE2eMigrationProgress(
-          stage, phase, progress => parentPort.postMessage(progress),
+        observeMigrationStartup: (stage, phase, ordinal) => reportElectronE2eMigrationProgress(
+          stage, phase, progress => parentPort.postMessage(progress), ordinal,
         ),
         profileSnapshotStagingRoot:
           command.config.profileSnapshotStagingRoot,

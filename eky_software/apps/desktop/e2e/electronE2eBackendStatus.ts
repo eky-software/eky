@@ -36,10 +36,17 @@ export type ElectronE2eBackendObservationStage =
 export function reportElectronE2eMigrationProgress(
   stage: unknown,
   phase: unknown,
-  send: (progress: ElectronE2eBackendProgress) => void,
+  send: (progress: ElectronE2eStartupProgress) => void,
+  ordinal?: unknown,
 ): void {
   if (typeof stage !== 'string' || !Object.hasOwn(catalog.migrationObservations, stage) ||
-      (phase !== 'entered' && phase !== 'returned')) return;
+      !isElectronE2eMigrationPhase(phase)) return;
+  if (ordinal !== undefined) {
+    if (stage !== 'migrationExecution' || !isElectronE2eMigrationOrdinal(ordinal)) return;
+    try { send(Object.freeze({ type: 'migrationProgress', ordinal, phase })); }
+    catch { /* Optional evidence cannot interrupt migration execution. */ }
+    return;
+  }
   const phases = catalog.migrationObservations[stage as keyof typeof catalog.migrationObservations];
   const observation = phases[phase];
   if (isElectronE2eBackendObservationStage(observation)) {
@@ -53,6 +60,25 @@ export type ElectronE2eBackendStartupStage = ElectronE2eBackendObservationStage;
 export interface ElectronE2eBackendProgress {
   readonly type: 'progress';
   readonly stage: ElectronE2eBackendObservationStage;
+}
+
+export type ElectronE2eMigrationPhase = 'entered' | 'returned';
+
+export interface ElectronE2eMigrationProgress {
+  readonly type: 'migrationProgress';
+  readonly ordinal: number;
+  readonly phase: ElectronE2eMigrationPhase;
+}
+
+export type ElectronE2eStartupProgress = ElectronE2eBackendProgress | ElectronE2eMigrationProgress;
+
+export function isElectronE2eMigrationPhase(value: unknown): value is ElectronE2eMigrationPhase {
+  return value === 'entered' || value === 'returned';
+}
+
+// The backend manifest validates contiguous, three-digit 001–999 ordinals.
+export function isElectronE2eMigrationOrdinal(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 999;
 }
 
 export type ElectronE2eBackendStatus =
@@ -76,7 +102,7 @@ export interface ElectronE2eBackendFailureObservation {
 
 export function parseElectronE2eBackendProgress(
   value: unknown,
-): ElectronE2eBackendProgress | undefined {
+): ElectronE2eStartupProgress | undefined {
   try {
     if (typeof value !== 'object' || value === null || Array.isArray(value)) {
       return undefined;
@@ -88,6 +114,14 @@ export function parseElectronE2eBackendProgress(
       isElectronE2eBackendObservationStage(record.stage)
     ) {
       return Object.freeze({ stage: record.stage, type: 'progress' });
+    }
+    if (
+      record.type === 'migrationProgress' &&
+      hasExactlyKeys(record, ['type', 'ordinal', 'phase']) &&
+      isElectronE2eMigrationOrdinal(record.ordinal) &&
+      isElectronE2eMigrationPhase(record.phase)
+    ) {
+      return Object.freeze({ type: 'migrationProgress', ordinal: record.ordinal, phase: record.phase });
     }
   } catch {
     // Unreadable optional evidence is not a backend outcome.
