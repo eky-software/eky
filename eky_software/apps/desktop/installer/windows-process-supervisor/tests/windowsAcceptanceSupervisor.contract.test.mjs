@@ -282,12 +282,15 @@ test('MSI resources: scoped identity, cancellation and real OpenPGP delivery', W
   } finally { await crypto.finish({ completed, failed: !completed }); }
 });
 
-function assertColdPreparationReason(failure) {
+function assertColdPreparationReason(failure, elapsedMilliseconds) {
   const accepted = [
     { Stage: 'listProcessId', Reason: 'budgetExpired', HResult: null },
     ...[-2146233083, -2147023436].flatMap(HResult =>
       ['elementFromHandle', 'firstChild'].map(Stage => ({ Stage, Reason: 'providerException', HResult }))),
   ];
+  if (Number.isSafeInteger(elapsedMilliseconds) && elapsedMilliseconds >= 0) {
+    accepted.push({ Stage: 'itemName', Reason: 'providerException', HResult: -2146233083 });
+  }
   assert.ok(accepted.some(value => isDeepStrictEqual(failure, value)), 'MSI_COLD_PREPARATION_REASON_INVALID');
 }
 
@@ -307,6 +310,14 @@ test('MSI windows: preparation reader accepts only exact approved cold failures'
       assert.throws(() => assertColdPreparationReason({ Stage, Reason: 'providerException', HResult }),
         /MSI_COLD_PREPARATION_REASON_INVALID/);
     }
+  }
+  const itemNameTimeout = { Stage: 'itemName', Reason: 'providerException', HResult: -2146233083 };
+  assert.doesNotThrow(() => assertColdPreparationReason(itemNameTimeout, 469));
+  for (const elapsed of [-1, null, '469', 468.5]) {
+    assert.throws(() => assertColdPreparationReason(itemNameTimeout, elapsed), /MSI_COLD_PREPARATION_REASON_INVALID/);
+  }
+  for (const change of [{ HResult: -2147023436 }, { HResult: null }, { Reason: 'admissionLost' }, { unexpected: true }]) {
+    assert.throws(() => assertColdPreparationReason({ ...itemNameTimeout, ...change }, 469), /MSI_COLD_PREPARATION_REASON_INVALID/);
   }
   assert.doesNotThrow(() => assertColdPreparationReason({ Stage: 'listProcessId', Reason: 'budgetExpired', HResult: null }));
   for (const failure of [
@@ -336,7 +347,8 @@ test('MSI windows: owned visible captions, bounded reads and interrupted immutab
   assert.equal(proof.preparationAllowsExactProviderTimeoutelementFromHandle, true);
   assert.equal(proof.preparationAllowsExactProviderTimeoutfirstChild, true);
   for (const suffix of ['', 'Win32']) {
-    for (const stage of ['elementFromHandle', 'firstChild']) {
+    const stages = suffix === '' ? ['elementFromHandle', 'firstChild', 'itemName'] : ['elementFromHandle', 'firstChild'];
+    for (const stage of stages) {
       for (const check of ['preparationAllowsExactProviderTimeout', 'providerTimeoutRejectsExitedOwner',
         'providerTimeoutRejectsUnknownOwner', 'providerTimeoutRejectsUnknownExit',
         'providerTimeoutRejectsPartialApplications', 'providerTimeoutRejectsMissingRoles',
@@ -346,6 +358,8 @@ test('MSI windows: owned visible captions, bounded reads and interrupted immutab
     }
     assert.equal(proof['preparationRejectsTimeoutOutsideReadStages' + suffix], true);
   }
+  assert.equal(proof.itemNameAcceptsObservedDuration, true);
+  assert.equal(proof.itemNameRejectsOtherFailures, true);
   assert.equal(proof.measuredRejectsPartialSample, true);
   assert.equal(proof.measuredRejectsMissingRoles, true);
   assert.equal(proof.preparationRejectsOtherFailures, true);
@@ -355,7 +369,9 @@ test('MSI windows: owned visible captions, bounded reads and interrupted immutab
   assert.equal(preparation.childExitedAfterCapture, false);
   assert.equal(preparation.membershipAfterCapture, 'Owned');
   if (preparation.status === 'partial') {
-    assertColdPreparationReason(preparation.listFailure);
+    for (const role of ['titleCaptured', 'messageCaptured', 'buttonCaptured']) assert.equal(preparation[role], true);
+    assert.equal(preparation.applicationCaptured, false);
+    assertColdPreparationReason(preparation.listFailure, preparation.elapsedMilliseconds);
   } else {
     assert.equal(preparation.status, 'observed');
     assert.equal(preparation.listFailure, null);

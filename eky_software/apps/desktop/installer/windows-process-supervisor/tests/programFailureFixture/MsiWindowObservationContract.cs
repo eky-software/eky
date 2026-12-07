@@ -108,7 +108,10 @@ internal static class MsiWindowObservationContract
             Check("preparationAllowsCompleteSample", PreparationAllowed(observed, 0, false, WorkspaceMsiMembership.Owned, null));
             foreach (var (suffix, hresult) in new[] { ("", ColdProviderTimeoutHResult), ("Win32", ColdWindowsTimeoutHResult) })
             {
-                foreach (var stage in new[] { "elementFromHandle", "firstChild" })
+                var stages = hresult == ColdProviderTimeoutHResult
+                    ? new[] { "elementFromHandle", "firstChild", "itemName" }
+                    : new[] { "elementFromHandle", "firstChild" };
+                foreach (var stage in stages)
                 {
                     var key = stage + suffix;
                     var timeout = new MsiApplicationListFailure(stage, "providerException", hresult);
@@ -134,10 +137,18 @@ internal static class MsiWindowObservationContract
                         !MeasuredAllowed(partial, timeout) && !MeasuredAllowed(observed, timeout));
                 }
                 Check("preparationRejectsTimeoutOutsideReadStages" + suffix,
-                    new[] { "createAutomation", "listProcessId", "itemProcessId", "itemName", "nextSibling" }.All(stage =>
+                    new[] { "createAutomation", "listProcessId", "itemProcessId", "nextSibling" }.All(stage =>
                         !PreparationAllowed(partial, 400, false, WorkspaceMsiMembership.Owned,
                             new(stage, "providerException", hresult))));
             }
+            var itemNameTimeout = new MsiApplicationListFailure("itemName", "providerException", ColdProviderTimeoutHResult);
+            Check("itemNameAcceptsObservedDuration", PreparationAllowed(partial, 469, false, WorkspaceMsiMembership.Owned, itemNameTimeout));
+            Check("itemNameRejectsOtherFailures", new[] {
+                new MsiApplicationListFailure("itemName", "providerException", ColdWindowsTimeoutHResult),
+                new MsiApplicationListFailure("itemName", "providerException"),
+                new MsiApplicationListFailure("itemName", "admissionLost", ColdProviderTimeoutHResult),
+                new MsiApplicationListFailure("itemName", "budgetExpired"),
+            }.All(failure => !PreparationAllowed(partial, 469, false, WorkspaceMsiMembership.Owned, failure)));
             Check("measuredRejectsPartialSample", !MeasuredAllowed(partial, null));
             Check("measuredRejectsMissingRoles", new[] { "title", "message", "button", "application" }.All(role =>
                 !MeasuredAllowed(observed with { Windows = observed.Windows.Where(row => row.Role != role).ToArray() }, null)));
@@ -374,6 +385,8 @@ internal static class MsiWindowObservationContract
                 elapsedMilliseconds >= MsiWindowObservation.Contract.SampleTimeoutMilliseconds ||
              failure is { Stage: "elementFromHandle" or "firstChild", Reason: "providerException",
                  HResult: ColdProviderTimeoutHResult or ColdWindowsTimeoutHResult } &&
+                elapsedMilliseconds >= 0 ||
+             failure is { Stage: "itemName", Reason: "providerException", HResult: ColdProviderTimeoutHResult } &&
                 elapsedMilliseconds >= 0) &&
             new[] { "title", "message", "button" }.All(role => ExpectedRole(sample, role)) &&
             sample.Windows.All(row => row.Role != "application"));

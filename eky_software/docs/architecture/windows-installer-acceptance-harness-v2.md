@@ -303,6 +303,9 @@ lisäksi vain seuraavat osittaisen havainnon syyt sallitaan:
 - `elementFromHandle` tai `firstChild` / `providerException` täsmälleen
   koodilla `0x80131505` (UI Automation -aikakatkaisu) tai `0x800705B4`
   (Windowsin `ERROR_TIMEOUT`).
+- `itemName` / `providerException` vain koodilla `0x80131505`. Sovellusrivin
+  prosessitunniste on tässä vaiheessa jo tarkistettu. Muut HRESULT-arvot,
+  myös `0x800705B4`, hylkäävät tämän vaiheen valmistelun.
 
 Osittainen valmistelu vaatii edelleen odotetun otsikon, ilmoituksen ja
 painikkeen eikä saa sisältää yhtään sovellusluettelon riviä. Epävarma
