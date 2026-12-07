@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { link, lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rename, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
@@ -11,13 +11,14 @@ import { collectJobFailureEvidence, evidenceSourceKind, jobEvidenceBinding, jobE
 import { projectPlaywrightFailureReport } from './playwrightFailureReport.mjs';
 import { LEGACY_STARTUP_TERMINAL_FILENAME } from './legacyStartupFailureEvidence.mjs';
 import { W6B2_INSTALLER_LOG_FILE, W6B2_INSTALLER_LOG_RECEIPT } from '../../src/main/w6b2PackagedInstallerLog.ts';
-import { projectStartupException, STARTUP_EXCEPTION_CONTROL, STARTUP_EXCEPTION_SUFFIX } from '../../src/main/startupExceptionEvidence.ts';
+import { projectExceptionChain, projectStartupException, STARTUP_EXCEPTION_CONTROL, STARTUP_EXCEPTION_SUFFIX } from '../../src/main/startupExceptionEvidence.ts';
 import { executeCleanInstallUninstallLifecycle } from './cleanInstallUninstallLifecycle.mjs';
 import { executeUpgradeRollbackLifecycle } from './upgradeRollbackLifecycle.mjs';
 import { executeLegacyUpgradeLifecycle } from './legacyUpgradeLifecycle.mjs';
 import { executeWorkspaceSuccessLifecycle } from './workspaceSuccessLifecycle.mjs';
 import { executeWorkspaceFaultLifecycle } from './workspaceFaultLifecycle.mjs';
-import { createRunnerFailureSink, RUNNER_FAILURE_ROOT_PREFIX } from '../../../../test-reporters/runnerFailureEvidence.mjs';
+import { createRunnerFailureSink, runnerFailureBinding, RUNNER_FAILURE_LIMIT, RUNNER_FAILURE_ROOT_PREFIX,
+  validateRunnerFailureEvidence } from '../../../../test-reporters/runnerFailureEvidence.mjs';
 import { msiWindowEvidenceContract, validateMsiWindowEvidence } from './msiWindowEvidence.mjs';
 import { PHASE_WIRE_LIMITS, capturePhaseHandoffExpected } from '../../e2e/workspaceDeletionPhaseHandoff.ts';
 
@@ -742,22 +743,12 @@ test('runner originals and delivery summaries require the current job, revision 
 test('runner quota preserves the first private check from an independent invocation', async t => {
   const f = await fixture(t, true);
   const native = await realpath(await mkdir(join(f.temp, 'native-errors'), { recursive: true }));
-  const environment = { ...f.env, GITHUB_ACTIONS: 'true' };
   const check = 'MANAGED_NAMESPACE_PREFLIGHT_CHECK:sudo:tool:writePermissions';
-  const diagnostic = createRunnerFailureSink({ tempRoot: native, env: environment });
-  diagnostic.record({ runner: 'playwright', phase: 'linuxHostPreflight', testName: 'synthetic preflight',
-    error: { message: check } });
-  assert.equal((await diagnostic.flush()).status, 'recorded');
-  const diagnosticDirectory = (await readdir(native))[0];
-  const reporter = createRunnerFailureSink({ tempRoot: native, env: environment });
-  for (let index = 0; index < 70; index++) {
-    reporter.record({ runner: 'playwright', phase: 'testFailure', testName: `synthetic-${index}`,
-      error: new Error(index === 0 ? 'synthetic first public failure' : 'synthetic repeated failure') });
-  }
-  assert.equal((await reporter.flush()).status, 'recorded');
-  const reporterDirectory = (await readdir(native)).find(name => name !== diagnosticDirectory);
-  await utimes(join(native, diagnosticDirectory), new Date('2020-01-01'), new Date('2020-01-01'));
-  await utimes(join(native, reporterDirectory), new Date('2030-01-01'), new Date('2030-01-01'));
+  const diagnostic = await seedRunnerInvocation(native, f.env, [check], { phase: 'linuxHostPreflight' });
+  const reporter = await seedRunnerInvocation(native, f.env, Array.from({ length: 70 }, (_, index) =>
+    index === 0 ? 'synthetic first public failure' : 'synthetic repeated failure'));
+  await utimes(diagnostic.directory, new Date('2020-01-01'), new Date('2020-01-01'));
+  await utimes(reporter.directory, new Date('2030-01-01'), new Date('2030-01-01'));
   const collected = await collectJobFailureEvidence(f.env, { nativeTemp: native });
   const archive = JSON.parse(gunzipSync(await readFile(collected.archivePath)));
   const source = archive.manifest.sources.find(value => value.location === 'nativeTemp');
@@ -777,8 +768,8 @@ test('runner quota preserves the first private check from an independent invocat
     assert.deepEqual(own.slice(1).map(record => record.sequence),
       Array.from({ length: own.length - 1 }, (_, index) => index + 1));
   }
-  assert.equal((await readdir(join(native, reporterDirectory))).length, 71);
-  assert.equal((await readdir(join(native, diagnosticDirectory))).length, 2);
+  assert.equal((await readdir(reporter.directory)).length, 71);
+  assert.equal((await readdir(diagnostic.directory)).length, 2);
   f.complete();
 });
 
@@ -786,10 +777,10 @@ test('missing runner summaries cannot give repeated errors priority over indepen
   const f = await fixture(t, true);
   const native = await realpath(await mkdir(join(f.temp, 'native-errors'), { recursive: true }));
   const check = 'MANAGED_NAMESPACE_PREFLIGHT_CHECK:sudo:tool:writePermissions';
-  const diagnostic = await runnerInvocation(native, f.env, [check]);
+  const diagnostic = await seedRunnerInvocation(native, f.env, [check]);
   await utimes(diagnostic.directory, new Date('2020-01-01'), new Date('2020-01-01'));
   for (let index = 0; index < 32; index++) {
-    const invocation = await runnerInvocation(native, f.env, [`first-${index}`, `later-${index}`]);
+    const invocation = await seedRunnerInvocation(native, f.env, [`first-${index}`, `later-${index}`]);
     await rm(join(invocation.directory, `${invocation.id}.summary.private.json`));
     await utimes(invocation.directory, new Date('2030-01-01'), new Date('2030-01-01'));
   }
@@ -814,9 +805,9 @@ test('missing runner summaries cannot give repeated errors priority over indepen
 test('runner rounds preserve sparse sequences and summary-only invocations without renumbering', async t => {
   const f = await fixture(t, true);
   const native = await realpath(await mkdir(join(f.temp, 'native-errors'), { recursive: true }));
-  const first = await runnerInvocation(native, f.env, ['a1', 'a2', 'a3', 'a4']);
-  const second = await runnerInvocation(native, f.env, ['b1', 'b2', 'b3']);
-  const summaryOnly = await runnerInvocation(native, f.env, ['c1']);
+  const first = await seedRunnerInvocation(native, f.env, ['a1', 'a2', 'a3', 'a4']);
+  const second = await seedRunnerInvocation(native, f.env, ['b1', 'b2', 'b3']);
+  const summaryOnly = await seedRunnerInvocation(native, f.env, ['c1']);
   await rm(join(first.directory, (await readdir(first.directory)).find(name => name.startsWith('002-'))));
   await rm(join(second.directory, `${second.id}.summary.private.json`));
   await rm(join(summaryOnly.directory, (await readdir(summaryOnly.directory)).find(name => name.startsWith('001-'))));
@@ -835,27 +826,40 @@ test('runner rounds preserve sparse sequences and summary-only invocations witho
   f.complete();
 });
 
-async function runnerInvocation(native, env, messages) {
-  const before = new Set(await readdir(native));
-  const sink = createRunnerFailureSink({ tempRoot: native, env: { ...env, GITHUB_ACTIONS: 'true' } });
-  for (const message of messages) {
-    sink.record({ runner: 'playwright', phase: 'testFailure', testName: 'synthetic competing invocation', error: { message } });
+// Collector tests start with complete records. Reporter tests own the delivery deadline.
+async function seedRunnerInvocation(tempRoot, env, messages, {
+  runner = 'playwright', phase = 'testFailure', attempt = null,
+} = {}) {
+  const invocationId = randomUUID();
+  const directory = join(tempRoot, RUNNER_FAILURE_ROOT_PREFIX + invocationId);
+  const identity = { schemaVersion: 1, binding: runnerFailureBinding({ ...env, GITHUB_ACTIONS: 'true' }),
+    invocationId, recordLimit: RUNNER_FAILURE_LIMIT };
+  await mkdir(directory, { mode: 0o700 });
+  async function writeRecord(filename, record) {
+    const path = join(directory, filename);
+    await writeFile(path, JSON.stringify(record) + '\n', { flag: 'wx', mode: 0o600 });
+    assert.deepEqual(validateRunnerFailureEvidence(JSON.parse(await readFile(path, 'utf8'))), record);
   }
-  assert.equal((await sink.flush()).status, 'recorded');
-  const created = (await readdir(native)).filter(name => !before.has(name) && name.startsWith(RUNNER_FAILURE_ROOT_PREFIX));
-  assert.equal(created.length, 1);
-  const directory = join(native, created[0]);
-  return { directory, id: basename(directory).slice(RUNNER_FAILURE_ROOT_PREFIX.length) };
+  for (const [index, message] of messages.entries()) {
+    const sequence = index + 1;
+    await writeRecord(`${String(sequence).padStart(3, '0')}-${randomUUID()}.private.json`, {
+      ...identity, kind: 'runnerFailure', sequence, runner, phase,
+      test: { name: 'synthetic collector fixture', id: null, file: null, line: null, column: null,
+        attempt, retryCount: null, repeatCount: null },
+      exception: projectExceptionChain({ message }),
+    });
+  }
+  await writeRecord(`${invocationId}.summary.private.json`, {
+    ...identity, kind: 'runnerFailureSummary', status: 'recorded', observed: messages.length,
+    recorded: messages.length, rejected: 0, omitted: 0, limited: false,
+  });
+  return { directory, id: invocationId };
 }
 
 test('runner collection retains its first error and summary before the per-source file quota', async t => {
   const { temp, env } = await fixture(t);
-  const sink = createRunnerFailureSink({ tempRoot: temp, env: { ...env, GITHUB_ACTIONS: 'true' } });
-  for (let index = 0; index < 128; index++) {
-    sink.record({ runner: 'node', phase: 'testFailure', testName: `synthetic-${index}`, attempt: 0,
-      error: new Error(index === 0 ? 'synthetic first original' : 'synthetic later original') });
-  }
-  assert.equal((await sink.flush()).status, 'recorded');
+  const invocation = await seedRunnerInvocation(temp, env, Array.from({ length: RUNNER_FAILURE_LIMIT }, (_, index) =>
+    index === 0 ? 'synthetic first original' : 'synthetic later original'), { runner: 'node', attempt: 0 });
   const collected = await collectJobFailureEvidence(env);
   const archive = JSON.parse(gunzipSync(await readFile(collected.archivePath)));
   const entries = archive.manifest.files.filter(file => file.kind === 'runnerFailure');
@@ -869,8 +873,7 @@ test('runner collection retains its first error and summary before the per-sourc
   assert.equal(records[1].sequence, 1);
   assert.equal(records[1].exception.chain[0].message, 'synthetic first original');
   assert.equal(records.some(record => record.sequence === 128), false);
-  const originalDirectory = join(temp, (await readdir(temp)).find(name => name.startsWith('eky-test-errors-')));
-  assert.equal((await readdir(originalDirectory)).length, 129);
+  assert.equal((await readdir(invocation.directory)).length, 129);
 });
 
 test('packaged originals require their exact control, runtime and current source binding', async t => {
