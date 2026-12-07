@@ -369,7 +369,7 @@ jobs:
     name: Windows Electron critical E2E
     if: (inputs.risk_plan == '' && inputs.electron_diagnostic) || (inputs.risk_plan != '' && fromJSON(inputs.risk_plan).gates.electronCritical)
     runs-on: windows-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
 
     defaults:
       run:
@@ -403,7 +403,7 @@ jobs:
         run: pnpm --filter @eky/desktop e2e:prepare-electron-runtime
 
       - name: Run critical Electron E2E journeys
-        run: pnpm test:e2e:electron:critical
+        run: pnpm test:e2e:electron:critical --global-timeout=2100000
 
       - name: Verify Electron startup observation wiring
         if: inputs.risk_plan == '' && inputs.electron_diagnostic

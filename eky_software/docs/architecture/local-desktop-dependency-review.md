@@ -164,6 +164,16 @@ säilyvät. Override poistetaan vasta hyväksytyn upstream-ketjun korvatessa
 sen samalla näytöllä. Ajantasainen eteneminen on
 [M1:n jatkamiskohdassa](release-0.3.0-m1-preparation-plan.md#jatka-tästä).
 
+### Windows-paketoinnin tietoturvapäivitykset 7.12.2026
+
+ASAR 4.2.1 ja glob 14.0.6 käyttävät minimatch-versiota 11.0.10.
+Electron Packagerin kautta käytettävä `@malept/cross-spawn-promise`
+2.0.0 käyttää cross-spawn-versiota 7.1.1. Rajatut pinnit korjaavat
+[minimatchin hakukuvioiden käsittelyn](https://github.com/advisories/GHSA-3924-r96c-gp9w)
+ja [Windows-komennon polun käsittelyn](https://github.com/advisories/GHSA-w3gc-668g-rf8f).
+Hyväksynnässä tarkistetaan ASAR-arkiston sisältö sekä Windows-paketoijan
+normaali käynnistys ja lopputulos.
+
 ### Windows-paketoinnin tietoturvapäivitykset 1.–2.12.2026
 
 ASAR 4.2.1 käyttää sekä suoraan että glob 14.0.6:n kautta samaa minimatch

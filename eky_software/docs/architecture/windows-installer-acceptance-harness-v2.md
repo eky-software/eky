@@ -247,9 +247,9 @@ erillisinä vastuina. Required checkit ovat `V2 acceptance` ja
 asetukset varmennetaan, eikä vanhaa vihreää ajoa käytetä uuden revision
 hyväksyntänä.
 
-Core-CI:n Windows-E2E-sijoitus käyttää kahta erillistä 35 minuutin työtä.
+Core-CI:n Windows-E2E-sijoitus käyttää kahta erillistä työtä.
 `electronCritical` valitsee `e2e-electron-windows-critical` / `Windows
-Electron critical E2E` -työn ja sen nykyiset 72 development-tapausta.
+Electron critical E2E` -työn ja sen nykyiset 79 development-tapausta.
 `packageSmoke` valitsee `e2e-packaged-windows-smoke` / `Windows packaged
 smoke and recovery` -työn: yksi pilot-build, tavallinen smoke,
 pakettiruntimen valmistelu, nykyisen supervisorin build ja kaikki viisi
@@ -257,8 +257,9 @@ pakettitapausta samassa työssä. Alkuperäinen manifestipin ja loppuvarmennus
 eivät ylitä työrajaa eikä sarja paketoi uudelleen. Koonti vaatii molemmat
 valitut työt ja kaikki viisi pakettivaihetta, myös supervisor-buildin.
 `electron_diagnostic` valitsee molemmat työt, mutta ei korvaa V2-koontia.
-Yhteenlaskettu enimmäisvara kasvaa 35:stä 70 runner-minuuttiin; valmistelu
-on työkohtainen. Testi-, Playwright-, cleanup- ja retry-rajat säilyvät.
+Development-työn 45 minuutin ja pakettityön 35 minuutin rajoihin sisältyy
+työkohtainen valmistelu. Vain development-työn kriittisen Playwright-sarjan
+kokonaisraja on 35 minuuttia. Testi-, cleanup- ja retry-rajat säilyvät.
 Salattu keräys käyttää erillisiä `core-electron-0`- ja `core-packaged-0`-
 sidontoja; natiivikäännöksen raakalokipoikkeus ei laajene pakettityöhön.
 Työnjaon aiemman integraation hyväksyntä on M1:n tilassa. Uusi revisio
@@ -303,6 +304,9 @@ lisäksi vain seuraavat osittaisen havainnon syyt sallitaan:
 - `elementFromHandle` tai `firstChild` / `providerException` täsmälleen
   koodilla `0x80131505` (UI Automation -aikakatkaisu) tai `0x800705B4`
   (Windowsin `ERROR_TIMEOUT`).
+- `itemName` / `providerException` vain koodilla `0x80131505`. Sovellusrivin
+  prosessitunniste on tässä vaiheessa jo tarkistettu. Muut HRESULT-arvot,
+  myös `0x800705B4`, hylkäävät tämän vaiheen valmistelun.
 
 Osittainen valmistelu vaatii edelleen odotetun otsikon, ilmoituksen ja
 painikkeen eikä saa sisältää yhtään sovellusluettelon riviä. Epävarma

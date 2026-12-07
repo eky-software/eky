@@ -1346,7 +1346,7 @@ PR:n rinnalle toista raskasta matriisia. `ci.yml` on kutsuttu core-työnkulku,
 ei erillinen `antsa`- tai PR-triggeri. Sen erillinen käsikäynnistys
 `electron_diagnostic=true` valitsee sekä `Windows Electron critical E2E`-
 että `Windows packaged smoke and recovery` -työn. Ensimmäinen ajaa nykyiset
-72 development-tapausta ja erillisen käynnistyshavainnon kytkentätestin.
+79 development-tapausta ja erillisen käynnistyshavainnon kytkentätestin.
 Jälkimmäinen rakentaa yhden pilot-paketin, ajaa tavallisen smoken,
 pakettiruntimen valmistelun, nykyisen supervisor-buildin ja viisi
 pakettitapausta tässä järjestyksessä. Smoke välittää alkuperäisen
@@ -1355,9 +1355,17 @@ uudelleen eikä siirrä pin-sidontaa toiseen työhön.
 Riskisuunnitelmassa `electronCritical` valitsee development-työn ja
 `packageSmoke` pakettityön. Valittuna kumpikin työ ja kaikki viisi
 pakettivaihetta, myös supervisor-build, ovat koonnille pakollisia.
-Molempien kokonaisraja on 35 minuuttia: yhteenlaskettu enimmäisvara kasvaa
-35:stä 70 runner-minuuttiin ja valmistelu tehdään kummassakin työssä.
-Testi-, Playwright-, käynnistys- ja cleanup-rajat sekä retry-ehdot säilyvät.
+Windowsin Electron-development-työn kokonaisraja on 45 minuuttia ja
+pakettityön 35 minuuttia, yhteensä enintään 80 runner-minuuttia.
+Kumpikin valmistelee oman ympäristönsä. Development-työn aiempi 35 minuutin
+raja keskeytti 75. tapauksen. Myöhemmässä ajossa Playwrightin 30 minuutin
+sarjaraja tuli vastaan 40 minuutin työn sisällä.
+Vain GitHubin `electron-development`-projektin `@critical`-sarjan kutsu
+asettaa Playwrightin kokonaisrajaksi 35 minuuttia. Paikallinen komento
+käyttää tavallista 30 minuutin rajaa. Sarja ajetaan yhdellä workerilla.
+Ensimmäisen ikkunan 30 sekunnin raja, testikohtaiset rajat, siivous ja
+CI:n yksi uusinta säilyvät. Uusinnalla läpäisevä testi hylkää sarjan
+(`failOnFlakyTests`).
 Molemmilla on nykyinen enintään kolmen minuutin ehdollinen salattu
 virhekeräys, erillisillä `core-electron-0`- ja `core-packaged-0`-sidonnoilla.
 Natiivikäännöksen raakalokipoikkeus pysyy vain development-työn sidonnassa.

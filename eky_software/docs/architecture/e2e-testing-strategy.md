@@ -140,9 +140,10 @@ normaalia hyväksyntää. Koonti vaatii kaikki valitut perheet,
 toistot ja pakolliset vaiheet; odottamaton skip, puuttuva tulos tai peruutus
 ei kelpaa onnistumiseksi. Riippuvuusturva säilyy erillisenä työnkulkuna.
 Riskisuunnitelman `electronCritical` ja `packageSmoke` valitsevat eri työt,
-kumpikin 35 minuutin kokonaisrajalla. Yhteenlaskettu enimmäisvara on nyt
-70 runner-minuuttia aiemman 35:n sijaan; testien ja cleanupin omat rajat
-eivät muutu. Toteutuneen kokonaisajon hyväksyntä vaatii uuden revision näytön.
+joiden kokonaisrajat ovat 45 ja 35 minuuttia. GitHubin kriittisen Electron-
+sarjan oma Playwright-raja on 35 minuuttia. Paikallinen sarja käyttää edelleen
+30 minuuttia. Testien ja siivouksen omat rajat säilyvät. Kokonaisajon
+hyväksyntä vaatii uuden revision näytön.
 
 CI-kytkennän ja required-check-sopimuksen omistava ohje on
 [Windows-hyväksyntäharness](windows-installer-acceptance-harness-v2.md).

@@ -81,9 +81,11 @@ nimenomaisesti.
 Omistaja hyväksyi 24.11.2026 kaksi suoraa riippuvuutta pakettiin `apps/work-report-relay`. Googlen ylläpitämä `firebase-functions@7.4.0` (MIT) tarjoaa Functions-ajoympäristön HTTPS-käsittelijän ja `firebase-admin@14.5.1` (Apache-2.0) Firebase-istunnon palvelinvarmennuksen ja Firestore-transaktiot. Pilvisovitin eristää SDK:t työpöytä- ja mobiilisovelluksista. Koetta varten versiot on lukittu. Paketin erillisessä ajonaikaisessa riippuvuuspuussa auditointi kattoi 205 pakettia valinnaiset mukaan lukien. [Kokeen rajaus](../../apps/work-report-relay/README.md)
 
 Firebase Adminin tietokanta-adapterin käyttämän `faye-websocket@0.11.4`:n
-`websocket-driver` lukitaan versioon `0.8.1`. Patch-päivitys korjaa
-[GHSA-7487-9gcw-9w8w](https://github.com/advisories/GHSA-7487-9gcw-9w8w) ja
-[GHSA-v674-7268-hvqh](https://github.com/advisories/GHSA-v674-7268-hvqh).
+`websocket-driver` lukitaan versioon `0.8.3`. Patch-päivitys korjaa
+[muistin kulutusta](https://github.com/advisories/GHSA-j7r2-xppq-m353),
+[palvelimen kaatumista](https://github.com/advisories/GHSA-mxfr-rg9v-vp3c) ja
+[yhteyden sulkemisen jälkeistä muistinkulutusta](https://github.com/advisories/GHSA-pgmr-8h6h-x8vv)
+koskevat tietoturvahavainnot.
 Cloud Functions -paketin erillinen npm-lukko varmennetaan ennen käyttöönottoa.
 
 ### Rajattu CI-salaustyökalu
