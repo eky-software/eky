@@ -1346,7 +1346,7 @@ PR:n rinnalle toista raskasta matriisia. `ci.yml` on kutsuttu core-työnkulku,
 ei erillinen `antsa`- tai PR-triggeri. Sen erillinen käsikäynnistys
 `electron_diagnostic=true` valitsee sekä `Windows Electron critical E2E`-
 että `Windows packaged smoke and recovery` -työn. Ensimmäinen ajaa nykyiset
-72 development-tapausta ja erillisen käynnistyshavainnon kytkentätestin.
+79 development-tapausta ja erillisen käynnistyshavainnon kytkentätestin.
 Jälkimmäinen rakentaa yhden pilot-paketin, ajaa tavallisen smoken,
 pakettiruntimen valmistelun, nykyisen supervisor-buildin ja viisi
 pakettitapausta tässä järjestyksessä. Smoke välittää alkuperäisen
@@ -1355,8 +1355,12 @@ uudelleen eikä siirrä pin-sidontaa toiseen työhön.
 Riskisuunnitelmassa `electronCritical` valitsee development-työn ja
 `packageSmoke` pakettityön. Valittuna kumpikin työ ja kaikki viisi
 pakettivaihetta, myös supervisor-build, ovat koonnille pakollisia.
-Molempien kokonaisraja on 35 minuuttia: yhteenlaskettu enimmäisvara kasvaa
-35:stä 70 runner-minuuttiin ja valmistelu tehdään kummassakin työssä.
+Development-työn kokonaisraja on 40 minuuttia ja pakettityön 35 minuuttia.
+Yhteensä ne voivat käyttää 75 runner-minuuttia. Kumpikin valmistelee oman
+ympäristönsä. Omistaja hyväksyi development-työn lisäajan, kun 35 minuutin
+työraja keskeytti sarjan 75. tapauksen aikana. Kaikki 74 edeltävää tapausta
+läpäisivät ensimmäisellä yrityksellä ja neljä jäi käynnistymättä. Tavallisen
+Playwright-sarjan oma kokonaisraja on edelleen 30 minuuttia.
 Testi-, Playwright-, käynnistys- ja cleanup-rajat sekä retry-ehdot säilyvät.
 Molemmilla on nykyinen enintään kolmen minuutin ehdollinen salattu
 virhekeräys, erillisillä `core-electron-0`- ja `core-packaged-0`-sidonnoilla.

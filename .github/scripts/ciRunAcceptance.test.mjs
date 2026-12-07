@@ -717,7 +717,7 @@ test('core jobs preserve their exact approved preparation and execution budgets'
     verify: 15,
     'e2e-system-security': 10,
     'e2e-web-critical': 20,
-    'e2e-electron-windows-critical': 35,
+    'e2e-electron-windows-critical': 40,
     'e2e-packaged-windows-smoke': 35,
     'windows-contracts': 15,
   };

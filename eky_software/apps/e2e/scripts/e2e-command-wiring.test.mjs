@@ -430,9 +430,10 @@ function assertPackagedLegacyCi(source) {
   const development = workflowJob(source, 'e2e-electron-windows-critical');
   const job = workflowJob(source, 'e2e-packaged-windows-smoke');
   assertWindowsOwnerCiPreparation(source);
+  assert.match(development, /^    timeout-minutes: 40$/mu);
+  assert.match(job, /^    timeout-minutes: 35$/mu);
   for (const block of [development, job]) {
     assert.match(block, /^    runs-on: windows-latest$/mu);
-    assert.match(block, /^    timeout-minutes: 35$/mu);
     assert.match(block, /defaults:\n      run:\n        working-directory: eky_software\n/u);
     assert.doesNotMatch(block.split('\n    steps:\n')[0], /needs:|continue-on-error:|strategy:/u);
   }
