@@ -53,7 +53,7 @@ test('allows only the approved signed NuGet source and exact setup-dotnet SHA', 
   const ci = await readFile(join(workspaceRoot, '.github', 'workflows', 'windows-acceptance-v2-clean.yml'), 'utf8');
   assert.match(
     ci,
-    /actions\/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5\.4\.0/,
+    /actions\/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6\.1\.0/,
   );
   assert.match(ci, /dotnet-version: 10\.0\.302/);
   assert.doesNotMatch(ci, /actions\/setup-dotnet@v\d/);

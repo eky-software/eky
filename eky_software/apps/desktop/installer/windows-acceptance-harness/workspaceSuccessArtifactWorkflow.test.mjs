@@ -90,7 +90,7 @@ function assertWorkspacePrerequisites(source) {
     const dotnet = id === 'workspace_artifact_producer' ? 'Set up .NET SDK' : 'Set up .NET SDK for command contracts';
     assert.equal(step(dotnet), [
       `      - name: ${dotnet}`,
-      '        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1',
+      '        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73',
       '        with:', '          dotnet-version: 10.0.302',
     ].join('\n'));
     const commands = id === 'workspace_artifact_contracts' ? {
@@ -195,7 +195,7 @@ test('V2.6 contract checkpoint is a bounded read-only-permission Windows job wit
   assert.deepEqual([...new Set(actions)], [
     'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
     'actions/setup-node@820762786026740c76f36085b0efc47a31fe5020',
-    'actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1',
+    'actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73',
     './.github/actions/collect-ci-failure-evidence',
     'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a',
     'actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c',
