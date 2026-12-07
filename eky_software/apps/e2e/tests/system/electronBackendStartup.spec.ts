@@ -46,6 +46,7 @@ test.describe('SYS-ELECTRON-BACKEND-STARTUP-001 @critical @security', () => {
           type: 'failed', stage: code, reason: 'unknown', brokerCleanupFailures: [],
         })).toBeUndefined();
         expect(parseElectronE2eBackendProgress({ ...value, data: 'private' })).toBeUndefined();
+        if (value.type !== 'progress') throw new Error('Expected general startup progress.');
         observation.recordBackendStartupStage(value.stage);
       });
       expect(parseElectronE2eStartupObservation(observation.snapshot())?.backendStartup)
@@ -61,6 +62,54 @@ test.describe('SYS-ELECTRON-BACKEND-STARTUP-001 @critical @security', () => {
       reportElectronE2eMigrationProgress('manifestRead', phase, value => { sent.push(value); });
     }
     expect(sent).toHaveLength(14);
+  });
+
+  test('receives only bounded per-migration progress after grant and before the original failure', async () => {
+    const fixture = backendFixture();
+    const rejected = expect(fixture.start()).rejects.toThrow('E2E_BACKEND_START_FAILED');
+    const send = (value: unknown) => { fixture.child.emit('message', value); };
+    const entered = { type: 'migrationProgress', ordinal: 4, phase: 'entered' };
+    send(entered);
+    expect(fixture.observation.snapshot().migrationProgress.lastEntered).toBeNull();
+    await fixture.spawn();
+    fixture.setClock(10);
+    const sent: unknown[] = [];
+    reportElectronE2eMigrationProgress('migrationExecution', 'entered', value => { sent.push(value); }, 4);
+    expect(sent).toEqual([entered]);
+    expect(Object.isFrozen(sent[0])).toBe(true);
+    expect(parseElectronE2eBackendProgress(sent[0])).toEqual(entered);
+    expect(parseElectronE2eBackendStatus(sent[0])).toBeUndefined();
+    send(sent[0]);
+    fixture.setClock(20);
+    reportElectronE2eMigrationProgress('migrationExecution', 'returned', send, 4);
+    fixture.setClock(30);
+    for (const ordinal of [0, -1, 1000, 1.5, '005', Infinity, null]) {
+      expect(parseElectronE2eBackendProgress({ ...entered, ordinal })).toBeUndefined();
+      reportElectronE2eMigrationProgress('migrationExecution', 'returned', send, ordinal);
+    }
+    for (const extra of [{ sql: 'private' }, { fileName: 'private' }, { elapsedMs: 99 }]) {
+      send({ ...entered, ordinal: 5, ...extra });
+    }
+    send({ ...entered, ordinal: 5, phase: 'threw' });
+    reportElectronE2eMigrationProgress('manifestRead', 'entered', send, 5);
+    expect(fixture.observation.snapshot().migrationProgress.lastEntered).toEqual({ ordinal: 4, elapsedMs: 10 });
+    expect(() => reportElectronE2eMigrationProgress('migrationExecution', 'entered', () => {
+      throw new Error('Synthetic channel failure.');
+    }, 5)).not.toThrow();
+    reportElectronE2eMigrationProgress('migrationExecution', 'entered', send, 5);
+    send({ type: 'progress', stage: 'migration.failed.log.returned' });
+    expect(fixture.kills()).toBe(0);
+    send(failureStatus('backendStart'));
+    reportElectronE2eMigrationProgress('migrationExecution', 'returned', send, 5);
+    await rejected;
+    expect(fixture.observation.snapshot()).toMatchObject({
+      backendStartup: { status: 'observed', stage: 'migration.failed.log.returned', elapsedMs: 30 },
+      migrationProgress: {
+        lastEntered: { ordinal: 5, elapsedMs: 30 },
+        lastReturned: { ordinal: 4, elapsedMs: 20, enteredElapsedMs: 10 },
+      },
+    });
+    expect(fixture.kills()).toBe(1);
   });
 
   test('distinguishes fork, spawn, start delivery and validated ready before resolving', async () => {
@@ -236,13 +285,15 @@ test.describe('SYS-ELECTRON-BACKEND-STARTUP-001 @critical @security', () => {
       reportElectronE2eBackendProgress(stage, (value) => {
         const progress = parseElectronE2eBackendProgress(value);
         expect(progress).toEqual({ type: 'progress', stage });
-        observation.recordBackendStartupStage(progress!.stage);
+        expect(progress?.type).toBe('progress');
+        if (progress?.type === 'progress') observation.recordBackendStartupStage(progress.stage);
       });
       const snapshot = observation.snapshot();
       expect(snapshot).toEqual({
-        schemaVersion: 3, checkpoints: [], truncated: false,
+        schemaVersion: 4, checkpoints: [], truncated: false,
         backendStartup: { status: 'observed', stage, elapsedMs: clock },
         mainStartup: { status: 'unobserved' },
+        migrationProgress: { lastEntered: null, lastReturned: null },
       });
       expect(parseElectronE2eStartupObservation(snapshot)).toEqual(snapshot);
       expect(Object.isFrozen(snapshot.backendStartup)).toBe(true);
@@ -594,6 +645,10 @@ function backendFixture(fault: {
     observeBackendStartupStage(stage) {
       if (fault.observerFails) throw new Error('synthetic observation failure');
       observation.recordBackendStartupStage(stage);
+    },
+    observeMigrationProgress(ordinal, phase) {
+      if (fault.observerFails) throw new Error('synthetic observation failure');
+      observation.recordMigrationProgress(ordinal, phase);
     },
   });
   return {

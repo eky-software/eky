@@ -85,6 +85,7 @@ const backendController = createElectronE2eBackendController(
     fork: (modulePath, args, options) => utilityProcess.fork(modulePath, args, options),
     observeStartup: (checkpoint) => startupObservation.record(checkpoint),
     observeBackendStartupStage: (stage) => startupObservation.recordBackendStartupStage(stage),
+    observeMigrationProgress: (ordinal, phase) => startupObservation.recordMigrationProgress(ordinal, phase),
   },
 );
 const nativeAdapters = createElectronE2eNativeAdapters(config);

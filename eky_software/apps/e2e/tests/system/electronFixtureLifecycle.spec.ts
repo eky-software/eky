@@ -289,11 +289,18 @@ test.describe('SYS-ELECTRON-LIFECYCLE-001 @critical @security', () => {
     const write = (eventName: 'backend.starting' | 'database.opening' | 'backend.started' | 'backend.shutdownStarted') =>
       logger.write(createBackendOperationalEvent({ eventName }, identity));
     const capture = createElectronLaunchFailureCapture();
+    let time = 0;
+    const startup = createElectronE2eStartupObservation(() => time);
+    startup.recordMigrationProgress(1, 'entered');
+    time = 12;
+    startup.recordMigrationProgress(1, 'returned');
+    time = 15;
+    startup.recordMigrationProgress(2, 'entered');
     let mainReads = 0;
     const fixture = launchFixture({ window: new errors.TimeoutError('private window detail') }, (observation) => {
       capture.observe(observation, runtime, async () => {
         mainReads += 1;
-        throw new Error('private main-channel failure');
+        return startup.snapshot();
       });
     });
     let failure: { error: unknown } | undefined;
@@ -316,6 +323,8 @@ test.describe('SYS-ELECTRON-LIFECYCLE-001 @critical @security', () => {
         captureFailureBeforeCleanup() { capture.captureBackendFailure(runtime); },
         async disposeApi() {},
         async closeRuntime() {
+          time = 20;
+          startup.recordMigrationProgress(2, 'returned');
           write('backend.started');
           write('backend.shutdownStarted');
           capture.observe({ phase: 'firstWindow', status: 'failed', reason: 'unknown' }, {
@@ -335,7 +344,16 @@ test.describe('SYS-ELECTRON-LIFECYCLE-001 @critical @security', () => {
       const text = readFileSync(testInfo.outputPath('electron-lifecycle.json'), 'utf8');
       const report = JSON.parse(text);
       expect(report.backendStartupLogs).toEqual(beforeCleanup.backendStartupLogs);
-      expect(report.startupCapture).toEqual({ status: 'unavailable' });
+      expect(report.startupCapture).toMatchObject({
+        status: 'captured',
+        observation: {
+          schemaVersion: 4,
+          migrationProgress: {
+            lastEntered: { ordinal: 2, elapsedMs: 15 },
+            lastReturned: { ordinal: 1, elapsedMs: 12, enteredElapsedMs: 0 },
+          },
+        },
+      });
       expect(report.launch.at(-1)).toEqual({ phase: 'firstWindow', status: 'failed', reason: 'timeout' });
       expect(report.cleanup).toEqual({ api: 'completed', runtime: 'completed', port: 'released', runRoot: 'retained' });
       expect(text).not.toMatch(/backend\.started|backend\.shutdownStarted|private|11111111|22222222|desktop-user-data/);
@@ -439,7 +457,7 @@ test.describe('SYS-ELECTRON-LIFECYCLE-001 @critical @security', () => {
     elapsed = 25;
     observation.record('appReady');
     const snapshot = observation.snapshot();
-    expect(snapshot.schemaVersion).toBe(3);
+    expect(snapshot.schemaVersion).toBe(4);
     expect(snapshot.mainStartup).toEqual({ status: 'unobserved' });
     expect(snapshot.backendStartup).toEqual({ status: 'unobserved' });
     expect(snapshot.checkpoints).toEqual([
@@ -526,7 +544,7 @@ test.describe('SYS-ELECTRON-LIFECYCLE-001 @critical @security', () => {
     observation.recordMainStartup({ stage: 'inspectionShutdown', phase: 'cleanup', event: 'entered' });
     readNow(); await read;
     const first = finish();
-    expect(first).toMatchObject({ status: 'captured', observation: { schemaVersion: 3,
+    expect(first).toMatchObject({ status: 'captured', observation: { schemaVersion: 4,
       mainStartup: { phase: 'cleanup', stage: 'inspectionShutdown', event: 'entered' } } });
     observation.recordMainStartup({ stage: 'recoveryAdmission', phase: 'recovery', event: 'entered' });
     expect(finish()).toBe(first);
@@ -534,7 +552,7 @@ test.describe('SYS-ELECTRON-LIFECYCLE-001 @critical @security', () => {
 
   test('main startup capture rejects mismatched phases and still reads exact legacy v2', async () => {
     const current = createElectronE2eStartupObservation(() => 0).snapshot();
-    const { mainStartup: _main, schemaVersion: _version, ...common } = current;
+    const { mainStartup: _main, migrationProgress: _migration, schemaVersion: _version, ...common } = current;
     const legacy = { ...common, schemaVersion: 2 };
     const valid = captureElectronStartupObservation(async () => legacy);
     const invalid = captureElectronStartupObservation(async () => ({ ...current,

@@ -18,6 +18,7 @@ import type { ElectronE2eConfig } from './electronE2eConfig.js';
 import type { ElectronE2eStartupCheckpoint } from './electronE2eStartupObservation.js';
 import {
   parseElectronE2eBackendProgress,
+  type ElectronE2eMigrationPhase,
   parseElectronE2eBackendStatus,
   readElectronE2eBackendFailureCode,
   type ElectronE2eBackendFailureObservation,
@@ -43,6 +44,7 @@ export function createElectronE2eBackendController(
     fork: typeof utilityProcess.fork;
     observeStartup(checkpoint: ElectronE2eStartupCheckpoint): void;
     observeBackendStartupStage?(stage: ElectronE2eBackendStartupStage): void;
+    observeMigrationProgress?(ordinal: number, phase: ElectronE2eMigrationPhase): void;
   },
 ): ElectronE2eBackendController {
   let processHandle: UtilityProcess | undefined;
@@ -159,7 +161,8 @@ export function createElectronE2eBackendController(
           if (progress !== undefined) {
             if (!startupSettled) {
               try {
-                runtime.observeBackendStartupStage?.(progress.stage);
+                if (progress.type === 'progress') runtime.observeBackendStartupStage?.(progress.stage);
+                else if (handoff === 'granted') runtime.observeMigrationProgress?.(progress.ordinal, progress.phase);
               } catch {
                 // Optional progress never changes readiness or its deadline.
               }

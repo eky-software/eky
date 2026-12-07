@@ -80,29 +80,31 @@ export async function runMigrations(
   let completedMigrationCount = 0;
 
   observeMigrationStartupStep(options.observeStartup, 'migrationExecution', () => {
-    for (const migration of manifest) {
+    for (const [index, migration] of manifest.entries()) {
       if (appliedMigrationNames.has(migration.fileName)) {
         continue;
       }
 
       try {
-        const recordedAt = readRecordedAt(now);
+        observeMigrationStartupStep(options.observeStartup, 'migrationExecution', () => {
+          const recordedAt = readRecordedAt(now);
 
-        const runMigration = database.transaction(() => {
-          database.exec(migration.content.toString('utf8'));
-          database
-            .prepare<[string, string]>(
-              'INSERT INTO schema_migrations (name, run_at) VALUES (?, ?)',
-            )
-            .run(migration.fileName, recordedAt);
-          recordAppliedMigrationMetadata(database, {
-            entry: migration,
-            recordedAt,
-            releaseIdentity,
+          const runMigration = database.transaction(() => {
+            database.exec(migration.content.toString('utf8'));
+            database
+              .prepare<[string, string]>(
+                'INSERT INTO schema_migrations (name, run_at) VALUES (?, ?)',
+              )
+              .run(migration.fileName, recordedAt);
+            recordAppliedMigrationMetadata(database, {
+              entry: migration,
+              recordedAt,
+              releaseIdentity,
+            });
           });
-        });
 
-        runMigration();
+          runMigration();
+        }, index + 1);
         completedMigrationCount += 1;
       } catch {
         throw new MigrationRunError({

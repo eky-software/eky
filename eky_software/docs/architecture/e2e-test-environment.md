@@ -1128,9 +1128,13 @@ Migraation testihavainto käyttää backendin valinnaista
 [`MigrationStartupObserver`-sopimusta](../../apps/backend/src/database/migration/migrationStartupObservation.ts).
 Seitsemän nimettyä vaihetta erottavat manifestin luvun, alku- ja
 loppurakennetarkistukset, historian valmistelun, kaikkien migraatioiden
-suorituksen, jälkitarkistuksen ja runtime-identiteetin luvun. Jokaisesta
-välitetään vain `entered` ja `returned`, enintään 14 uutta havaintoa per
-käynnistys. Vaiheen keskeytyminen ei tuota keinotekoista paluumerkintää.
+suorituksen, jälkitarkistuksen ja runtime-identiteetin luvun. Yleisvaiheista
+välitetään vain `entered` ja `returned`, enintään 14 havaintoa per käynnistys.
+Lisäksi jokaisesta ajettavasta migraatiosta välitetään enintään kaksi havaintoa
+samassa IPC-kanavassa. `entered` kirjataan ennen migraation valmistelua ja
+`returned` vasta transaktion, historiakirjausten ja commitin palattua.
+Valmiiksi ajetut migraatiot ohitetaan. Keskeytyminen ei tuota paluumerkintää.
+Viesti sisältää vain vaiheen ja manifestin järjestysnumeron väliltä 1–999.
 [`migrationObservations`](../../apps/desktop/e2e/electronE2eBackendFailureCatalog.json)
 on E2E:n erillinen suljettu wire-määrittely; sitä ei hyväksytä failure- tai
 ready-viestiksi. Backendin omistamat nimet ja wire-määrittely vastaavat
@@ -1138,11 +1142,15 @@ toisiaan sopimustestissä. Vain E2E-adapteri kytkee callbackin nykyiseen
 IPC-kanavaan. Tuotannon käyttö ei kytke havaitsijaa eikä lisää operatiivisia
 tapahtumia, käyttäjän diagnostiikkaa, Activityä tai tukipakettisisältöä.
 Havaitsija ei odota kirjoitusta tai kuittausta eikä tee tiedosto-I/O:ta.
-Sen synkroninen poikkeus ei muuta varsinaisen työn tulosta. Parent säilyttää
-edelleen vain viimeisen vastaanotetun vaiheen, ei uutta aikajanaa. Vaihe
-voi rajata selvitystä, mutta viestin puuttuminen tai viimeiseksi jääminen
-ei todista kyseistä kutsua aikakatkaisun syyksi. Testi- ja prosessitulos
-sekä havaintojen saatavuus pidetään erillään.
+Sen synkroninen poikkeus ei muuta varsinaisen työn tulosta. Main säilyttää
+viimeisen vastaanotetun yleisvaiheen, viimeisen migraation aloituksen ja
+viimeisen migraation paluun. Paluuseen liitetään saman järjestysnumeron
+aloitusaika, jos aloitusviesti vastaanotettiin. Nämä kuluneet ajat mitataan
+mainin monotonisella kellolla vastaanottohetkellä. Aikojen erotus kertoo
+vastaanottojen välin, johon sisältyy viestien välitys ja prosessien ajastus.
+Migraatiohavainnot nollataan uuden backend-forkin alussa. Viestin puuttuminen
+tai viimeiseksi jääminen ei osoita aikakatkaisun syytä. Testi- ja
+prosessitulos sekä havaintojen saatavuus pidetään erillään.
 
 `DESK-WORKSPACE-STARTUP-001` tarkistaa V2:n julkaistun luontikohteen sekä
 sidonnattoman ja sidotun tuontikohteen cold-recoveryn erillisillä aineistoilla,
@@ -1190,16 +1198,19 @@ muodostettua raporttia. Suljettu projektio hyväksyy vain nimetyt vaiheet,
 ei raakavirhettä, polkua, tunnisteita tai vapaata metadataa. Havainto ja sen
 puuttuminen säilyvät erillisinä testivirheestä ja siivoustuloksesta.
 
-Muistihavainnon v3 lisää yhden viimeisen main-vaiheen; tarkka v2 säilyy
-luettavana ilman uutta kenttää. Main omistaa suljetun signaalin, ja vain
+Muistihavainnon v4 säilyttää migraation viimeisen aloituksen ja paluun
+`startupCapture.observation.migrationProgress`-kentässä. Tarkat v2 ja v3
+säilyvät luettavina ilman kenttää. V3 lisää v2:een yhden viimeisen main-vaiheen.
+Main omistaa suljetun signaalin, ja vain
 E2E-entrypoint kytkee sen keräyksen. Työ, virheenkäsittely, siivous ja
 palautuminen erottuvat ilman checkpoint-listan kasvua. `entered` ei todista
 työn olevan enää kesken, ja `returned` tarkoittaa vain alkuperäisen
 lause-/kutsuryhmän paluuta, myös ohitetussa ehdossa tai sulun epäonnistuessa.
 Otteen aika on toteutunut lukuhetki, ei varmasti virheen syntyhetki.
 Signaali ei anna poisto- tai siivousvaltuutta eikä muuta tavallisen
-käynnistyksen keräystä. Vaihedata jää nykyiseen yksityiseen lifecycle-
-aineistoon, ei julkiseen projektioon tai käyttäjän tukipakettiin.
+käynnistyksen keräystä. Vaihedata säilyy nykyisessä rajatussa lifecycle-
+tiedostossa, jonka CI kerää virheessä. Julkinen konsoli- ja tilaprojektio
+sekä käyttäjän tukipaketti eivät sisällä näitä kenttiä.
 
 Ennen siivousta kerättävä `nativeStartupFailure` säilyttää lisäksi nykyisen
 sukupolven natiiviadapterin suljetut virhekoodit, vaikka main-yhteys olisi jo

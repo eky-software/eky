@@ -17,8 +17,8 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const source = path => new URL(path, import.meta.url).href;
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const scenarios = [
-  { name: 'current-work', stage: 'backendHealth', phase: 'work', version: 3 },
-  { name: 'current-cleanup', stage: 'secretDrain', phase: 'cleanup', version: 3 },
+  { name: 'current-work', stage: 'backendHealth', phase: 'work', version: 4 },
+  { name: 'previous-cleanup', stage: 'secretDrain', phase: 'cleanup', version: 3 },
   { name: 'legacy', version: 2 },
 ];
 const markers = ['SYNTHETIC_STARTUP_ORIGINAL', 'SYNTHETIC_STARTUP_CAUSE', 'SYNTHETIC_STARTUP_CLEANUP'];
@@ -62,16 +62,23 @@ for (const scenario of ${JSON.stringify(scenarios)}) {
     observation.record('compositionStarted');
     now = 107;
     observation.recordBackendStartupStage('migration.initialAttestation.entered');
+    if (scenario.version === 4) {
+      observation.recordMigrationProgress(11, 'entered');
+      now = 112;
+      observation.recordMigrationProgress(11, 'returned');
+      now = 114;
+      observation.recordMigrationProgress(12, 'entered');
+    }
     now = 119;
-    if (scenario.version === 3) {
+    if (scenario.version >= 3) {
       expect(desktopStartupStagePhases[scenario.stage] === scenario.phase).toBe(true);
       emitDesktopStartupObservation(signal => observation.recordMainStartup(signal), scenario.stage, 'entered');
     }
-    const current = observation.snapshot();
-    const wire = scenario.version === 2 ? {
-      schemaVersion: 2, backendStartup: current.backendStartup,
-      checkpoints: current.checkpoints, truncated: current.truncated,
-    } : current;
+    const { migrationProgress, mainStartup, schemaVersion, ...common } = observation.snapshot();
+    const wire = { ...common, schemaVersion: scenario.version,
+      ...(scenario.version >= 3 ? { mainStartup } : {}),
+      ...(scenario.version === schemaVersion ? { migrationProgress } : {}),
+    };
     const read = Promise.resolve(JSON.parse(JSON.stringify(wire)));
     const finishCapture = captureElectronStartupObservation(() => read);
     await read;
@@ -114,7 +121,7 @@ for (const scenario of ${JSON.stringify(scenarios)}) {
     assert.equal(child.signal, null, 'STARTUP_PROOF_PROCESS_INTERRUPTED');
     assert.equal(child.status, 1, 'STARTUP_PROOF_EXPECTED_ASSERTIONS_DID_NOT_FAIL');
     const publicOutput = Buffer.concat([child.stdout, child.stderr]).toString('utf8');
-    for (const text of [...markers, secret, 'mainStartup', 'backendHealth', 'secretDrain',
+    for (const text of [...markers, secret, 'mainStartup', 'backendHealth', 'secretDrain', 'migrationProgress',
       'migration.initialAttestation.entered', 'STARTUP_OBSERVATION_EXPECTED_SUCCESS']) {
       assert.equal(publicOutput.includes(text), false, 'STARTUP_PROOF_PUBLIC_DISCLOSURE');
     }
@@ -204,9 +211,14 @@ for (const scenario of ${JSON.stringify(scenarios)}) {
         { status: 'observed', stage: 'migration.initialAttestation.entered', elapsedMs: 7 });
       assert.deepEqual(observation.checkpoints, [{ checkpoint: 'compositionStarted', elapsedMs: 0 }]);
       assert.equal(observation.truncated, false);
-      if (scenario.version === 3) assert.deepEqual(observation.mainStartup,
+      if (scenario.version >= 3) assert.deepEqual(observation.mainStartup,
         { status: 'observed', stage: scenario.stage, phase: scenario.phase, event: 'entered', elapsedMs: 19 });
       else assert.equal(Object.hasOwn(observation, 'mainStartup'), false);
+      if (scenario.version === 4) assert.deepEqual(observation.migrationProgress, {
+        lastEntered: { ordinal: 12, elapsedMs: 14 },
+        lastReturned: { ordinal: 11, elapsedMs: 12, enteredElapsedMs: 7 },
+      });
+      else assert.equal(Object.hasOwn(observation, 'migrationProgress'), false);
       assert.deepEqual(lifecycle.cleanup, cleanup);
       assert.equal(lifecycle.attempt, 0);
       const records = failures.filter(item => item.kind === 'runnerFailure' && item.test.name === scenario.name);
