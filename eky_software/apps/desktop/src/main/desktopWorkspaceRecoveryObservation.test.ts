@@ -2730,7 +2730,8 @@ it.for(['empty', 'malformed', 'oversized', 'bom', 'unknownField'] as const)(
       const registry = await readFile(join(f.root, WORKSPACE_REGISTRY_FILE_NAME));
       await expect(discoverLocalSourceTrial(f)).rejects.toThrow();
       await expect(new ProfileRestoreActivationJournalStore(path).peek()).rejects.toThrow('PROFILE_RESTORE_JOURNAL_INVALID');
-      expect(await readFile(path)).toEqual(invalid); expect(await readFile(path + '.backup')).toEqual(valid);
+      expect((await readFile(path)).equals(invalid)).toBe(true);
+      expect(await readFile(path + '.backup')).toEqual(valid);
       expect(await readFile(join(f.root, WORKSPACE_REGISTRY_FILE_NAME))).toEqual(registry);
     });
   },
