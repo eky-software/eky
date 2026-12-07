@@ -2520,6 +2520,20 @@ it.for(['sharedActivation', 'localRestore'] as const)(
   },
 );
 
+function expectRecoverySnapshotSlotsEqual(
+  actual: readonly (Buffer | null)[], expected: readonly (Buffer | null)[],
+): void {
+  expect(actual).toHaveLength(expected.length);
+  for (const [index, expectedBytes] of expected.entries()) {
+    const actualBytes = actual[index];
+    if (expectedBytes === null || actualBytes === null || actualBytes === undefined) {
+      expect(actualBytes, `recovery snapshot slot ${index}`).toBe(expectedBytes);
+    } else {
+      expect(actualBytes.equals(expectedBytes), `recovery snapshot slot ${index} has identical bytes`).toBe(true);
+    }
+  }
+}
+
 it.for(normalSlotCases)('keeps shared unbound activation source and final bytes equivalent for %s', async (kind, context) => {
   const f = await fixture(context, 'prepared');
   await f.run(async () => {
@@ -2557,7 +2571,7 @@ it.for(normalSlotCases)('keeps shared unbound activation source and final bytes 
     const strict = vi.spyOn(ProfileRestoreActivationJournalStore.prototype, 'inspectDeletionSlots');
     expect(await discover(f)).toEqual({ mode: 'notOffered', reason: 'unboundActivation' });
     expect(strict).not.toHaveBeenCalled();
-    expect(await snapshot(path)).toEqual(before);
+    expectRecoverySnapshotSlotsEqual(await snapshot(path), before);
     const observed = new ProfileRestoreActivationJournalStore(path), direct = new ProfileRestoreActivationJournalStore(directPath);
     expect(await observed.peek()).toEqual(await direct.peek());
     expect(await observed.read()).toEqual(await direct.read());
@@ -2700,13 +2714,7 @@ it.for(normalSlotCases)('keeps local payload source trial byte-equivalent to nor
     // Only the absent legacy journal uses strict slots; local payload does not.
     expect(strict).toHaveBeenCalledTimes(2);
     await selected.assertSelected();
-    const afterSelection = await snapshot(path);
-    expect(afterSelection).toHaveLength(before.length);
-    for (const [index, bytes] of afterSelection.entries()) {
-      const expected = before[index];
-      if (bytes === null || expected === null) expect(bytes).toBe(expected);
-      else expect(bytes.equals(expected!)).toBe(true);
-    }
+    expectRecoverySnapshotSlotsEqual(await snapshot(path), before);
     expect(Object.keys(selected).sort()).toEqual(['assertCurrent', 'assertSelected', 'handoff', 'mode', 'owners', 'persistedActiveWorkspaceId', 'readSelected', 'revoke', 'target']);
     selected.revoke();
     await expect(selected.assertSelected()).rejects.toThrow('SYNTHETIC_RECOVERY_DISCOVERY_CHANGED');
