@@ -207,6 +207,7 @@ if (hasSingleInstanceLock) {
         }),
         ...fetchFixture,
         observeStartupStage: signal => startupObservation.recordMainStartup(signal),
+        observeRecoveryPointStartup: (stage, event) => startupObservation.recordRecoveryPointStartup(stage, event),
         ...(recoveryPort === undefined ? {} : { recoveryStartup: recoveryPort }),
         observeStartupException: (error, stage, secrets) => startupException?.(error, stage, secrets),
         assertSingleInstanceOwnership: assertProofSingleInstanceOwnership,

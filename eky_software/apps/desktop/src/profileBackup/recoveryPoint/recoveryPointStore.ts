@@ -22,6 +22,10 @@ import { encryptRecoveryPointPayload } from './encryptRecoveryPointPayload.js';
 import { inspectRecoveryPoint } from './inspectRecoveryPoint.js';
 import { materializeRecoveryPoint } from './materializeRecoveryPoint.js';
 import {
+  emitRecoveryPointStartupObservation,
+  type RecoveryPointStartupObserver,
+} from './recoveryPointStartupObservation.js';
+import {
   recoveryPointIndexFileName,
   RecoveryPointIndexStore,
   type RecoveryPointIndexEntry,
@@ -80,6 +84,7 @@ export class RecoveryPointStore {
     manifest: Omit<BackupManifest, 'entries'>;
     validatedAt: string;
     updateMaintenanceOperationId?: string;
+    observeStartup?: RecoveryPointStartupObserver;
   }): Promise<RecoveryPointIndexEntry> {
     const profileId = input.manifest.profileId;
     const updateMaintenanceOperationId = input.updateMaintenanceOperationId;
@@ -166,6 +171,7 @@ export class RecoveryPointStore {
       finalCreated = true;
       await rm(temporaryContainerPath, { force: true });
 
+      emitRecoveryPointStartupObservation(input.observeStartup, 'schedulerStoredPointValidate', 'entered');
       const inspection = await inspectRecoveryPoint({
         artifactId,
         containerPath,
@@ -184,6 +190,7 @@ export class RecoveryPointStore {
         },
         ...(updateMaintenanceOperationId === undefined ? {} : { updateMaintenanceOperationId }),
       });
+      emitRecoveryPointStartupObservation(input.observeStartup, 'schedulerStoredPointValidate', 'returned');
       if (
         inspection.createdAt !==
           new Date(

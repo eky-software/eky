@@ -344,6 +344,7 @@ export interface StartDesktopCompositionOptions {
     observeProtectedRoots?: (roots: readonly string[]) => void;
   }>;
   readonly observeStartupStage?: import('./desktopStartupObservation.js').DesktopStartupObserver;
+  readonly observeRecoveryPointStartup?: import('../profileBackup/recoveryPoint/recoveryPointStartupObservation.js').RecoveryPointStartupObserver;
   readonly observeWorkspaceDeletionPhase?: import('./desktopSelectorComposition.js').WorkspaceDeletionPhaseObserver;
   readonly observeWorkspaceDeletionDetail?: import('./desktopSelectorComposition.js').WorkspaceDeletionPhaseObserver;
   readonly observeWorkspaceDeletionSlotIo?: import('../workspaces/persistence/crashSafeFileSlot.js').SlotIoObserver;
@@ -3431,7 +3432,7 @@ async function startDesktopCompositionRuntime({
       registryPromotionHandoff = false;
     }
     emitDesktopStartupObservation(options.observeStartupStage, 'schedulerInitialCheck', 'entered');
-    await recoveryPointScheduler.start();
+    await recoveryPointScheduler.start(options.observeRecoveryPointStartup);
     emitDesktopStartupObservation(options.observeStartupStage, 'schedulerInitialCheck', 'returned');
   } catch (error) {
     emitDesktopStartupObservation(options.observeStartupStage, 'startupCatch', 'entered');

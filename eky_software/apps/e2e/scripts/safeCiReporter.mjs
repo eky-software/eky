@@ -2,6 +2,7 @@ import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSafeCiOutputRelay } from './safeCiOutputRelay.mjs';
 import { projectElectronLifecycle, projectElectronEvidenceFailures } from './electronLifecycleProjection.mjs';
+import { projectElectronStartupTiming } from './electronStartupTimingProjection.mjs';
 import { createRunnerFailureSink, RUNNER_FAILURE_LIMIT } from '../../../test-reporters/runnerFailureEvidence.mjs';
 
 export const REPORT_PREFIX = 'EKY_E2E_REPORT ';
@@ -89,6 +90,7 @@ export default class SafeCiReporter {
   }
 
   onTestEnd(test, result) {
+    const startupTiming = projectElectronStartupTiming(result);
     const errorCount = Array.isArray(result.errors) ? result.errors.length : 0;
     if (result.status !== test.expectedStatus && result.status !== 'skipped') {
       for (const error of (result.errors ?? []).slice(0, RUNNER_FAILURE_LIMIT + 1)) {
@@ -106,6 +108,7 @@ export default class SafeCiReporter {
         : errorCount > 0 ? 'testError' : 'none',
       electronLifecycle: projectElectronLifecycle(result),
       electronEvidenceFailures: projectElectronEvidenceFailures(result),
+      ...(startupTiming === undefined ? {} : { electronStartupTiming: startupTiming }),
     });
   }
 

@@ -28,10 +28,12 @@ const migrationObservationStages = Object.values(catalog.migrationObservations)
   .flatMap(phases => Object.values(phases));
 type ElectronE2eMigrationObservationStage =
   `migration.${keyof typeof catalog.migrationObservations}.${'entered' | 'returned'}`;
+export const electronE2eModuleImportReturnedStage = 'moduleImportReturned';
 export type ElectronE2eBackendObservationStage =
   | ElectronE2eBackendFailureStage
   | ElectronE2eBackendLogStage
-  | ElectronE2eMigrationObservationStage;
+  | ElectronE2eMigrationObservationStage
+  | typeof electronE2eModuleImportReturnedStage;
 
 export function reportElectronE2eMigrationProgress(
   stage: unknown,
@@ -231,7 +233,7 @@ export function isElectronE2eBackendFailureStage(
 export function isElectronE2eBackendObservationStage(
   value: unknown,
 ): value is ElectronE2eBackendObservationStage {
-  return isElectronE2eBackendFailureStage(value) || (
+  return value === electronE2eModuleImportReturnedStage || isElectronE2eBackendFailureStage(value) || (
     typeof value === 'string' &&
     (electronE2eBackendLogStages.some((stage) => stage === value) ||
       migrationObservationStages.some((stage) => stage === value))

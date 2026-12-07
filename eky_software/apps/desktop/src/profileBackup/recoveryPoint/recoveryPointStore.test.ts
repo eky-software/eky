@@ -300,9 +300,11 @@ describe('recovery point store', () => {
 
   it('creates, self-validates, indexes and removes an encrypted point', async () => {
     const fixture = await createFixture();
+    const observeStartup = vi.fn();
     const point = await fixture.store.create({
       entries: fixture.entries,
       kind: 'manual',
+      observeStartup,
       manifest: {
         appVersion: '0.1.0-alpha.1',
         createdAtEpochMilliseconds: BigInt(
@@ -339,6 +341,10 @@ describe('recovery point store', () => {
     expect(container.toString('utf8')).not.toContain(profileId);
     expect(fixture.encrypt).toHaveBeenCalledTimes(1);
     expect(fixture.decrypt).toHaveBeenCalledTimes(1);
+    expect(observeStartup.mock.calls).toEqual([
+      ['schedulerStoredPointValidate', 'entered'],
+      ['schedulerStoredPointValidate', 'returned'],
+    ]);
 
     await fixture.store.remove(profileId, artifactId);
     await expect(fixture.store.list(profileId)).resolves.toEqual([]);

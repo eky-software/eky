@@ -143,10 +143,16 @@ describe('recovery point service', () => {
 
   it('owned recovery source does not report automatic completion before uncertain cleanup', async () => {
     const fixture = await createFixture();
+    const observeStartup = vi.fn();
     fixture.remove.mockRejectedValueOnce(new Error('PROFILE_INSPECTION_CLEANUP_UNVERIFIED'));
-    await expect(fixture.service.checkAutomatic()).rejects.toMatchObject({ cleanupStatus: 'unverified' });
+    await expect(fixture.service.checkAutomatic(undefined, observeStartup)).rejects.toMatchObject({ cleanupStatus: 'unverified' });
     expect(fixture.events.some(event => event.eventName === 'recoveryPoint.completed')).toBe(false);
     expect(fixture.remove).toHaveBeenCalledExactlyOnceWith(operationId);
+    expect(observeStartup.mock.calls.slice(-3)).toEqual([
+      ['schedulerSnapshotRemove', 'entered'],
+      ['schedulerMaintenanceRelease', 'entered'], ['schedulerMaintenanceRelease', 'returned'],
+    ]);
+    expect(observeStartup).not.toHaveBeenCalledWith('schedulerSnapshotRemove', 'returned');
   });
 
   it('keeps a closed or uncertain inspection generation unavailable without starting new work', async () => {
@@ -203,8 +209,9 @@ describe('recovery point service', () => {
 
   it('RECOVERY-POINT-001 @critical creates a validated automatic point only after the healthy snapshot check', async () => {
     const fixture = await createFixture();
+    const observeStartup = vi.fn();
 
-    await expect(fixture.service.checkAutomatic()).resolves.toEqual(
+    await expect(fixture.service.checkAutomatic(undefined, observeStartup)).resolves.toEqual(
       fixture.createdPoint,
     );
 
@@ -221,6 +228,7 @@ describe('recovery point service', () => {
     expect(fixture.create).toHaveBeenCalledWith(
       expect.objectContaining({
         kind: 'monthly',
+        observeStartup,
         manifest: expect.objectContaining({
           migrationChainIdentity,
           profileId,
@@ -235,6 +243,14 @@ describe('recovery point service', () => {
       operationState: 'idle',
       pointCount: 1,
     });
+    expect(observeStartup.mock.calls).toEqual([
+      ['schedulerMaintenanceAcquire', 'entered'], ['schedulerMaintenanceAcquire', 'returned'],
+      ['schedulerSnapshotCreate', 'entered'], ['schedulerSnapshotCreate', 'returned'],
+      ['schedulerSnapshotValidate', 'entered'], ['schedulerSnapshotValidate', 'returned'],
+      ['schedulerRecoveryPointPersist', 'entered'], ['schedulerRecoveryPointPersist', 'returned'],
+      ['schedulerSnapshotRemove', 'entered'], ['schedulerSnapshotRemove', 'returned'],
+      ['schedulerMaintenanceRelease', 'entered'], ['schedulerMaintenanceRelease', 'returned'],
+    ]);
   });
 
   it('validates health but skips creation before 24 hours', async () => {

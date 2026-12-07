@@ -11,6 +11,7 @@ import { encodeLinuxServiceDiagnostic, linuxServiceDiagnosticPrefix, projectLinu
   from '../experiments/processOwnership/linuxServiceDiagnostic.mjs';
 import { serviceProgressPrefix } from './safeCiOutputRelay.mjs';
 import { encodeServiceProgress } from '../src/environment/serviceProgressDiagnostic.mjs';
+import { projectElectronStartupTiming, recordElectronStartupTiming } from './electronStartupTimingProjection.mjs';
 
 const reporterPath = fileURLToPath(new URL('./safeCiReporter.mjs', import.meta.url));
 const require = createRequire(import.meta.url);
@@ -149,6 +150,41 @@ test('public hooks emit a closed projection and leave the original failure untou
   assert.equal(rows.at(-1).globalErrors, 1);
   assert.equal(rows.at(-1).unexpected, 1);
   assert.equal(result.errors[0].message, secret);
+});
+
+const timingLaunch = {
+  startupGeneration: 1, firstWindow: { status: 'failed', elapsedMs: 30000 },
+  startupCapture: 'captured', sampledElapsedMs: 29950,
+  backendReadyElapsedMs: 19599, firstWindowCreatedElapsedMs: null,
+  phaseTimings: { schedulerInitialCheck: { enteredElapsedMs: 22211, returnedElapsedMs: null } },
+};
+
+test('startup timing projection accepts exactly one bounded record for the current attempt', () => {
+  const info = { retry: 0, annotations: [] };
+  recordElectronStartupTiming(info, [timingLaunch]);
+  recordElectronStartupTiming(info, [timingLaunch]);
+  assert.equal(info.annotations.length, 1);
+  assert.deepEqual(projectElectronStartupTiming(info), { schemaVersion: 1, attempt: 0, launches: [timingLaunch] });
+  assert.equal(projectElectronStartupTiming({ ...info, retry: 1 }), undefined);
+  const annotation = info.annotations[0];
+  assert.equal(projectElectronStartupTiming({ ...info, annotations: [annotation, annotation] }), undefined);
+  for (const launch of [
+    { ...timingLaunch, path: secret },
+    { ...timingLaunch, firstWindow: { ...timingLaunch.firstWindow, elapsedMs: 600001 } },
+    { ...timingLaunch, phaseTimings: { [secret]: { enteredElapsedMs: 0, returnedElapsedMs: 1 } } },
+    { ...timingLaunch, phaseTimings: { schedulerInitialCheck: { ...timingLaunch.phaseTimings.schedulerInitialCheck, path: secret } } },
+    { ...timingLaunch, phaseTimings: { schedulerInitialCheck: { enteredElapsedMs: 50001, returnedElapsedMs: null } } },
+    { ...timingLaunch, phaseTimings: { schedulerInitialCheck: { enteredElapsedMs: 22211, returnedElapsedMs: 22210 } } },
+    { ...timingLaunch, startupCapture: 'unavailable' },
+  ]) {
+    const description = JSON.stringify({ schemaVersion: 1, attempt: 0, launches: [launch] });
+    assert.equal(projectElectronStartupTiming({ ...info, annotations: [{ ...annotation, description }] }), undefined);
+  }
+  for (const description of [secret, '{broken', ' '.repeat(4097)]) {
+    assert.equal(projectElectronStartupTiming({ ...info, annotations: [{ ...annotation, description }] }), undefined);
+  }
+  const duplicateGeneration = JSON.stringify({ schemaVersion: 1, attempt: 0, launches: [timingLaunch, timingLaunch] });
+  assert.equal(projectElectronStartupTiming({ ...info, annotations: [{ ...annotation, description: duplicateGeneration }] }), undefined);
 });
 
 test('packaged legacy recovery exposes only the named project and test source location', t => {
@@ -363,6 +399,48 @@ test('startup lifecycle', async ({}, info) => {
     });
   }
   assert.ok(readFileSync(run.rawReport, 'utf8').includes(secret));
+  run.accept();
+});
+
+test('real runner reports timing on the first failure and successful retry independently', t => {
+  const source = path => JSON.stringify(new URL(path, import.meta.url).href);
+  const run = runnerFixture(t, `
+import { recordElectronFixtureStartupTiming } from ${source('../src/fixtures/recordElectronFixtureStartupTiming.ts')};
+test('startup timing', async ({}, info) => {
+  const failing = info.retry === 0;
+  const observation = {
+    schemaVersion: 5, checkpoints: [{ checkpoint: 'backendReady', elapsedMs: 19599 },
+      ...(failing ? [] : [{ checkpoint: 'firstWindowCreated', elapsedMs: 22212 }])], truncated: false,
+    backendStartup: { status: 'unobserved' }, mainStartup: { status: 'unobserved' },
+    migrationProgress: { lastEntered: null, lastReturned: null },
+    sampledElapsedMs: 29950,
+    phaseTimings: { schedulerInitialCheck: { enteredElapsedMs: 22211, returnedElapsedMs: failing ? null : 22212 } },
+  };
+  const timing = { startupGeneration: 1,
+    firstWindow: { status: failing ? 'failed' : 'completed', elapsedMs: failing ? 30000 : 22300 },
+    finishStartup: () => ({ status: 'captured', observation }),
+  };
+  const failureEvidence = {
+    firstLaunchFailure: failing ? { startupGeneration: 1, phase: 'firstWindow', reason: 'timeout' } : null,
+    startupCapture: failing ? { status: 'captured', observation } : { status: 'notRequested' },
+  };
+  recordElectronFixtureStartupTiming(info, timing, failing ? timing : undefined, failureEvidence);
+  recordElectronFixtureStartupTiming(info, timing, undefined, failureEvidence);
+  if (failing) throw new Error(${JSON.stringify(secret)});
+});`, { typescript: true, rejectWorkspaceImports: true });
+  assert.equal(run.code, 1, 'a successful retry must not change the flaky-test gate');
+  const attempts = run.rows.filter(row => row.event === 'testEnd');
+  assert.equal(attempts.length, 2);
+  assert.deepEqual(attempts.map(({ status, retry, caseIndex }) => ({ status, retry, caseIndex })),
+    [{ status: 'failed', retry: 0, caseIndex: 1 }, { status: 'passed', retry: 1, caseIndex: 1 }]);
+  assert.deepEqual(attempts.map(x => x.electronStartupTiming), [
+    { schemaVersion: 1, attempt: 0, launches: [timingLaunch] },
+    { schemaVersion: 1, attempt: 1, launches: [{
+      ...timingLaunch, firstWindow: { status: 'completed', elapsedMs: 22300 }, firstWindowCreatedElapsedMs: 22212,
+      phaseTimings: { schedulerInitialCheck: { enteredElapsedMs: 22211, returnedElapsedMs: 22212 } },
+    }] },
+  ]);
+  assert.equal(run.rows.at(-1).flaky, 1);
   run.accept();
 });
 

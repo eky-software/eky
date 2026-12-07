@@ -327,7 +327,7 @@ test('DESK-STARTUP-OBSERVATION-001 @diagnostic-contract reads bounded main check
     await readElectronStartupObservation(e2eElectron.electronApp),
   );
   expect(startup).toBeDefined();
-  if (startup?.schemaVersion !== 4) throw new Error('Expected the current Electron startup observation.');
+  if (startup?.schemaVersion !== 5) throw new Error('Expected the current Electron startup observation.');
   expect(startup?.truncated).toBe(false);
   expect(startup?.backendStartup).toEqual({
     status: 'observed', stage: 'readyNotification', elapsedMs: expect.any(Number),
@@ -342,6 +342,10 @@ test('DESK-STARTUP-OBSERVATION-001 @diagnostic-contract reads bounded main check
   if (startup.backendStartup.status === 'observed') {
     expect(lastReturned!.elapsedMs).toBeLessThanOrEqual(startup.backendStartup.elapsedMs);
   }
+  const initialCheck = startup.phaseTimings.schedulerInitialCheck;
+  expect(initialCheck).toEqual({ enteredElapsedMs: expect.any(Number), returnedElapsedMs: expect.any(Number) });
+  expect(initialCheck!.returnedElapsedMs).toBeGreaterThanOrEqual(initialCheck!.enteredElapsedMs!);
+  expect(startup.sampledElapsedMs).toBeGreaterThanOrEqual(initialCheck!.returnedElapsedMs!);
   const checkpoints = startup!.checkpoints.map((entry) => entry.checkpoint);
   expect(checkpoints.filter((checkpoint) => checkpoint === 'firstWindowCreated'))
     .toHaveLength(1);

@@ -3,6 +3,7 @@ import { ElectronBridgeCallerFailure, type ElectronBridgeFailureReason } from '.
 
 import { ELECTRON_E2E_FIRST_WINDOW_TIMEOUT_MILLISECONDS } from './electronLaunchBudgets.js';
 import launchPhases from './electronLaunchPhases.json' with { type: 'json' };
+import type { ElectronFirstWindowTiming } from '../../scripts/electronStartupTimingProjection.mjs';
 import {
   parseElectronE2eStartupObservation,
   type ElectronE2eStartupObservation,
@@ -51,12 +52,16 @@ export async function launchElectronRuntime(input: {
     process: ReturnType<ElectronApplication['process']>,
   ): void;
   observe(observation: ElectronLaunchObservation): void;
+  observeFirstWindowTiming?(timing: ElectronFirstWindowTiming): void;
+  readFirstWindowClock?(): number;
   readWorkloadState?(): 'running' | 'exited' | 'unavailable';
 }): Promise<{ electronApp: ElectronApplication; page: Page }> {
   let phase: ElectronLaunchObservation['phase'] = 'playwrightConnect';
   let application: ElectronApplication | undefined;
   let child: ReturnType<ElectronApplication['process']> | undefined;
   let page: Page | undefined;
+  let firstWindowStartedAt: number | undefined;
+  const readFirstWindowClock = input.readFirstWindowClock ?? (() => performance.now());
   const observe = (
     status: ElectronLaunchObservation['status'],
     reason: ElectronLaunchObservation['reason'] = 'none',
@@ -66,6 +71,14 @@ export async function launchElectronRuntime(input: {
     } catch {
       // Optional diagnostics do not control readiness or cleanup.
     }
+  };
+  const measureFirstWindow = (status: ElectronFirstWindowTiming['status']) => {
+    if (firstWindowStartedAt === undefined) return;
+    try {
+      input.observeFirstWindowTiming?.(Object.freeze({
+        status, elapsedMs: Math.max(0, Math.floor(readFirstWindowClock() - firstWindowStartedAt)),
+      }));
+    } catch { /* Optional timing cannot change the launch outcome. */ }
   };
 
   try {
@@ -80,9 +93,13 @@ export async function launchElectronRuntime(input: {
 
     phase = 'firstWindow';
     observe('started');
+    try {
+      if (input.observeFirstWindowTiming !== undefined) firstWindowStartedAt = readFirstWindowClock();
+    } catch { /* Optional timing cannot prevent window acquisition. */ }
     page = await application.firstWindow({
       timeout: ELECTRON_E2E_FIRST_WINDOW_TIMEOUT_MILLISECONDS,
     });
+    measureFirstWindow('completed');
     observe('completed');
 
     phase = 'domContentLoaded';
@@ -91,6 +108,7 @@ export async function launchElectronRuntime(input: {
     observe('completed');
     return { electronApp: application, page };
   } catch (error) {
+    if (phase === 'firstWindow') measureFirstWindow('failed');
     let processExited = false;
     if (phase !== 'playwrightConnect' && input.readWorkloadState !== undefined) {
       // A Playwright bridge exit is not an Electron workload exit. Observe

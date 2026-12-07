@@ -1,4 +1,5 @@
 import {
+  electronE2eModuleImportReturnedStage,
   isElectronE2eBackendObservationStage,
   isElectronE2eMigrationOrdinal,
   isElectronE2eMigrationPhase,
@@ -7,6 +8,18 @@ import {
 } from './electronE2eBackendStatus.js';
 import { desktopStartupStagePhases, isDesktopStartupStage,
   type DesktopStartupSignal } from '../src/main/desktopStartupObservation.js';
+import {
+  recoveryPointStartupStages,
+  type RecoveryPointStartupEvent,
+  type RecoveryPointStartupStage,
+} from '../src/profileBackup/recoveryPoint/recoveryPointStartupObservation.js';
+import {
+  createElectronE2eStartupPhaseTimings,
+  isStartupElapsedMs,
+  parseElectronE2eStartupPhaseTimings,
+  type ElectronE2eStartupPhaseTimings,
+  type ElectronE2eStartupTimingStage,
+} from './electronE2eStartupPhaseTimings.js';
 
 const checkpoints = [
   'waitingForAppReady',
@@ -35,7 +48,7 @@ export type ElectronE2eBackendStartupObservation =
   | Readonly<{ status: 'unobserved' }>
   | Readonly<{
       status: 'observed';
-      stage: ElectronE2eBackendObservationStage;
+      stage: Exclude<ElectronE2eBackendObservationStage, typeof electronE2eModuleImportReturnedStage>;
       elapsedMs: number;
     }>;
 
@@ -72,15 +85,33 @@ interface ElectronE2eMigrationStartupObservation {
   readonly lastReturned: MigrationReturnPoint | null;
 }
 
-export interface ElectronE2eCurrentStartupObservation extends Omit<ElectronE2eMainStartupSnapshot, 'schemaVersion'> {
+interface ElectronE2eMigrationStartupSnapshot extends Omit<ElectronE2eMainStartupSnapshot, 'schemaVersion'> {
   readonly schemaVersion: 4;
   readonly migrationProgress: ElectronE2eMigrationStartupObservation;
 }
 
+export interface ElectronE2eCurrentStartupObservation extends Omit<ElectronE2eMigrationStartupSnapshot, 'schemaVersion'> {
+  readonly schemaVersion: 5;
+  readonly phaseTimings: ElectronE2eStartupPhaseTimings;
+  readonly sampledElapsedMs: number | null;
+}
+
 export type ElectronE2eStartupObservation =
-  ElectronE2eLegacyStartupObservation | ElectronE2eMainStartupSnapshot | ElectronE2eCurrentStartupObservation;
+  ElectronE2eLegacyStartupObservation | ElectronE2eMainStartupSnapshot |
+  ElectronE2eMigrationStartupSnapshot | ElectronE2eCurrentStartupObservation;
 
 const unobserved = Object.freeze({ status: 'unobserved' } as const);
+
+const backendTimingSignals: Readonly<Partial<Record<
+  ElectronE2eBackendObservationStage, readonly [ElectronE2eStartupTimingStage, 'entered' | 'returned']
+>>> = Object.freeze({
+  moduleImport: ['backendModuleImport', 'entered'],
+  [electronE2eModuleImportReturnedStage]: ['backendModuleImport', 'returned'],
+  'migration.manifestRead.entered': ['backendMigrationStartup', 'entered'],
+  'migration.identityRead.returned': ['backendMigrationStartup', 'returned'],
+  'migration.migrationExecution.entered': ['backendMigrationExecution', 'entered'],
+  'migration.migrationExecution.returned': ['backendMigrationExecution', 'returned'],
+});
 
 // Test-only memory. No logger, filesystem, readiness signal or process owner.
 export function createElectronE2eStartupObservation(
@@ -90,9 +121,12 @@ export function createElectronE2eStartupObservation(
   recordBackendStartupStage(stage: ElectronE2eBackendObservationStage): void;
   recordMigrationProgress(ordinal: number, phase: ElectronE2eMigrationPhase): void;
   recordMainStartup(signal: DesktopStartupSignal): void;
+  recordRecoveryPointStartup(stage: RecoveryPointStartupStage, event: RecoveryPointStartupEvent): void;
   snapshot(): ElectronE2eCurrentStartupObservation;
 } {
   const started = now();
+  const phaseTimings = createElectronE2eStartupPhaseTimings();
+  const readElapsed = () => Math.floor(now() - started);
   const observations: ElectronE2eStartupObservation['checkpoints'][number][] = [];
   let backendStartup: ElectronE2eBackendStartupObservation = unobserved;
   let mainStartup: ElectronE2eMainStartupObservation = unobserved;
@@ -101,9 +135,12 @@ export function createElectronE2eStartupObservation(
   let truncated = false;
   return {
     record(checkpoint) {
-      if (checkpoint === 'backendForkRequested') {
+      if (checkpoint === 'backendStartRequested' || checkpoint === 'backendForkRequested') {
         lastEntered = null;
         lastReturned = null;
+        backendStartup = unobserved;
+        mainStartup = unobserved;
+        phaseTimings.reset();
       }
       if (observations.length === MAX_CHECKPOINTS) {
         truncated = true;
@@ -117,9 +154,13 @@ export function createElectronE2eStartupObservation(
     recordBackendStartupStage(stage) {
       try {
         if (!isElectronE2eBackendObservationStage(stage)) return;
-        const elapsedMs = Math.max(0, Math.floor(now() - started));
-        if (!Number.isSafeInteger(elapsedMs)) return;
-        backendStartup = Object.freeze({ status: 'observed', stage, elapsedMs });
+        const elapsedMs = readElapsed();
+        if (!isStartupElapsedMs(elapsedMs)) return;
+        const timing = backendTimingSignals[stage];
+        if (timing !== undefined) phaseTimings.record(...timing, elapsedMs);
+        if (stage !== electronE2eModuleImportReturnedStage) {
+          backendStartup = Object.freeze({ status: 'observed', stage, elapsedMs });
+        }
       } catch {
         // A failed observation cannot change the backend startup path.
       }
@@ -127,8 +168,8 @@ export function createElectronE2eStartupObservation(
     recordMigrationProgress(ordinal, phase) {
       try {
         if (!isElectronE2eMigrationOrdinal(ordinal) || !isElectronE2eMigrationPhase(phase)) return;
-        const elapsedMs = Math.floor(now() - started);
-        if (!isElapsedMs(elapsedMs) ||
+        const elapsedMs = readElapsed();
+        if (!isStartupElapsedMs(elapsedMs) ||
             elapsedMs < (lastEntered?.elapsedMs ?? 0) || elapsedMs < (lastReturned?.elapsedMs ?? 0) ||
             ordinal <= (lastReturned?.ordinal ?? 0) || ordinal < (lastEntered?.ordinal ?? 0)) return;
         if (phase === 'entered') {
@@ -144,27 +185,47 @@ export function createElectronE2eStartupObservation(
     recordMainStartup(signal) {
       try {
         if (!isMainStartupSignal(signal) || Object.keys(signal).sort().join(',') !== 'event,phase,stage') return;
-        const elapsedMs = Math.max(0, Math.floor(now() - started));
-        if (!Number.isSafeInteger(elapsedMs)) return;
+        const elapsedMs = readElapsed();
+        if (!isStartupElapsedMs(elapsedMs)) return;
+        phaseTimings.record(signal.stage, signal.event, elapsedMs);
         mainStartup = Object.freeze({ status: 'observed', stage: signal.stage,
           phase: signal.phase, event: signal.event, elapsedMs });
       } catch { /* Failed observations cannot change startup. */ }
     },
-    snapshot: () => Object.freeze({
-      schemaVersion: 4,
-      backendStartup,
-      mainStartup,
-      migrationProgress: Object.freeze({ lastEntered, lastReturned }),
-      checkpoints: Object.freeze([...observations]),
-      truncated,
-    }),
+    recordRecoveryPointStartup(stage, event) {
+      try {
+        if (recoveryPointStartupStages.some(value => value === stage)) {
+          phaseTimings.record(stage, event, readElapsed());
+        }
+      }
+      catch { /* Failed observations cannot change startup. */ }
+    },
+    snapshot() {
+      const timings = phaseTimings.snapshot();
+      let sampledElapsedMs: number | null = null;
+      try {
+        const elapsedMs = readElapsed();
+        if (isStartupElapsedMs(elapsedMs) && Object.values(timings).every(value =>
+          elapsedMs >= (value.returnedElapsedMs ?? value.enteredElapsedMs ?? 0))) sampledElapsedMs = elapsedMs;
+      } catch { /* Earlier observations remain readable when the sampling clock fails. */ }
+      return Object.freeze({
+        schemaVersion: 5,
+        backendStartup,
+        mainStartup,
+        migrationProgress: Object.freeze({ lastEntered, lastReturned }),
+        phaseTimings: timings,
+        sampledElapsedMs,
+        checkpoints: Object.freeze([...observations]),
+        truncated,
+      });
+    },
   };
 }
 
 export function parseElectronE2eStartupObservation(
   value: unknown,
 ): ElectronE2eStartupObservation | undefined {
-  if (!isRecord(value) || (value.schemaVersion !== 2 && value.schemaVersion !== 3 && value.schemaVersion !== 4) ||
+  if (!isRecord(value) || (value.schemaVersion !== 2 && value.schemaVersion !== 3 && value.schemaVersion !== 4 && value.schemaVersion !== 5) ||
       Object.keys(value).sort().join(',') !== startupSnapshotKeys[value.schemaVersion] ||
       typeof value.truncated !== 'boolean' ||
       !Array.isArray(value.checkpoints) || value.checkpoints.length > MAX_CHECKPOINTS) {
@@ -197,13 +258,19 @@ export function parseElectronE2eStartupObservation(
   if (value.schemaVersion === 3) return Object.freeze({ schemaVersion: 3, ...common, mainStartup });
   const migrationProgress = parseMigrationProgress(value.migrationProgress);
   if (migrationProgress === undefined) return undefined;
-  return Object.freeze({ schemaVersion: 4, ...common, mainStartup, migrationProgress });
+  if (value.schemaVersion === 4) return Object.freeze({ schemaVersion: 4, ...common, mainStartup, migrationProgress });
+  const { sampledElapsedMs } = value;
+  if (sampledElapsedMs !== null && !isStartupElapsedMs(sampledElapsedMs)) return undefined;
+  const phaseTimings = parseElectronE2eStartupPhaseTimings(value.phaseTimings, sampledElapsedMs);
+  if (phaseTimings === undefined) return undefined;
+  return Object.freeze({ schemaVersion: 5, ...common, mainStartup, migrationProgress, phaseTimings, sampledElapsedMs });
 }
 
 const startupSnapshotKeys = {
   2: 'backendStartup,checkpoints,schemaVersion,truncated',
   3: 'backendStartup,checkpoints,mainStartup,schemaVersion,truncated',
   4: 'backendStartup,checkpoints,mainStartup,migrationProgress,schemaVersion,truncated',
+  5: 'backendStartup,checkpoints,mainStartup,migrationProgress,phaseTimings,sampledElapsedMs,schemaVersion,truncated',
 } as const;
 
 function parseMigrationProgress(value: unknown): ElectronE2eMigrationStartupObservation | undefined {
@@ -214,7 +281,7 @@ function parseMigrationProgress(value: unknown): ElectronE2eMigrationStartupObse
   if (lastReturned !== null) {
     if (!isMigrationProgressPoint(lastReturned, 'elapsedMs,enteredElapsedMs,ordinal')) return undefined;
     const enteredElapsedMs = lastReturned.enteredElapsedMs;
-    if (enteredElapsedMs !== null && (!isElapsedMs(enteredElapsedMs) || enteredElapsedMs > lastReturned.elapsedMs)) return undefined;
+    if (enteredElapsedMs !== null && (!isStartupElapsedMs(enteredElapsedMs) || enteredElapsedMs > lastReturned.elapsedMs)) return undefined;
     if (lastEntered?.ordinal === lastReturned.ordinal) {
       if (enteredElapsedMs !== lastEntered.elapsedMs) return undefined;
     } else if (lastEntered !== null && lastEntered.ordinal > lastReturned.ordinal) {
@@ -231,11 +298,7 @@ function parseMigrationProgress(value: unknown): ElectronE2eMigrationStartupObse
 
 function isMigrationProgressPoint(value: unknown, keys: string): value is MigrationProgressPoint & Record<string, unknown> {
   return isRecord(value) && Object.keys(value).sort().join(',') === keys &&
-    isElectronE2eMigrationOrdinal(value.ordinal) && isElapsedMs(value.elapsedMs);
-}
-
-function isElapsedMs(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+    isElectronE2eMigrationOrdinal(value.ordinal) && isStartupElapsedMs(value.elapsedMs);
 }
 
 function isMainStartupSignal(value: unknown): value is DesktopStartupSignal & Record<string, unknown> {
@@ -268,6 +331,7 @@ function parseBackendStartupObservation(
     keys === 'elapsedMs,stage,status' &&
     value.status === 'observed' &&
     isElectronE2eBackendObservationStage(value.stage) &&
+    value.stage !== electronE2eModuleImportReturnedStage &&
     typeof value.elapsedMs === 'number' &&
     Number.isSafeInteger(value.elapsedMs) && value.elapsedMs >= 0
   ) {

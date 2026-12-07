@@ -763,6 +763,9 @@ palautuspiste saa koskaan sisältää muita palautuspisteitä.
 Automaattinen tarkistus tehdään terveessä käynnistyksessä ja sen jälkeen
 rajatulla tunnin välein ajettavalla schedulerilla. Uusi automaattinen piste
 luodaan aikaisintaan 24 tuntia viimeisimmästä validoidusta hyvästä pisteestä.
+Sulku estää uudet tarkistukset heti ja odottaa jo aloitettua työtä sekä sen
+varausten vapautumista. Kesken käynnistyksen pyydetty sulku estää myös
+tuntiajastimen luomisen käynnistyksen lopussa.
 Jokainen tarkistus hankkii backendin maintenance-lukon ja validoi uuden
 SQLite- ja business-artifact-snapshotin ennen kuin sitä voidaan pitää uutena
 hyvänä pisteenä. Unclean startup ei siten snapshottaa epäiltyä profiilia
