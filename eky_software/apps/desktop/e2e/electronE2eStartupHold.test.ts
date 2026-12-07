@@ -188,9 +188,12 @@ describe('Electron E2E startup hold structure boundary', () => {
     expect(compositionOptions).toMatch(
       /^ {8}observeStartupStage: signal => startupObservation\.recordMainStartup\(signal\),$/mu,
     );
+    expect(compositionOptions).toMatch(
+      /^ {8}observeRecoveryPointStartup: \(stage, event\) => startupObservation\.recordRecoveryPointStartup\(stage, event\),$/mu,
+    );
     expect(source).toContain('startupObservation: () => startupObservation.snapshot()');
     const production = readFileSync(join(desktopRoot, 'src', 'main', 'index.ts'), 'utf8');
-    expect(production).not.toMatch(/observeStartupStage|recordMainStartup|createElectronE2eStartupObservation/);
+    expect(production).not.toMatch(/observeStartupStage|observeRecoveryPointStartup|recordMainStartup|createElectronE2eStartupObservation/);
   });
 
   it('wires selector readiness to the existing checkpoint without bypassing the selector decorator', () => {

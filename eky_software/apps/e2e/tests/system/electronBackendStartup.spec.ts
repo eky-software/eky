@@ -290,10 +290,11 @@ test.describe('SYS-ELECTRON-BACKEND-STARTUP-001 @critical @security', () => {
       });
       const snapshot = observation.snapshot();
       expect(snapshot).toEqual({
-        schemaVersion: 4, checkpoints: [], truncated: false,
+        schemaVersion: 5, checkpoints: [], truncated: false,
         backendStartup: { status: 'observed', stage, elapsedMs: clock },
         mainStartup: { status: 'unobserved' },
         migrationProgress: { lastEntered: null, lastReturned: null },
+        phaseTimings: {}, sampledElapsedMs: clock,
       });
       expect(parseElectronE2eStartupObservation(snapshot)).toEqual(snapshot);
       expect(Object.isFrozen(snapshot.backendStartup)).toBe(true);

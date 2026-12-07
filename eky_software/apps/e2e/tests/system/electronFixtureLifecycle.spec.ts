@@ -29,6 +29,8 @@ import { reportStartupProcessOutput } from '../../src/fixtures/reportStartupProc
 import { createBackendOperationalEvent } from '../../../backend/src/observability/createOperationalEvent.js';
 import { createBackendOperationalLogger } from '../../../backend/src/observability/infrastructure/createBackendOperationalLogger.js';
 import { projectElectronLifecycle } from '../../scripts/electronLifecycleProjection.mjs';
+import { projectElectronStartupTiming, type ElectronFirstWindowTiming } from '../../scripts/electronStartupTimingProjection.mjs';
+import { recordElectronFixtureStartupTiming } from '../../src/fixtures/recordElectronFixtureStartupTiming.js';
 import type { ElectronPublicCloseFailureEvidence } from '../../src/fixtures/reportElectronLifecycleEvidence.js';
 
 test.describe('SYS-ELECTRON-LIFECYCLE-001 @critical @security', () => {
@@ -177,6 +179,7 @@ test.describe('SYS-ELECTRON-LIFECYCLE-001 @critical @security', () => {
     await expect(fixture.run()).rejects.toThrow('phase=playwrightConnect reason=timeout');
     expect(fixture.calls).toEqual(['connect']);
     expect(fixture.observations).toHaveLength(2);
+    expect(fixture.windowTimings).toEqual([]);
   });
 
   test('missing window retains the connected runtime and never waits for DOM', async () => {
@@ -185,6 +188,7 @@ test.describe('SYS-ELECTRON-LIFECYCLE-001 @critical @security', () => {
     expect(fixture.calls).toEqual(['connect', 'owned', 'window']);
     expect(fixture.owned()).toBe(fixture.application);
     expect(fixture.observations.at(-1)).toEqual({ phase: 'firstWindow', status: 'failed', reason: 'timeout' });
+    expect(fixture.windowTimings).toEqual([{ status: 'failed', elapsedMs: expect.any(Number) }]);
   });
 
   test('window returned but DOM timeout is reported as a different failure', async () => {
@@ -193,6 +197,7 @@ test.describe('SYS-ELECTRON-LIFECYCLE-001 @critical @security', () => {
     expect(fixture.calls).toEqual(['connect', 'owned', 'window', 'domcontentloaded']);
     expect(fixture.observations).toContainEqual({ phase: 'firstWindow', status: 'completed', reason: 'none' });
     expect(fixture.observations.at(-1)).toEqual({ phase: 'domContentLoaded', status: 'failed', reason: 'timeout' });
+    expect(fixture.windowTimings).toEqual([{ status: 'completed', elapsedMs: expect.any(Number) }]);
   });
 
   test('observed process exit and page closure remain distinct from unknown failures', async () => {
@@ -209,6 +214,22 @@ test.describe('SYS-ELECTRON-LIFECYCLE-001 @critical @security', () => {
     await expect(launchFixture({ observerFails: true }).run()).resolves.toHaveProperty('page');
     await expect(launchFixture({ observerFails: true, window: new errors.TimeoutError('private') }).run())
       .rejects.toThrow('phase=firstWindow reason=timeout');
+  });
+
+  test('a broken measurement clock still opens the first window and waits for DOM', async () => {
+    for (const failedRead of [1, 2]) {
+      let reads = 0;
+      const fixture = launchFixture({
+        readFirstWindowClock() {
+          if (++reads === failedRead) throw new Error('synthetic measurement clock failure');
+          return 0;
+        },
+      });
+      await expect(fixture.run()).resolves.toEqual({ electronApp: fixture.application, page: fixture.page });
+      expect(fixture.calls).toEqual(['connect', 'owned', 'window', 'domcontentloaded']);
+      expect(fixture.windowTimings).toEqual([]);
+      expect(reads).toBe(failedRead);
+    }
   });
 
   for (const workload of ['running', 'unavailable', 'exited'] as const) {
@@ -250,7 +271,7 @@ test.describe('SYS-ELECTRON-LIFECYCLE-001 @critical @security', () => {
       .rejects.toThrow('phase=firstWindow reason=timeout');
   });
 
-  test('successful launch does not request backend logs or main-process diagnostics', async () => {
+  test('successful launch does not request failure-only backend logs or main-process evidence', async () => {
     const capture = createElectronLaunchFailureCapture();
     const root = createE2eRunRoot();
     let mainReads = 0;
@@ -270,6 +291,64 @@ test.describe('SYS-ELECTRON-LIFECYCLE-001 @critical @security', () => {
         firstLaunchFailure: null,
       });
     } finally { await removeE2eRunRootIfPresent(root); }
+  });
+
+  test('captures only the initial launch and first failed restart for attempt timing', async ({}, testInfo) => {
+    let clock = 0;
+    const initial = createElectronE2eStartupObservation(() => clock);
+    initial.recordBackendStartupStage('moduleImport');
+    clock = 15;
+    initial.recordBackendStartupStage('moduleImportReturned');
+    initial.record('backendReady');
+    clock = 18;
+    initial.record('firstWindowCreated');
+    const initialTiming = {
+      startupGeneration: 1, firstWindow: { status: 'completed', elapsedMs: 21 } as const,
+      finishStartup: captureElectronStartupObservation(async () => initial.snapshot()),
+    };
+    await Promise.resolve();
+    clock = 30000;
+    const failed = createElectronE2eStartupObservation(() => 0);
+    failed.recordMainStartup({ stage: 'schedulerInitialCheck', phase: 'work', event: 'entered' });
+    const pending = { startupGeneration: 3, firstWindow: { status: 'failed', elapsedMs: 30000 } as const,
+      finishStartup: () => { throw new Error('Failure evidence already owns this read.'); } };
+    recordElectronFixtureStartupTiming(testInfo, initialTiming, pending, {
+      firstLaunchFailure: { startupGeneration: 3, phase: 'firstWindow', reason: 'timeout' },
+      startupCapture: { status: 'captured', observation: failed.snapshot() },
+    });
+    expect(projectElectronStartupTiming(testInfo)).toEqual({
+      schemaVersion: 1, attempt: testInfo.retry, launches: [
+        { startupGeneration: 1, firstWindow: initialTiming.firstWindow, startupCapture: 'captured',
+          sampledElapsedMs: 18, backendReadyElapsedMs: 15, firstWindowCreatedElapsedMs: 18,
+          phaseTimings: { backendModuleImport: { enteredElapsedMs: 0, returnedElapsedMs: 15 } } },
+        { startupGeneration: 3, firstWindow: pending.firstWindow, startupCapture: 'captured',
+          sampledElapsedMs: 0, backendReadyElapsedMs: null, firstWindowCreatedElapsedMs: null,
+          phaseTimings: { schedulerInitialCheck: { enteredElapsedMs: 0, returnedElapsedMs: null } } },
+      ],
+    });
+  });
+
+  test('phase timing does not reuse an earlier backend or window checkpoint', ({}, testInfo) => {
+    let clock = 0;
+    const startup = createElectronE2eStartupObservation(() => clock);
+    startup.record('backendReady');
+    startup.record('firstWindowCreated');
+    clock = 20;
+    startup.record('backendStartRequested');
+    startup.recordBackendStartupStage('moduleImport');
+    clock = 25;
+    startup.recordBackendStartupStage('moduleImportReturned');
+    startup.record('backendReady');
+    const timing = { startupGeneration: 1, firstWindow: null,
+      finishStartup: () => ({ status: 'captured' as const, observation: startup.snapshot() }) };
+    recordElectronFixtureStartupTiming(testInfo, timing, undefined, {
+      firstLaunchFailure: null, startupCapture: { status: 'notRequested' },
+    });
+    expect(projectElectronStartupTiming(testInfo)?.launches).toEqual([
+      { startupGeneration: 1, firstWindow: null, startupCapture: 'captured',
+        sampledElapsedMs: 25, backendReadyElapsedMs: 25, firstWindowCreatedElapsedMs: null,
+        phaseTimings: { backendModuleImport: { enteredElapsedMs: 20, returnedElapsedMs: 25 } } },
+    ]);
   });
 
   test('first launch failure snapshots real backend logs before cleanup and retains only that generation in the attachment', async ({}, testInfo) => {
@@ -347,7 +426,7 @@ test.describe('SYS-ELECTRON-LIFECYCLE-001 @critical @security', () => {
       expect(report.startupCapture).toMatchObject({
         status: 'captured',
         observation: {
-          schemaVersion: 4,
+          schemaVersion: 5,
           migrationProgress: {
             lastEntered: { ordinal: 2, elapsedMs: 15 },
             lastReturned: { ordinal: 1, elapsedMs: 12, enteredElapsedMs: 0 },
@@ -457,7 +536,7 @@ test.describe('SYS-ELECTRON-LIFECYCLE-001 @critical @security', () => {
     elapsed = 25;
     observation.record('appReady');
     const snapshot = observation.snapshot();
-    expect(snapshot.schemaVersion).toBe(4);
+    expect(snapshot.schemaVersion).toBe(5);
     expect(snapshot.mainStartup).toEqual({ status: 'unobserved' });
     expect(snapshot.backendStartup).toEqual({ status: 'unobserved' });
     expect(snapshot.checkpoints).toEqual([
@@ -544,7 +623,7 @@ test.describe('SYS-ELECTRON-LIFECYCLE-001 @critical @security', () => {
     observation.recordMainStartup({ stage: 'inspectionShutdown', phase: 'cleanup', event: 'entered' });
     readNow(); await read;
     const first = finish();
-    expect(first).toMatchObject({ status: 'captured', observation: { schemaVersion: 4,
+    expect(first).toMatchObject({ status: 'captured', observation: { schemaVersion: 5,
       mainStartup: { phase: 'cleanup', stage: 'inspectionShutdown', event: 'entered' } } });
     observation.recordMainStartup({ stage: 'recoveryAdmission', phase: 'recovery', event: 'entered' });
     expect(finish()).toBe(first);
@@ -552,7 +631,8 @@ test.describe('SYS-ELECTRON-LIFECYCLE-001 @critical @security', () => {
 
   test('main startup capture rejects mismatched phases and still reads exact legacy v2', async () => {
     const current = createElectronE2eStartupObservation(() => 0).snapshot();
-    const { mainStartup: _main, migrationProgress: _migration, schemaVersion: _version, ...common } = current;
+    const { mainStartup: _main, migrationProgress: _migration, phaseTimings: _phaseTimings,
+      sampledElapsedMs: _sampledElapsedMs, schemaVersion: _version, ...common } = current;
     const legacy = { ...common, schemaVersion: 2 };
     const valid = captureElectronStartupObservation(async () => legacy);
     const invalid = captureElectronStartupObservation(async () => ({ ...current,
@@ -562,7 +642,7 @@ test.describe('SYS-ELECTRON-LIFECYCLE-001 @critical @security', () => {
     expect(invalid()).toEqual({ status: 'unavailable' });
   });
 
-  test('an unavailable or late startup read cannot delay cleanup or replace the original failure', async () => {
+  test('an unavailable or late startup read cannot delay cleanup or replace the original failure', async ({}, testInfo) => {
     const original = new Error('original window timeout');
     let resolveRead!: (value: unknown) => void;
     const read = new Promise<unknown>((resolve) => { resolveRead = resolve; });
@@ -572,6 +652,15 @@ test.describe('SYS-ELECTRON-LIFECYCLE-001 @critical @security', () => {
       await expect(fixture.finish({ error: original })).rejects.toBe(original);
       expect(existsSync(fixture.root)).toBe(true);
       expect(finishCapture()).toEqual({ status: 'unavailable' });
+      const timing = { startupGeneration: 1, firstWindow: { status: 'failed', elapsedMs: 30000 } as const };
+      recordElectronFixtureStartupTiming(testInfo, timing, timing, {
+        firstLaunchFailure: { startupGeneration: 1, phase: 'firstWindow', reason: 'timeout' },
+        startupCapture: finishCapture(),
+      });
+      expect(projectElectronStartupTiming(testInfo)?.launches).toEqual([
+        { ...timing, startupCapture: 'unavailable', sampledElapsedMs: null, backendReadyElapsedMs: null,
+          firstWindowCreatedElapsedMs: null, phaseTimings: {} },
+      ]);
       resolveRead(createElectronE2eStartupObservation().snapshot());
       await read;
       expect(finishCapture()).toEqual({ status: 'unavailable' });
@@ -751,7 +840,8 @@ test.describe('SYS-ELECTRON-LIFECYCLE-001 @critical @security', () => {
     const startup = createElectronE2eStartupObservation();
     startup.record('backendReady');
     startup.recordBackendStartupStage('migration.initialAttestation.entered');
-    const finishCapture = captureElectronStartupObservation(async () => startup.snapshot());
+    const startupAtCapture = startup.snapshot();
+    const finishCapture = captureElectronStartupObservation(async () => startupAtCapture);
     let failure: { error: unknown } | undefined;
     try {
       try { await fixture.run(); } catch (error) { failure = { error }; }
@@ -778,7 +868,7 @@ test.describe('SYS-ELECTRON-LIFECYCLE-001 @critical @security', () => {
       const evidence = JSON.parse(bytes.toString('utf8'));
       expect(readFileSync(testInfo.outputPath('electron-lifecycle.json'))).toEqual(bytes);
       expect(Object.keys(evidence).sort()).toEqual(['attempt', 'cleanup', 'launch', 'observationsTruncated', 'schemaVersion', 'startupCapture']);
-      expect(evidence.startupCapture).toEqual({ status: 'captured', observation: startup.snapshot() });
+      expect(evidence.startupCapture).toEqual({ status: 'captured', observation: startupAtCapture });
       expect(evidence.startupCapture.observation.backendStartup.stage).toBe('migration.initialAttestation.entered');
       expect(evidence.attempt).toBe(0);
       expect(evidence.launch.at(-1)).toEqual({ phase: 'domContentLoaded', status: 'failed', reason: 'timeout' });
@@ -862,9 +952,11 @@ test.describe('SYS-ELECTRON-LIFECYCLE-001 @critical @security', () => {
 function launchFixture(fault: {
   connect?: Error; window?: Error; dom?: Error;
   terminal?: 'process' | 'page' | 'unknown'; observerFails?: boolean;
+  readFirstWindowClock?(): number;
 } = {}, observe?: (observation: ElectronLaunchObservation) => void) {
   const calls: string[] = [];
   const observations: ElectronLaunchObservation[] = [];
+  const windowTimings: ElectronFirstWindowTiming[] = [];
   let owned: ElectronApplication | undefined;
   let ownedProcess: ReturnType<ElectronApplication['process']> | undefined;
   const child = { exitCode: null as number | null, signalCode: null };
@@ -887,12 +979,17 @@ function launchFixture(fault: {
       return page;
     },
   } as ElectronApplication;
-  return { calls, observations, application, page, owned: () => owned, ownedProcess: () => ownedProcess,
+  return { calls, observations, windowTimings, application, page, owned: () => owned, ownedProcess: () => ownedProcess,
     run: (readWorkloadState?: () => 'running' | 'exited' | 'unavailable') => launchElectronRuntime({
       ...(readWorkloadState === undefined ? {} : { readWorkloadState }),
+      ...(fault.readFirstWindowClock === undefined ? {} : { readFirstWindowClock: fault.readFirstWindowClock }),
       async launch() { calls.push('connect'); if (fault.connect) throw fault.connect; return application; },
       connected(value, childProcess) { owned = value; ownedProcess = childProcess; calls.push('owned'); },
       observe(value) { if (fault.observerFails) throw new Error('private observer detail'); observe?.(value); observations.push(value); },
+      observeFirstWindowTiming(value) {
+        if (fault.observerFails) throw new Error('private timing observer detail');
+        windowTimings.push(value);
+      },
     }),
   };
 }

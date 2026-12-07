@@ -46,10 +46,12 @@ import type { ElectronWorkspaceBackupFixture } from '../workspaces/createElectro
 import { readE2eScenarioId } from './readE2eScenarioId.js';
 import { closeOwnedWindowsElectronRuntime } from './closeOwnedWindowsElectronRuntime.js';
 import {
+  captureElectronStartupObservation,
   launchElectronRuntime,
   type ElectronLaunchObservation,
 } from './launchElectronRuntime.js';
 import { createElectronLaunchFailureCapture, readObservedElectronLaunchExitCode } from './captureElectronLaunchFailure.js';
+import { recordElectronFixtureStartupTiming, type ElectronFixtureLaunchTiming } from './recordElectronFixtureStartupTiming.js';
 import { ELECTRON_E2E_PROCESS_CONNECT_TIMEOUT_MILLISECONDS } from './electronLaunchBudgets.js';
 import { captureFirstStartProof } from './captureFirstStartProof.js';
 import { reportFixtureProcessOutput, reportStartupProcessOutput } from './reportStartupProcessOutput.js';
@@ -307,6 +309,8 @@ export const test = base.extend<
     let observationsTruncated = false;
     let startupGeneration = 0;
     const launchFailureCapture = createElectronLaunchFailureCapture();
+    let initialStartupTiming: ElectronFixtureLaunchTiming | undefined;
+    let firstFailedStartupTiming: ElectronFixtureLaunchTiming | undefined;
     let currentOutput: ElectronOutputGeneration = { bridge: undefined, generation: 0 };
     let firstFailedLaunch: typeof currentOutput | undefined;
     let firstStartProof: FirstStartProofCapture = { status: 'notRequested' };
@@ -318,6 +322,8 @@ export const test = base.extend<
       }
       assertElectronRuntimeLaunchPrerequisites(runtime, runRoot);
       const currentStartupGeneration = ++startupGeneration;
+      const timing: ElectronFixtureLaunchTiming = { startupGeneration: currentStartupGeneration, firstWindow: null };
+      initialStartupTiming ??= timing;
       currentOutput = { bridge: undefined, generation: currentStartupGeneration };
       connectionPending = true;
       electronApp = undefined;
@@ -354,24 +360,32 @@ export const test = base.extend<
           child.stderr?.resume();
         },
         observe(observation) {
-          if (observation.status === 'failed') firstFailedLaunch ??= { ...currentOutput };
+          if (observation.status === 'failed') {
+            firstFailedLaunch ??= { ...currentOutput };
+            firstFailedStartupTiming ??= timing;
+          }
           const application = electronApp;
+          const readStartup = () => application === undefined
+            ? Promise.resolve(undefined)
+            : readElectronStartupObservation(application);
           launchFailureCapture.observe(observation, {
             runRoot,
             startupGeneration: currentStartupGeneration,
             artifactsRoot: paths.artifactsRoot,
             userDataPath: runtime.userDataPath,
             runtimeInstanceId: runtime.runtimeInstanceId,
-          }, () => application === undefined
-            ? Promise.resolve(undefined)
-            : readElectronStartupObservation(application),
-          readObservedElectronLaunchExitCode(windowsBridge));
+          }, readStartup, readObservedElectronLaunchExitCode(windowsBridge));
+          if (timing === initialStartupTiming && observation.phase === 'domContentLoaded' &&
+              observation.status === 'completed') {
+            timing.finishStartup = captureElectronStartupObservation(readStartup);
+          }
           if (launchObservations.length < MAX_ELECTRON_LAUNCH_OBSERVATIONS) {
             launchObservations.push(observation);
           } else {
             observationsTruncated = true;
           }
         },
+        observeFirstWindowTiming(value) { timing.firstWindow = value; },
       });
       if (selectorBackendPortUnobserved) {
         selectorBackendPort = await readSelectorTestBackendPort(launched.electronApp);
@@ -621,6 +635,7 @@ export const test = base.extend<
         releasePort: releaseCurrentPort,
         captureEvidence() {
           launchFailureEvidence = launchFailureCapture.finish();
+          recordElectronFixtureStartupTiming(testInfo, initialStartupTiming, firstFailedStartupTiming, launchFailureEvidence);
           if (scenarioId === 'DESK-WORKSPACE-FIRST-START-001' || scenarioId === 'DESK-FIRST-START-LOAD-ORDER-001') {
             firstStartProof = captureFirstStartProof(runtime.userDataPath, runtime.runtimeInstanceId);
           }

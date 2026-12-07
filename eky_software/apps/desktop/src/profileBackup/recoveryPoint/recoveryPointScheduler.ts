@@ -12,12 +12,17 @@ import {
   type RecoveryPointService,
 } from './recoveryPointService.js';
 import type { WorkspaceMaintenanceLease } from '../../workspaces/maintenance/workspaceMaintenanceLease.js';
+import {
+  emitRecoveryPointStartupObservation,
+  type RecoveryPointStartupObserver,
+} from './recoveryPointStartupObservation.js';
 
 const defaultCheckIntervalMilliseconds = 60 * 60 * 1_000;
 
 export class RecoveryPointScheduler {
   private currentCheck: Promise<void> | undefined;
-  private started = false;
+  private startup: Promise<'clean' | 'unclean'> | undefined;
+  private stopping = false;
   private timer: ReturnType<typeof setInterval> | undefined;
 
   constructor(
@@ -38,26 +43,41 @@ export class RecoveryPointScheduler {
     },
   ) {}
 
-  async start(): Promise<'clean' | 'unclean'> {
-    if (this.started) {
+  async start(observer?: RecoveryPointStartupObserver): Promise<'clean' | 'unclean'> {
+    if (this.startup !== undefined) {
       throw new Error('RECOVERY_POINT_SCHEDULER_ALREADY_STARTED');
     }
-    this.started = true;
+    if (this.stopping) throw new Error('RECOVERY_POINT_SCHEDULER_STOPPED');
+
+    // Publish the startup task before any marker or observation callback can reenter stop.
+    this.startup = Promise.resolve().then(() => this.startChecks(observer));
+    return this.startup;
+  }
+
+  private async startChecks(observer: RecoveryPointStartupObserver | undefined): Promise<'clean' | 'unclean'> {
+    if (this.stopping) throw new Error('RECOVERY_POINT_SCHEDULER_STOPPED');
+    emitRecoveryPointStartupObservation(observer, 'schedulerMarkerConsume', 'entered');
     const previousShutdownState =
       await this.dependencies.cleanShutdownMarker.consume();
-    await this.runCheck();
-    this.timer = setInterval(() => {
-      void this.runCheck();
-    }, this.readCheckInterval());
-    this.timer.unref?.();
+    emitRecoveryPointStartupObservation(observer, 'schedulerMarkerConsume', 'returned');
+    await this.runCheck(observer);
+    if (!this.stopping) {
+      this.timer = setInterval(() => {
+        void this.runCheck();
+      }, this.readCheckInterval());
+      this.timer.unref?.();
+    }
     return previousShutdownState;
   }
 
   async stopChecks(): Promise<void> {
+    this.stopping = true;
     if (this.timer !== undefined) {
       clearInterval(this.timer);
       this.timer = undefined;
     }
+    // The start caller owns any startup error. Stop joins its remaining work.
+    await this.startup?.catch(() => undefined);
     await this.currentCheck;
   }
 
@@ -68,19 +88,24 @@ export class RecoveryPointScheduler {
     );
   }
 
-  private runCheck(): Promise<void> {
+  private runCheck(observer?: RecoveryPointStartupObserver): Promise<void> {
     if (this.currentCheck !== undefined) {
       return this.currentCheck;
     }
+    if (this.stopping) return Promise.resolve();
     const correlationId =
       this.dependencies.correlationIdFactory?.() ?? randomUUID();
     const startedAt = Date.now();
+    emitRecoveryPointStartupObservation(observer, 'schedulerMainLeaseAcquire', 'entered');
     const check = this.dependencies.maintenanceLease
       .acquire('backup')
       .then(async (lease) => {
         try {
+          emitRecoveryPointStartupObservation(observer, 'schedulerMainLeaseAcquire', 'returned');
+          if (this.stopping) return;
           return await this.dependencies.recoveryPointService.checkAutomatic(
             correlationId,
+            observer,
           );
         } finally {
           await lease.release();

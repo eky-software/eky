@@ -22,6 +22,10 @@ import {
 import type { RecoveryPointRotationService } from './recoveryPointRotationService.js';
 import type { RecoveryPointStore } from './recoveryPointStore.js';
 import {
+  emitRecoveryPointStartupObservation,
+  type RecoveryPointStartupObserver,
+} from './recoveryPointStartupObservation.js';
+import {
   RecoveryPointCleanupError,
   readSafeRecoveryPointErrorCode as readSafeErrorCode,
 } from './recoveryPointOperationError.js';
@@ -96,6 +100,7 @@ export class RecoveryPointService {
 
   checkAutomatic(
     correlationId = this.createOperationId(),
+    observeStartup?: RecoveryPointStartupObserver,
   ): Promise<RecoveryPointIndexEntry | undefined> {
     return this.runExclusive('checking', async () => {
       let creation: { kind: RecoveryPointKind; startedAt: number } | undefined;
@@ -122,8 +127,10 @@ export class RecoveryPointService {
             recoveryPointKind: kind,
             stage: 'creation',
           });
-          return this.persistSnapshot(snapshot, kind);
+          return this.persistSnapshot(snapshot, kind, undefined, observeStartup);
         },
+        undefined,
+        observeStartup,
       );
       if (creation !== undefined) {
         this.observe({
@@ -255,7 +262,9 @@ export class RecoveryPointService {
     snapshot: HealthySnapshot,
     kind: RecoveryPointKind,
     updateMaintenanceOperationId?: string,
+    observeStartup?: RecoveryPointStartupObserver,
   ): Promise<RecoveryPointIndexEntry> {
+    emitRecoveryPointStartupObservation(observeStartup, 'schedulerRecoveryPointPersist', 'entered');
     const timestamp = this.now();
     const entries = await createProfileBackupSourceEntries(
       snapshot.operationRoot,
@@ -276,6 +285,7 @@ export class RecoveryPointService {
       ...(updateMaintenanceOperationId === undefined
         ? {}
         : { updateMaintenanceOperationId }),
+      ...(observeStartup === undefined ? {} : { observeStartup }),
     });
     const rotation = await this.dependencies.rotation.maintain(
       snapshot.validation.profileId,
@@ -291,6 +301,7 @@ export class RecoveryPointService {
         snapshot.validation.profileId,
       ),
     );
+    emitRecoveryPointStartupObservation(observeStartup, 'schedulerRecoveryPointPersist', 'returned');
     return point;
   }
 
@@ -299,8 +310,9 @@ export class RecoveryPointService {
     migrationPolicy: ProfileSnapshotMigrationPolicy,
     useSnapshot: (snapshot: HealthySnapshot) => Promise<T>,
     cleanupAuthority?: ProfileSnapshotCleanupAuthority,
+    observeStartup?: RecoveryPointStartupObserver,
   ): Promise<T> {
-    return this.withSnapshot(operationId, migrationPolicy, useSnapshot, undefined, cleanupAuthority);
+    return this.withSnapshot(operationId, migrationPolicy, useSnapshot, undefined, cleanupAuthority, observeStartup);
   }
 
   private withSnapshot<T>(
@@ -309,6 +321,7 @@ export class RecoveryPointService {
     useSnapshot: (snapshot: HealthySnapshot) => Promise<T>,
     updateOperationId?: string,
     cleanupAuthority?: ProfileSnapshotCleanupAuthority,
+    observeStartup?: RecoveryPointStartupObserver,
   ): Promise<T> {
     if (!operationIdPattern.test(operationId)) {
       throw new Error('RECOVERY_POINT_OPERATION_INVALID');
@@ -328,17 +341,22 @@ export class RecoveryPointService {
           cleanupAuthority.assertCurrent();
         }
         if (updateOperationId === undefined) {
+          emitRecoveryPointStartupObservation(observeStartup, 'schedulerMaintenanceAcquire', 'entered');
           await client.beginMaintenance(operationId);
           maintenanceStarted = true;
+          emitRecoveryPointStartupObservation(observeStartup, 'schedulerMaintenanceAcquire', 'returned');
         } else {
           await client.assertUpdateMaintenance(updateOperationId);
         }
         snapshotAttempted = true;
+        emitRecoveryPointStartupObservation(observeStartup, 'schedulerSnapshotCreate', 'entered');
         if (cleanupAuthority === undefined) await client.createProfileSnapshot(operationId, migrationPolicy);
         else {
           cleanupAuthority.assertCurrent();
           await client.createProfileSnapshot(operationId, migrationPolicy, cleanupAuthority);
         }
+        emitRecoveryPointStartupObservation(observeStartup, 'schedulerSnapshotCreate', 'returned');
+        emitRecoveryPointStartupObservation(observeStartup, 'schedulerSnapshotValidate', 'entered');
         const validation =
           updateOperationId === undefined
             ? await client.validateProfileSnapshot(operationId)
@@ -346,6 +364,7 @@ export class RecoveryPointService {
                 operationId,
                 updateOperationId,
               );
+        emitRecoveryPointStartupObservation(observeStartup, 'schedulerSnapshotValidate', 'returned');
         if (
           validation.databaseHealth !== 'healthy' ||
           !validation.profileMatchesActive
@@ -381,7 +400,9 @@ export class RecoveryPointService {
             await cleanupAuthority.assertOwned();
             cleanupAuthority.assertCurrent();
           }
+          emitRecoveryPointStartupObservation(observeStartup, 'schedulerSnapshotRemove', 'entered');
           await client.removeProfileSnapshot(operationId);
+          emitRecoveryPointStartupObservation(observeStartup, 'schedulerSnapshotRemove', 'returned');
         } catch (error) {
           cleanupUnverified = true;
           cleanupFailure = error;
@@ -389,7 +410,9 @@ export class RecoveryPointService {
       }
       if (maintenanceStarted) {
         try {
+          emitRecoveryPointStartupObservation(observeStartup, 'schedulerMaintenanceRelease', 'entered');
           await client.endMaintenance(operationId);
+          emitRecoveryPointStartupObservation(observeStartup, 'schedulerMaintenanceRelease', 'returned');
         } catch (error) {
           if (cleanupAuthority !== undefined && cleanupUnverified) {
             firstFailure = new AggregateError(failed ? [firstFailure, cleanupFailure, error] : [cleanupFailure, error],

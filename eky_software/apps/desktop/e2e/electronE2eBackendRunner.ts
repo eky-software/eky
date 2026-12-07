@@ -17,6 +17,7 @@ import {
 } from '../src/runtime/backendMessages.js';
 import { acquireWorkspaceProcessReservation, type WorkspaceProcessReservation } from '../src/runtime/workspaceProcessReservation.js';
 import {
+  electronE2eModuleImportReturnedStage,
   reportElectronE2eBackendProgress,
   reportElectronE2eMigrationProgress,
   type ElectronE2eBackendFailureStage,
@@ -174,6 +175,7 @@ parentPort.on('message', (event) => {
         startE2eBackend?: StartE2eBackend;
         CompanyEmailSecretStoreError?: new (effect: 'noEffect' | 'unknown') => Error;
       };
+      reportStartupStage(electronE2eModuleImportReturnedStage);
       if (typeof module.startE2eBackend !== 'function' ||
           typeof module.CompanyEmailSecretStoreError !== 'function') {
         throw new Error('ELECTRON_E2E_BACKEND_MODULE_INVALID');

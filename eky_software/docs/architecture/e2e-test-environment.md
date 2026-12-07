@@ -1198,7 +1198,7 @@ muodostettua raporttia. Suljettu projektio hyväksyy vain nimetyt vaiheet,
 ei raakavirhettä, polkua, tunnisteita tai vapaata metadataa. Havainto ja sen
 puuttuminen säilyvät erillisinä testivirheestä ja siivoustuloksesta.
 
-Muistihavainnon v4 säilyttää migraation viimeisen aloituksen ja paluun
+Muistihavainnon v5 säilyttää v4:n tapaan migraation viimeisen aloituksen ja paluun
 `startupCapture.observation.migrationProgress`-kentässä. Tarkat v2 ja v3
 säilyvät luettavina ilman kenttää. V3 lisää v2:een yhden viimeisen main-vaiheen.
 Main omistaa suljetun signaalin, ja vain
@@ -1208,9 +1208,19 @@ työn olevan enää kesken, ja `returned` tarkoittaa vain alkuperäisen
 lause-/kutsuryhmän paluuta, myös ohitetussa ehdossa tai sulun epäonnistuessa.
 Otteen aika on toteutunut lukuhetki, ei varmasti virheen syntyhetki.
 Signaali ei anna poisto- tai siivousvaltuutta eikä muuta tavallisen
-käynnistyksen keräystä. Vaihedata säilyy nykyisessä rajatussa lifecycle-
-tiedostossa, jonka CI kerää virheessä. Julkinen konsoli- ja tilaprojektio
-sekä käyttäjän tukipaketti eivät sisällä näitä kenttiä.
+käynnistyksen keräystä. Virheen yksityiskohtainen muistihavainto säilyy rajatussa
+lifecycle-tiedostossa. V5 lisää nimettyjen käynnistysvaiheiden aloitus- ja
+paluuhavainnot. Lukija tunnistaa myös aiemmat versiot v2–v4.
+
+Electronin CI-raportoija voi liittää testiyrityksen tulokseen rajatun
+ajoitusyhteenvedon myös onnistuneesta käynnistyksestä. Fixture mittaa
+ensimmäisen ikkunan odotuksen omalla monotonisella kellollaan. Main mittaa
+backendin signaalien saapumisen, työtilan avauksen, palautuspisteen
+ensitarkistuksen ja ikkunan luonnin omalla kellollaan. Vaiheen kesto voidaan
+laskea saman kellon aloituksesta ja paluusta. Sisäkkäisiä vaiheita ei summata.
+Yksipuolinen havainto kertoo, kumpi signaali ehdittiin saada. Puuttuva
+havainto ei tarkoita nollan millisekunnin kestoa. Julkinen yhteenveto
+sisältää vain ennalta nimetyt kentät ja mittaustulokset.
 
 Ennen siivousta kerättävä `nativeStartupFailure` säilyttää lisäksi nykyisen
 sukupolven natiiviadapterin suljetut virhekoodit, vaikka main-yhteys olisi jo

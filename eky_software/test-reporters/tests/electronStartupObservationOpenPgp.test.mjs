@@ -17,7 +17,8 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const source = path => new URL(path, import.meta.url).href;
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const scenarios = [
-  { name: 'current-work', stage: 'backendHealth', phase: 'work', version: 4 },
+  { name: 'current-work', stage: 'schedulerInitialCheck', phase: 'work', version: 5 },
+  { name: 'previous-migration', stage: 'backendHealth', phase: 'work', version: 4 },
   { name: 'previous-cleanup', stage: 'secretDrain', phase: 'cleanup', version: 3 },
   { name: 'legacy', version: 2 },
 ];
@@ -62,7 +63,7 @@ for (const scenario of ${JSON.stringify(scenarios)}) {
     observation.record('compositionStarted');
     now = 107;
     observation.recordBackendStartupStage('migration.initialAttestation.entered');
-    if (scenario.version === 4) {
+    if (scenario.version >= 4) {
       observation.recordMigrationProgress(11, 'entered');
       now = 112;
       observation.recordMigrationProgress(11, 'returned');
@@ -74,10 +75,18 @@ for (const scenario of ${JSON.stringify(scenarios)}) {
       expect(desktopStartupStagePhases[scenario.stage] === scenario.phase).toBe(true);
       emitDesktopStartupObservation(signal => observation.recordMainStartup(signal), scenario.stage, 'entered');
     }
-    const { migrationProgress, mainStartup, schemaVersion, ...common } = observation.snapshot();
-    const wire = { ...common, schemaVersion: scenario.version,
-      ...(scenario.version >= 3 ? { mainStartup } : {}),
-      ...(scenario.version === schemaVersion ? { migrationProgress } : {}),
+    if (scenario.version === 5) {
+      now = 120;
+      observation.recordRecoveryPointStartup('schedulerSnapshotValidate', 'entered');
+      now = 125;
+      observation.recordRecoveryPointStartup('schedulerSnapshotValidate', 'returned');
+    }
+    const current = observation.snapshot();
+    const wire = scenario.version === current.schemaVersion ? current : {
+      schemaVersion: scenario.version, checkpoints: current.checkpoints,
+      truncated: current.truncated, backendStartup: current.backendStartup,
+      ...(scenario.version >= 3 ? { mainStartup: current.mainStartup } : {}),
+      ...(scenario.version >= 4 ? { migrationProgress: current.migrationProgress } : {}),
     };
     const read = Promise.resolve(JSON.parse(JSON.stringify(wire)));
     const finishCapture = captureElectronStartupObservation(() => read);
@@ -159,7 +168,7 @@ for (const scenario of ${JSON.stringify(scenarios)}) {
         originals.set(`temporary/${name}/${file}`, await readFile(join(temp, name, file)));
       }
     }
-    assert.equal(originals.size, 16, 'STARTUP_PROOF_SOURCE_SET_CHANGED');
+    assert.equal(originals.size, scenarios.length * 5 + 1, 'STARTUP_PROOF_SOURCE_SET_CHANGED');
     const recipient = await fixture.generate('startup-recipient');
     await fixture.invokeGpg(recipient.home, ['--pinentry-mode', 'loopback', '--passphrase', '',
       '--quick-add-key', recipient.fingerprint, 'cv25519', 'encr', '1d']);
@@ -199,9 +208,7 @@ for (const scenario of ${JSON.stringify(scenarios)}) {
     const lifecycles = restored.filter(item => item.kind === 'electronLifecycle').map(item => item.record);
     const failures = restored.filter(item => item.kind === 'runnerFailure').map(item => item.record);
     for (const scenario of scenarios) {
-      const matches = lifecycles.filter(item => scenario.version === 2
-        ? item.startupCapture.observation.schemaVersion === 2
-        : item.startupCapture.observation.mainStartup?.stage === scenario.stage);
+      const matches = lifecycles.filter(item => item.startupCapture.observation.schemaVersion === scenario.version);
       assert.equal(matches.length, 1, 'STARTUP_PROOF_OBSERVATION_NOT_UNIQUE');
       const lifecycle = matches[0];
       assert.equal(lifecycle.startupCapture.status, 'captured');
@@ -214,11 +221,19 @@ for (const scenario of ${JSON.stringify(scenarios)}) {
       if (scenario.version >= 3) assert.deepEqual(observation.mainStartup,
         { status: 'observed', stage: scenario.stage, phase: scenario.phase, event: 'entered', elapsedMs: 19 });
       else assert.equal(Object.hasOwn(observation, 'mainStartup'), false);
-      if (scenario.version === 4) assert.deepEqual(observation.migrationProgress, {
+      if (scenario.version >= 4) assert.deepEqual(observation.migrationProgress, {
         lastEntered: { ordinal: 12, elapsedMs: 14 },
         lastReturned: { ordinal: 11, elapsedMs: 12, enteredElapsedMs: 7 },
       });
       else assert.equal(Object.hasOwn(observation, 'migrationProgress'), false);
+      if (scenario.version === 5) {
+        assert.equal(observation.sampledElapsedMs, 25);
+        assert.deepEqual(observation.phaseTimings.schedulerInitialCheck, { enteredElapsedMs: 19, returnedElapsedMs: null });
+        assert.deepEqual(observation.phaseTimings.schedulerSnapshotValidate, { enteredElapsedMs: 20, returnedElapsedMs: 25 });
+      } else {
+        assert.equal(Object.hasOwn(observation, 'phaseTimings'), false);
+        assert.equal(Object.hasOwn(observation, 'sampledElapsedMs'), false);
+      }
       assert.deepEqual(lifecycle.cleanup, cleanup);
       assert.equal(lifecycle.attempt, 0);
       const records = failures.filter(item => item.kind === 'runnerFailure' && item.test.name === scenario.name);
@@ -253,7 +268,7 @@ for (const scenario of ${JSON.stringify(scenarios)}) {
       }
     }
     const summaries = failures.filter(item => item.kind === 'runnerFailureSummary');
-    assert.equal(summaries.length, 4);
+    assert.equal(summaries.length, scenarios.length + 1);
     for (const summary of summaries) {
       assert.equal(summary.status, 'recorded');
       assert.equal(summary.rejected, 0); assert.equal(summary.omitted, 0); assert.equal(summary.limited, false);
