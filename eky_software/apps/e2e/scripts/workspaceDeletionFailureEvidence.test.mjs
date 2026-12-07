@@ -11,6 +11,7 @@ import { createRunnerFailureSink, validateRunnerFailureEvidence } from '../../..
 import { projectExceptionChain, STARTUP_EXCEPTION_LIMITS } from '../../desktop/src/main/startupExceptionEvidence.ts';
 import { captureWorkspaceDeletionFailure, shouldCaptureWorkspaceDeletionFailure,
   selectWorkspaceDeletionPhaseObservation } from '../src/fixtures/captureWorkspaceDeletionFailure.ts';
+import { recordElectronFixtureStartupTiming } from '../src/fixtures/recordElectronFixtureStartupTiming.ts';
 import { createWorkspaceDeletionRawPhaseRecorder,
   WORKSPACE_DELETION_MAIN_PHASE_COVERAGE } from '../../desktop/e2e/workspaceDeletionPhaseObservation.ts';
 import { parsePhaseHandoffEnvelope } from '../../desktop/e2e/workspaceDeletionPhaseHandoff.ts';
@@ -284,6 +285,7 @@ async function actualPhaseFixture(t, mode = {}) {
       case 'electronLaunchBudgets.js': return { ELECTRON_E2E_PROCESS_CONNECT_TIMEOUT_MILLISECONDS: 15000 };
       case 'captureElectronLaunchFailure.js': return { createElectronLaunchFailureCapture: () => ({ observe() {}, captureBackendFailure() {}, finish: () => ({}) }),
         readObservedElectronLaunchExitCode: () => null };
+      case 'recordElectronFixtureStartupTiming.js': return { recordElectronFixtureStartupTiming };
       case 'electronLifecycleProjection.mjs': return { recordElectronEvidenceFailure: (_info, kind) => { events.push(`evidence-${kind}`); } };
       case 'reportElectronPrivateFailure.js': return { captureElectronPrivateCloseFailure: () => ({}),
         reportElectronStartupException: async () => { events.push('original-report'); }, reportElectronCloseFailure: async () => {} };
