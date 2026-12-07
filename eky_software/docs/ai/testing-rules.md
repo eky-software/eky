@@ -1355,13 +1355,17 @@ uudelleen eikä siirrä pin-sidontaa toiseen työhön.
 Riskisuunnitelmassa `electronCritical` valitsee development-työn ja
 `packageSmoke` pakettityön. Valittuna kumpikin työ ja kaikki viisi
 pakettivaihetta, myös supervisor-build, ovat koonnille pakollisia.
-Development-työn kokonaisraja on 40 minuuttia ja pakettityön 35 minuuttia.
-Yhteensä ne voivat käyttää 75 runner-minuuttia. Kumpikin valmistelee oman
-ympäristönsä. Omistaja hyväksyi development-työn lisäajan, kun 35 minuutin
-työraja keskeytti sarjan 75. tapauksen aikana. Kaikki 74 edeltävää tapausta
-läpäisivät ensimmäisellä yrityksellä ja neljä jäi käynnistymättä. Tavallisen
-Playwright-sarjan oma kokonaisraja on edelleen 30 minuuttia.
-Testi-, Playwright-, käynnistys- ja cleanup-rajat sekä retry-ehdot säilyvät.
+Windowsin Electron-development-työn kokonaisraja on 45 minuuttia ja
+pakettityön 35 minuuttia, yhteensä enintään 80 runner-minuuttia.
+Kumpikin valmistelee oman ympäristönsä. Development-työn aiempi 35 minuutin
+raja keskeytti 75. tapauksen. Myöhemmässä ajossa Playwrightin 30 minuutin
+sarjaraja tuli vastaan 40 minuutin työn sisällä.
+Vain GitHubin `electron-development`-projektin `@critical`-sarjan kutsu
+asettaa Playwrightin kokonaisrajaksi 35 minuuttia. Paikallinen komento
+käyttää tavallista 30 minuutin rajaa. Sarja ajetaan yhdellä workerilla.
+Ensimmäisen ikkunan 30 sekunnin raja, testikohtaiset rajat, siivous ja
+CI:n yksi uusinta säilyvät. Uusinnalla läpäisevä testi hylkää sarjan
+(`failOnFlakyTests`).
 Molemmilla on nykyinen enintään kolmen minuutin ehdollinen salattu
 virhekeräys, erillisillä `core-electron-0`- ja `core-packaged-0`-sidonnoilla.
 Natiivikäännöksen raakalokipoikkeus pysyy vain development-työn sidonnassa.

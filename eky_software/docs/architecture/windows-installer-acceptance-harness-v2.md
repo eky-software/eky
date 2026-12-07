@@ -257,8 +257,9 @@ pakettitapausta samassa työssä. Alkuperäinen manifestipin ja loppuvarmennus
 eivät ylitä työrajaa eikä sarja paketoi uudelleen. Koonti vaatii molemmat
 valitut työt ja kaikki viisi pakettivaihetta, myös supervisor-buildin.
 `electron_diagnostic` valitsee molemmat työt, mutta ei korvaa V2-koontia.
-Development-työn 40 minuutin ja pakettityön 35 minuutin rajoihin sisältyy
-työkohtainen valmistelu. Testi-, Playwright-, cleanup- ja retry-rajat säilyvät.
+Development-työn 45 minuutin ja pakettityön 35 minuutin rajoihin sisältyy
+työkohtainen valmistelu. Vain development-työn kriittisen Playwright-sarjan
+kokonaisraja on 35 minuuttia. Testi-, cleanup- ja retry-rajat säilyvät.
 Salattu keräys käyttää erillisiä `core-electron-0`- ja `core-packaged-0`-
 sidontoja; natiivikäännöksen raakalokipoikkeus ei laajene pakettityöhön.
 Työnjaon aiemman integraation hyväksyntä on M1:n tilassa. Uusi revisio

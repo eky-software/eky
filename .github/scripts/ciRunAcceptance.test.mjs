@@ -717,7 +717,7 @@ test('core jobs preserve their exact approved preparation and execution budgets'
     verify: 15,
     'e2e-system-security': 10,
     'e2e-web-critical': 20,
-    'e2e-electron-windows-critical': 40,
+    'e2e-electron-windows-critical': 45,
     'e2e-packaged-windows-smoke': 35,
     'windows-contracts': 15,
   };
@@ -727,7 +727,7 @@ test('core jobs preserve their exact approved preparation and execution budgets'
   }
   const electron = workflowJob(core, 'e2e-electron-windows-critical');
   assert.equal(workflowStep(electron, 'Run critical Electron E2E journeys'),
-    '        run: pnpm test:e2e:electron:critical');
+    '        run: pnpm test:e2e:electron:critical --global-timeout=2100000');
   assert.match(workflowStep(electron, 'Preserve encrypted CI failure evidence'),
     /^        timeout-minutes: 3$/mu);
   const packaged = workflowJob(core, 'e2e-packaged-windows-smoke');

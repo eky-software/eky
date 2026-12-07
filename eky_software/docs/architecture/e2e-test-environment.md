@@ -1623,9 +1623,10 @@ rebuildiä tai cross-job-artifactia. `electron_diagnostic` valitsee molemmat
 työt, ei V2-koontia. Endurance-baselineja tai soakia ei ajeta automaattisesti
 CI:ssä.
 
-Windowsin Electron-development-työn kokonaisraja on 40 minuuttia ja
+Windowsin Electron-development-työn kokonaisraja on 45 minuuttia ja
 pakettityön 35 minuuttia. Työkohtaiset valmistelut sisältyvät näihin rajoihin.
-Yksittäisen testin, Playwrightin, käynnistyksen, palautuksen ja siivouksen
+Vain development-työn kriittinen Playwright-kutsu käyttää 35 minuutin
+sarjarajaa. Yksittäisen testin, käynnistyksen, palautuksen ja siivouksen
 rajat sekä retry-ehdot säilyvät. Salatun virheaineiston askeleen oma raja
 säilyy kummassakin kolmessa minuutissa, developmentissa `core-electron-0`-
 ja pakettityössä `core-packaged-0`-sidonnalla. Natiivikäännöksen raakalokin

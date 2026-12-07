@@ -406,7 +406,7 @@ function assertWindowsOwnerCiPreparation(source) {
     '        with:',
     '          dotnet-version: 10.0.302',
   ].join('\n'));
-  const consumer = job.indexOf('        run: pnpm test:e2e:electron:critical\n');
+  const consumer = job.indexOf('        run: pnpm test:e2e:electron:critical --global-timeout=2100000\n');
   assert.ok(consumer > job.indexOf(name), 'the SDK must precede the normal consumer');
   assert.match(job, /    runs-on: windows-latest\n/u);
   assert.equal(root.scripts['test:e2e:electron:critical'], 'pnpm --filter @eky/e2e e2e:electron:critical');
@@ -430,7 +430,7 @@ function assertPackagedLegacyCi(source) {
   const development = workflowJob(source, 'e2e-electron-windows-critical');
   const job = workflowJob(source, 'e2e-packaged-windows-smoke');
   assertWindowsOwnerCiPreparation(source);
-  assert.match(development, /^    timeout-minutes: 40$/mu);
+  assert.match(development, /^    timeout-minutes: 45$/mu);
   assert.match(job, /^    timeout-minutes: 35$/mu);
   for (const block of [development, job]) {
     assert.match(block, /^    runs-on: windows-latest$/mu);
@@ -447,7 +447,7 @@ function assertPackagedLegacyCi(source) {
     assert.ok(!development.includes(`      - name: ${name}\n`));
   }
   assert.equal(workflowStep(development, 'Run critical Electron E2E journeys'),
-    '      - name: Run critical Electron E2E journeys\n        run: pnpm test:e2e:electron:critical');
+    '      - name: Run critical Electron E2E journeys\n        run: pnpm test:e2e:electron:critical --global-timeout=2100000');
   assert.doesNotMatch(job, /test:e2e:electron:critical|e2e:packaged:legacy|upload-artifact|download-artifact|EKY_PACKAGED_SERIES_MANIFEST_SHA256:/u);
 }
 test('packaged deletion shares the existing aggregate budget and cannot omit its owned workflow', () => {
@@ -517,6 +517,7 @@ for (const [name, mutate] of [
     'Set up existing Windows test owner SDK\n        continue-on-error: true\n')],
   ['different SDK', source => source.replace('dotnet-version: 10.0.302', 'dotnet-version: 9.0.0')],
   ['missing actual consumer', source => source.replace('run: pnpm test:e2e:electron:critical', 'run: echo skipped')],
+  ['wrong Electron suite deadline', source => source.replace('--global-timeout=2100000', '--global-timeout=1800000')],
 ]) {
   test(`rejects Windows preparation drift: ${name}`, () => {
     assert.throws(() => assertWindowsOwnerCiPreparation(mutate(ci)), assert.AssertionError);

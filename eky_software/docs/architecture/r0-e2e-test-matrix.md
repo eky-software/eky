@@ -247,7 +247,8 @@ auditia tai tuotannon tukipakettia; niiden näyttö kuuluu testiraporttiin.
 | TEST-PREPARATION-001 | Build-integraatio ja Windows E2E | Tyhjät tai vanhentuneet tuotteet rakennetaan oikein, valmisteluvirhe estää myöhemmät vaiheet ja launchin myös vanhan stagen kanssa. Molemmat oikeat aggregaatit suoritetaan; siivoustulos erillään T3:n avoimesta puutteesta. | accepted-contract |
 
 Kriittiset 79 development-tapausta kuuluvat `electronCritical`-valinnan
-`Windows Electron critical E2E` -työhön. Sen kokonaisraja on 40 minuuttia.
+`Windows Electron critical E2E` -työhön. Työn kokonaisraja on 45 minuuttia
+ja sen kriittisen Playwright-sarjan raja on 35 minuuttia.
 `packageSmoke` valitsee `Windows packaged smoke and recovery` -työn,
 jonka kokonaisraja on 35 minuuttia. Jälkimmäisen pilot-build, tavallinen smoke, runtime-valmistelu,
 supervisor-build ja viiden tapauksen sarja ovat kaikki pakollisia samassa
