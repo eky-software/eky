@@ -210,9 +210,9 @@ tuotannon launcher ja jaeltava payload eivät sisällä testifixtureä.
 
 CI käyttää .NET SDK:ta `global.json`-sopimuksella `10.0.302`,
 `rollForward: disable` ja `allowPrerelease: false`. Virallinen
-`actions/setup-dotnet` on täsmällisesti releaseen `v5.4.0` kuuluvaan
+`actions/setup-dotnet` on täsmällisesti releaseen `v6.1.0` kuuluvaan
 40-merkkiseen commit-SHA:han
-`26b0ec14cb23fa6904739307f278c14f94c95bf1` lukittu. Floating tagia tai
+`0f4a354dd5547a28c70b7853dbd95d5b67886e73` lukittu. Floating tagia tai
 automaattista major-vaihtoa ei sallita tässä installer-portissa.
 
 Restore käyttää vain `NuGet.Config`-tiedostossa sallittua nuget.org-lähdettä,
