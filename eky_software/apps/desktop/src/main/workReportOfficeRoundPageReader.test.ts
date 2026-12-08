@@ -9,7 +9,8 @@ import { createWorkReportOfficeRoundPageReader } from './workReportOfficeRoundPa
 vi.mock('node:https', async original => ({ ...await original<typeof https>(), request: vi.fn() }));
 afterEach(() => { vi.restoreAllMocks(); });
 function fixture(failures: Map<number,string>) {
-  const config = { firebaseProjectId: 'demo-project', cloudCompanyId:'company' };
+  const config = { firebaseProjectId: 'demo-project', cloudCompanyId: 'company' };
+  const deviceProver = async () => ['1', '1234567890', 'a'.repeat(43), 'b'.repeat(86)].join('.');
   const signal = new AbortController().signal;
   const lease = { ...config, uid:'office', purpose:'confirmedOffice' as const, idToken:'a.b.c', signal, isCurrent:()=>true };
   const sessions = { getOfficeSession:vi.fn(async()=>lease), renewAfterUnauthorized:vi.fn(async()=>({...lease,idToken:'a.b.d'})),
@@ -25,7 +26,7 @@ function fixture(failures: Map<number,string>) {
       callback(Object.assign(Readable.from([Buffer.from(JSON.stringify(body))]),{complete:true,statusCode:code?401:200,
         headersDistinct:{'content-type':['application/json'],'cache-control':['no-store']}}) as unknown as IncomingMessage);
     }})) as typeof https.request);
-  return {read:createWorkReportOfficeRoundPageReader(lease,sessions,createWorkReportOfficeReadClient(config),()=>true),signal,
+  return {read:createWorkReportOfficeRoundPageReader(lease,sessions,createWorkReportOfficeReadClient({ ...config, deviceProver }),()=>true),signal,
     sessions, calls:()=>calls};
 }
 it('allows the 400th actual native GET to finish, charges an earlier 401 retry, and blocks GET 401 before dispatch',async()=>{
