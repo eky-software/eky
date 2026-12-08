@@ -25,8 +25,9 @@ export function readInstalledOfficeDevice(resources: string, profile: Profile, r
   const signerPath = join(resources, 'desktop-runtime', 'officeDevice', binary);
   const sha256 = raw.sha256;
   const size = raw.size;
-  // The MSI's Program Files directory is the write boundary. Reject links and recheck
-  // the binary immediately before each spawn, including reads for the owner's dialog.
+  // The per-user MSI installs under LocalAppData/Programs/Eky, writable by the current user.
+  // Check the helper against the packaged pin before each use. Code running as that user
+  // can replace both the helper and the app containing the pin.
   async function checkSigner() {
     for (const dir of [resources, join(resources, 'desktop-runtime'), join(resources, 'desktop-runtime', 'officeDevice')]) {
       if (!(await lstat(dir)).isDirectory() || relative(dir, await realpath(dir)) !== '') throw unavailable();

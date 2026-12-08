@@ -79,6 +79,32 @@ describe('main-owned owner setup', () => {
     expect(fetchGrant.capture(actor)).toBeUndefined();
   });
 
+  it('ends setup after viewing the device fingerprint without signing in or changing workspace access', async () => {
+    const office = {
+      restoreForOwner: vi.fn().mockResolvedValue(false),
+      beginOwnerSetup: vi.fn(),
+      endOwnerSetup: vi.fn(),
+      admitAfterConfirmation: vi.fn(),
+    };
+    const showFingerprint = vi.fn().mockResolvedValue(true);
+    showConfirmation.mockResolvedValueOnce({ response: 1, checkboxChecked: false });
+    const owner = createWorkReportOwnerSetup({
+      port: { readCloudCompany: () => cloud, verifyApproval: approve },
+      binding, fetchGrant, office, readReadyRuntime: ready, readLocalCompanyName, showConfirmation, showFingerprint,
+    });
+
+    await expect(owner.open()).resolves.toEqual({ status: 'cancelled' });
+    expect(showConfirmation).toHaveBeenCalledOnce();
+    expect(showConfirmation.mock.calls[0]?.[0].buttons?.[1]).toBe('Näytä laiteavaimen sormenjälki');
+    expect(showFingerprint).toHaveBeenCalledOnce();
+    expect(office.restoreForOwner).not.toHaveBeenCalled();
+    expect(office.beginOwnerSetup).not.toHaveBeenCalled();
+    expect(approve).not.toHaveBeenCalled();
+    expect(office.admitAfterConfirmation).not.toHaveBeenCalled();
+    expect(binding.capture()).toBeUndefined();
+    expect(fetchGrant.capture(actor)).toBeUndefined();
+  });
+
   it('checks the verifier before granting the selected permission', async () => {
     showConfirmation.mockResolvedValue({ response: 1, checkboxChecked: true });
     approve.mockImplementationOnce(async () => undefined);
