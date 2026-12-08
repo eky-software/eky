@@ -10,6 +10,39 @@ import { desktopRecoveryEventStages } from '../observability/desktopOperationalE
 import { readSupportBundleBackendData } from './supportBundleBackendData.js';
 
 describe('readSupportBundleBackendData', () => {
+  it('requires the identifier-free projection of work report opening failures', () => {
+    const failure = {
+      appVersion: '0.4.0', buildRevision: 'abcdef1', category: 'workReportFetch',
+      component: 'backend', durationMs: 42, errorCode: 'WR_FETCH_SOURCE_MISMATCH',
+      eventName: 'workReportFetch.failed', id: 'backend:11111111-1111-4111-8111-111111111111',
+      level: 'error', occurredAt: '2026-07-27T10:00:00.000Z', outcome: 'failure',
+      primaryReasonCode: 'WR_FETCH_SOURCE_MISMATCH', completionErrorCode: null,
+      sideEffectState: 'none', stage: 'cloudSession',
+    };
+    const { completionErrorCode, ...openingFields } = failure;
+    const interruption = {
+      ...openingFields, level: 'warn', eventName: 'workReportFetch.interrupted',
+      errorCode: 'WR_FETCH_SERVICE_UNAVAILABLE', primaryReasonCode: 'WR_FETCH_SERVICE_UNAVAILABLE',
+    };
+    const data = createValidData();
+    const read = (...diagnosticEvents: unknown[]) => readSupportBundleBackendData({ ...data, diagnosticEvents })
+      .diagnosticEvents;
+    expect(read(failure, interruption)).toEqual([failure, interruption]);
+    for (const change of [
+      { correlationId: '22222222-2222-4222-8222-222222222222' },
+      { runtimeInstanceId: '33333333-3333-4333-8333-333333333333' },
+      { operationId: 'private-fetch' }, { reportId: 'private-report' }, { stage: 'fetchPage' },
+      { durationMs: undefined }, { sideEffectState: 'committed' }, { primaryReasonCode: 'WR_FETCH_INTERNAL_ERROR' },
+      { completionErrorCode: 'WR_FETCH_LOCAL_SAVE_FAILED' },
+    ]) expect(() => read({ ...failure, ...change })).toThrow('SUPPORT_BUNDLE_BACKEND_DATA_INVALID');
+    expect(() => read(openingFields)).toThrow('SUPPORT_BUNDLE_BACKEND_DATA_INVALID');
+    expect(() => read({ ...interruption, completionErrorCode })).toThrow('SUPPORT_BUNDLE_BACKEND_DATA_INVALID');
+    expect(() => readSupportBundleBackendData({
+      ...data,
+      incidentSummaries: [{ ...data.incidentSummaries[0], eventName: failure.eventName, errorCode: failure.errorCode }],
+    })).toThrow('SUPPORT_BUNDLE_BACKEND_DATA_INVALID');
+  });
+
   it('revalidates every management failure combination using the real source validator', () => {
     const cases = Object.values(workspaceManagementOperationIds)
       .filter(operationId => operationId !== workspaceManagementOperationIds.delete &&

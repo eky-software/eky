@@ -3,6 +3,7 @@ import { isDiagnosticCursor } from './diagnosticsCursor.js';
 import { isProfileRecoveryProjection } from './diagnosticRecoveryProjection.js';
 import { isInvoiceArchiveProjection } from './diagnosticInvoiceArchiveProjection.js';
 import { isUpdateProjection } from './diagnosticUpdateProjection.js';
+import { isWorkReportFetchProjection } from './diagnosticWorkReportFetchProjection.js';
 import { isWorkspaceManagementProjection } from './diagnosticWorkspaceManagementProjection.js';
 import { isDiagnosticReadState } from './diagnosticsReadState.js';
 import {
@@ -226,6 +227,7 @@ function readDiagnosticEvent(value: unknown): DiagnosticEventItem {
       'buildRevision',
       'category',
       'cipherName',
+      'completionErrorCode',
       'component',
       'correlationId',
       'durationMs',
@@ -238,6 +240,7 @@ function readDiagnosticEvent(value: unknown): DiagnosticEventItem {
       'operationId',
       'outcome',
       'peerCertificateFingerprint256',
+      'primaryReasonCode',
       'recoveryPointKind',
       'retryable',
       'runtimeInstanceId',
@@ -271,6 +274,7 @@ function readDiagnosticEvent(value: unknown): DiagnosticEventItem {
     !isOptionalExactValue(value.smtpProfile, 'dnaSmtp') ||
     !isOptionalTlsVersion(value.tlsVersion) ||
     !isNullableSafeIdentifier(value.errorCode, 120) ||
+    !isWorkReportFetchProjection(value) ||
     !isWorkReportReceiptRetentionProjection(value) ||
     !isWorkspaceBackupFailureProjection(value) ||
     !isProfileRecoveryProjection(value) ||
@@ -292,6 +296,7 @@ function readDiagnosticEvent(value: unknown): DiagnosticEventItem {
     ...(value.cipherName === undefined
       ? {}
       : { cipherName: value.cipherName }),
+    ...(value.completionErrorCode === null ? { completionErrorCode: null } : {}),
     component: value.component,
     ...(value.correlationId === undefined
       ? {}
@@ -317,6 +322,7 @@ function readDiagnosticEvent(value: unknown): DiagnosticEventItem {
           peerCertificateFingerprint256:
             value.peerCertificateFingerprint256,
         }),
+    ...(typeof value.primaryReasonCode === 'string' ? { primaryReasonCode: value.primaryReasonCode } : {}),
     ...(value.recoveryPointKind === undefined
       ? {}
       : { recoveryPointKind: value.recoveryPointKind }),

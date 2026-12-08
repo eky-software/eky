@@ -2,6 +2,12 @@
 
 ## Jatka tästä
 
+**8.12.2026 · Seuraava Windows-pilotti on 0.4.1.** Samsungin Wi-Fi-lähetys ja haku vahvistettuun Windows-työtilaan onnistuivat 0.4.0:ssa. Uusintahaku säilytti toimiston tuntikorjauksen. Tabletin oman mobiilidatan koe odottaa dataliittymää.
+
+0.4.1 kokoaa raporttihaun virhediagnostiikan, raporttitunnisteen, työpäivän kalenterin ja PDF:n tallennuksen oletuskansion. Ennen toimitusta sama paikallinen MSI testataan päivittämällä 0.4.0 erillisessä Windows-ympäristössä. Vertailu kattaa kahden yrityksen asiakkaat, laskut, arkiston ja työraportit uudelleenkäynnistyksen jälkeen. Pilottiin sidottu pilviyritys ja käyttäjän vahvistama työtila rajaavat raporttihaun. Oikean yrityksen käyttöönotto päätetään erikseen.
+
+### 0.4.0-pilotin lähtötilanne
+
 **30.11.2026 · Seuraava yhteiskoe on Samsungilta Wi-Fi-yhteydellä lähetetyn kylppäriraportin haku vahvistettuun Windows-työtilaan.** Tabletin kuittaus ja Firestoren alkuperäinen täsmäsivät (4 h, 8 h ja 8 h, yhteensä 20 h). Windowsin paikalliskokeessa työtilan vaihto kesken sivuhaun esti kirjoituksen vanhaan kantaan. Kahdesta hausta oikeaan kantaan jäi yksi alkuperäinen. Windowsin paikalliskokeessa hakuluvan poisto kesken sivupyynnön antoi 403:n ja aiempi alkuperäinen säilyi. Toimistotilin aktiivinen jäsenyys ja ainoa oikeus `readCompany` tarkistettiin pilvestä uudelleen. Windowsin **Hae raportit** ‑painikkeen koe läpäisi synteettisellä kirjautumisella ja pilvisivulla. Kaksi hakua toi yhden raportin. Electronin uudelleenkäynnistyksessä työntekijän 8 h / 20 h ja toimiston 7,25 h / 19,25 h säilyivät. Yritysparin vahvistusfunktio on julkaistu yksityisenä. Tunnukseton kutsu estyi pilven oikeustarkistuksessa (403). Vahvistuspyyntöjen ajastus ja siivouksen häiriövalvonta odottavat käyttöönottoa. Vastaanottavan palvelinkirjaston paikallinen päivityskoe läpäisi työntekijän ja toimiston kutsut. Ennen pysyvää päivitystä ratkaistaan CloudEventsin jäljellä oleva uuid-riippuvuushavainto. Seuraavaksi tarvitaan omistajan aito Google-vahvistus sekä Samsungin pilviraportin haku samaan paikalliseen työtilaan. Fyysisen laitteen lähetyskatkos ja tabletin oma mobiilidata odottavat laitekoetta.
 
 | Vaihe | Vastuu | Milloin vaihe on valmis |

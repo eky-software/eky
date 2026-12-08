@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { type WorkReportFetchAuthority, WorkReportFetchAdmissionError } from './workReportFetchAdmission.js';
 
 const retentionMs = 60 * 60_000;
@@ -28,18 +29,23 @@ export interface WorkReportFetchRun {
   readonly signal: AbortSignal;
   isCurrent(): boolean;
   addConfirmed(imported: number, duplicates: number): void;
-  stop(reason: WorkReportFetchReason): void;
+  stop(reason: WorkReportFetchReason, stage?: 'cloudSession'): void;
   // An uncertain transaction keeps the operation live until its owner provides proof.
   writeUncertain(): void;
   resolveWrite(imported: number, duplicates: number): void;
   completionFailed(code: CompletionFailure): void;
 }
 
+export type ObserveOfficeOpenFailure = (reason: WorkReportFetchReason, correlationId: string, durationMs: number) => void;
+
 type Runner = (run: WorkReportFetchRun, scope: WorkReportFetchAuthority) => Promise<void>;
 interface Active {
   scope: WorkReportFetchAuthority;
   status: WorkReportFetchStatus;
   controller: AbortController;
+  startedAt: number;
+  correlationId: string;
+  failureStage?: 'cloudSession';
   deadline: number;
   runnerEnded: boolean;
   timer?: ReturnType<typeof setTimeout>;
@@ -48,7 +54,9 @@ interface Active {
 }
 type Result = { authorityKey: string; snapshot: WorkReportFetchStatus; ended: number };
 
-export function createWorkReportFetchOperations(run: Runner, now: () => number = () => performance.now()) {
+export function createWorkReportFetchOperations(
+  run: Runner, now: () => number = () => performance.now(), observeOfficeOpenFailure?: ObserveOfficeOpenFailure,
+) {
   const results = new Map<string, Result>();
   let active: Active | undefined;
   let closed = false;
@@ -63,8 +71,9 @@ export function createWorkReportFetchOperations(run: Runner, now: () => number =
       results.delete(id);
     }
   }
-  function stop(op: Active, reasonCode: WorkReportFetchReason) {
+  function stop(op: Active, reasonCode: WorkReportFetchReason, stage?: 'cloudSession') {
     if (op !== active || op.status.state !== 'running') return;
+    if (stage) op.failureStage = stage;
     update(op, { state: 'stopping', reasonCode });
     op.controller.abort();
   }
@@ -90,6 +99,11 @@ export function createWorkReportFetchOperations(run: Runner, now: () => number =
     results.set(op.status.operationId, { authorityKey: op.scope.key, snapshot: op.status, ended: now() });
     prune();
     op.finish();
+    if (op.failureStage === 'cloudSession' && op.status.state === 'failed' && reasonCode &&
+        completionErrorCode === null && op.status.newReportCount === 0 && op.status.duplicateReportCount === 0) {
+      try { observeOfficeOpenFailure?.(reasonCode, op.correlationId, Math.max(0, Math.floor(now() - op.startedAt))); }
+      catch { /* The retained fetch outcome is authoritative even when diagnostics cannot be written. */ }
+    }
   }
   function addConfirmed(op: Active, imported: number, duplicates: number, resolving = false) {
     if (op !== active || (resolving && !op.status.writeOutcomePending)) return;
@@ -124,9 +138,10 @@ export function createWorkReportFetchOperations(run: Runner, now: () => number =
       if (active || lookup(operationId)) throw new WorkReportFetchAdmissionError('WR_FETCH_BUSY');
       let finishPromise!: () => void;
       const done = new Promise<void>(resolve => { finishPromise = resolve; });
+      const startedAt = now();
       const op: Active = { scope, status: Object.freeze({ operationId, statusVersion: 1, state: 'running', newReportCount: 0,
         duplicateReportCount: 0, reasonCode: null, writeOutcomePending: false, completionErrorCode: null }),
-        controller: new AbortController(), deadline: now() + workReportFetchTimeLimitMs, runnerEnded: false, done, finish: finishPromise };
+        controller: new AbortController(), startedAt, correlationId: randomUUID(), deadline: startedAt + workReportFetchTimeLimitMs, runnerEnded: false, done, finish: finishPromise };
       active = op;
       op.timer = setTimeout(() => stop(op, 'WR_FETCH_TIME_LIMIT'), workReportFetchTimeLimitMs);
       op.timer.unref();
@@ -134,7 +149,7 @@ export function createWorkReportFetchOperations(run: Runner, now: () => number =
       void Promise.resolve().then(async () => {
         if (!current(op)) return;
         await run({ operationId, signal: op.controller.signal, isCurrent: () => current(op),
-          addConfirmed: (n, d) => addConfirmed(op, n, d), stop: reason => stop(op, reason),
+          addConfirmed: (n, d) => addConfirmed(op, n, d), stop: (reason, stage) => stop(op, reason, stage),
           writeUncertain() {
             if (op !== active || op.status.writeOutcomePending) return;
             stop(op, 'WR_FETCH_LOCAL_SAVE_FAILED');

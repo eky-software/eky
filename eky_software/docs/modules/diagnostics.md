@@ -254,6 +254,15 @@ ilmoituksen. Smoke saa vain allowlistatun virhekoodin. Jos operational logger
 on jo käytettävissä, virheestä kirjoitetaan turvallinen
 `desktop.bootstrapFailed`-eventti.
 
+## Työraporttihaun pilvi-istunnon avaus
+
+`workReportFetch.interrupted` ja `workReportFetch.failed` näyttävät
+pilvi-istunnon avauksen teknisen syyn, vaiheen, keston, sivuvaikutustilan
+ja paikallisen korrelaatiotunnisteen. Lukija ja API-client validoivat
+[katalogin tapahtumakohtaisen rajauksen](../architecture/r0-observability-event-catalog.md#työraporttihaun-pilvi-istunnon-avaus).
+Tukipaketin tapahtumaosasta poistetaan avauksen korrelaatio- ja
+runtime-tunnisteet. Avauksen tapahtumat eivät kuulu incident-indeksiin.
+
 ## Tukipakettiprojektio
 
 Backend tarjoaa tukipakettia varten erillisen `createSupportBundle`-

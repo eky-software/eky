@@ -7,9 +7,12 @@ import {
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createBackendOperationalEvent } from '../../../observability/createOperationalEvent.js';
+import { IncidentIndexingOperationalLogger } from '../../../observability/infrastructure/incidentIndexingOperationalLogger.js';
+import { JsonLineOperationalLogger } from '../../../observability/infrastructure/jsonLineOperationalLogger.js';
+import { OperationalEventValidationError, validateBackendOperationalEvent } from '../../../observability/operationalEventValidator.js';
 import { FileSystemDiagnosticEventReader } from './diagnosticEventRead.fixture.js';
 import { FileSystemSupportBundleDiagnosticEventReader } from './fileSystemSupportBundleDiagnosticEventReader.js';
 import { FileSystemSupportBundleIncidentSummaryReader } from './fileSystemSupportBundleIncidentSummaryReader.js';
@@ -21,6 +24,60 @@ describe('FileSystemDiagnosticEventReader', () => {
     for (const root of roots.splice(0)) {
       rmSync(root, { force: true, recursive: true });
     }
+  });
+
+  it('writes opening failures to the detailed log and projects only the allowed context', async () => {
+    const logsRoot = createLogsRoot();
+    const writeIncident = vi.fn();
+    const logger = new IncidentIndexingOperationalLogger(new JsonLineOperationalLogger({ logsRoot }), {
+      write: writeIncident,
+    });
+    const runtimeInstanceId = '12345678-9abc-4def-8123-456789abcdef';
+    const correlationId = '11111111-1111-4111-8111-111111111111';
+    const shared = { correlationId, durationMs: 42, sideEffectState: 'none', stage: 'cloudSession' } as const;
+    const occurredAt = '2026-07-27T10:00:00.000Z';
+    const identity = { appVersion: '0.4.0', buildRevision: 'abcdef1', runtimeInstanceId, timestamp: occurredAt };
+    const interrupted = createBackendOperationalEvent({
+      ...shared, eventName: 'workReportFetch.interrupted', errorCode: 'WR_FETCH_SERVICE_UNAVAILABLE',
+      primaryReasonCode: 'WR_FETCH_SERVICE_UNAVAILABLE',
+    } as const, { ...identity, eventId: '22222222-2222-4222-8222-222222222222' });
+    const failed = createBackendOperationalEvent({
+      ...shared, eventName: 'workReportFetch.failed', errorCode: 'WR_FETCH_RESPONSE_INVALID',
+      primaryReasonCode: 'WR_FETCH_RESPONSE_INVALID', completionErrorCode: null,
+    } as const, { ...identity, eventId: '33333333-3333-4333-8333-333333333333' });
+    logger.write(interrupted);
+    logger.write(failed);
+    expect(writeIncident).not.toHaveBeenCalled();
+
+    for (const change of [
+      { stage: 'fetchPage' }, { sideEffectState: 'committed' }, { durationMs: -1 },
+      { durationMs: 1.5 }, { durationMs: undefined }, { correlationId: undefined },
+      { correlationId: 'private-report' }, { eventId: 'private-fetch' },
+      { primaryReasonCode: 'WR_FETCH_SOURCE_MISMATCH' }, { completionErrorCode: undefined },
+      { completionErrorCode: 'WR_FETCH_LOCAL_SAVE_FAILED' },
+      { errorCode: 'WR_FETCH_STORAGE_FULL', primaryReasonCode: 'WR_FETCH_STORAGE_FULL' },
+      { imported: 0 }, { operationId: 'private-fetch' }, { companyId: 'private-company' },
+      { message: 'synthetic secret' }, { actorUserId: 'private-actor' },
+    ]) {
+      expect(() => validateBackendOperationalEvent({ ...failed, ...change })).toThrow(OperationalEventValidationError);
+    }
+    expect(() => validateBackendOperationalEvent({ ...interrupted, completionErrorCode: null }))
+      .toThrow(OperationalEventValidationError);
+
+    const diagnostic = await new FileSystemDiagnosticEventReader(logsRoot).listRecentDiagnosticEvents(10);
+    const support = await new FileSystemSupportBundleDiagnosticEventReader(logsRoot).readSupportBundleDiagnosticEvents({
+      earliestTimestamp: '2026-07-01T00:00:00.000Z', latestTimestamp: '2026-07-28T00:00:00.000Z',
+    });
+    const expected = [failed, interrupted].map(event => ({
+      appVersion: identity.appVersion, buildRevision: identity.buildRevision, category: 'workReportFetch',
+      component: 'backend', durationMs: 42, errorCode: event.errorCode, eventName: event.eventName,
+      id: `backend:${event.eventId}`, level: event.level, occurredAt, outcome: 'failure',
+      primaryReasonCode: event.primaryReasonCode, sideEffectState: 'none', stage: 'cloudSession',
+      ...(event.eventName === 'workReportFetch.failed' ? { completionErrorCode: null } : {}),
+    }));
+    expect(diagnostic.readState).toEqual({ status: 'complete', reasons: [] });
+    expect(diagnostic.diagnosticEvents).toEqual(expected.map(event => ({ ...event, correlationId, runtimeInstanceId })));
+    expect(support).toEqual({ diagnosticEvents: expected, sourceTruncated: false });
   });
 
   it.each(['workspace.delete', 'workspace.deleteResume'].flatMap(operationId =>

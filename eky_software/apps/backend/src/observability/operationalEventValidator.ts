@@ -1,6 +1,8 @@
 import {
   backendOperationalEventSpecs,
   backendRequiredPayloadFields,
+  workReportFetchOpenFailedReasons,
+  workReportFetchOpenInterruptedReasons,
   workReportReceiptRetentionErrorCodes,
   type BackendOperationalEvent,
   type BackendOperationalEventName,
@@ -177,6 +179,10 @@ function validatePayload(
       continue;
     }
 
+    if (field === 'completionErrorCode' && fieldValue === null) {
+      continue;
+    }
+
     if (field === 'retryable') {
       if (typeof fieldValue !== 'boolean') {
         throw new OperationalEventValidationError(
@@ -240,6 +246,20 @@ function validateEventSpecificPayload(
   eventName: BackendOperationalEventName,
   value: Record<string, unknown>,
 ): void {
+  if (eventName === 'workReportFetch.interrupted' || eventName === 'workReportFetch.failed') {
+    const reasons: readonly string[] = eventName === 'workReportFetch.interrupted'
+      ? workReportFetchOpenInterruptedReasons : workReportFetchOpenFailedReasons;
+    if (
+      value.stage !== 'cloudSession' || value.sideEffectState !== 'none' ||
+      typeof value.eventId !== 'string' || !uuidPattern.test(value.eventId) ||
+      value.primaryReasonCode !== value.errorCode ||
+      !reasons.some(reason => reason === value.errorCode) ||
+      (eventName === 'workReportFetch.failed' && value.completionErrorCode !== null)
+    ) {
+      throw new OperationalEventValidationError('Work report fetch opening failure fields are invalid.');
+    }
+    return;
+  }
   if (eventName === 'workReportReceipt.retentionDeferred') {
     if (!workReportReceiptRetentionErrorCodes.some(code => code === value.errorCode)) {
       throw new OperationalEventValidationError('Work report receipt retention code is invalid.');

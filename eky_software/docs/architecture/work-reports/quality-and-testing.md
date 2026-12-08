@@ -168,10 +168,7 @@ client-havaintoa ei väitetä backendin kirjoittamaksi tapahtumaksi.
 
 ### Haun hyväksytty tapahtumasopimus
 
-**Hyväksytty 17.11.2026. Ei toteutusta.** Tämä kuuluu samaan pakettiin
-[päättämisen, lisävirheen ja toimistolle näytettävän palautteen](fetch-finalization.md) kanssa.
-Taulukon hyväksyntä ei vielä toteuta nimiä yhteiseen katalogiin,
-runtime-tyyppeihin tai Diagnosticsin ja tukipaketin lukijoihin.
+**Hyväksytty 17.11.2026.** Toimistoistunnon avauksessa tunnistettu virhe kirjataan varmistuneen hakutuloksen yhteydessä. Diagnostiikka näyttää vaiheen `cloudSession` ja turvallisen syykoodin. Sivupyynnön tai kirjoituksen aikana havaittavat virheet sekä muut alla kuvatut tapahtumat kuuluvat edelleen [haun päättämisen kokonaisuuteen](fetch-finalization.md). Tapahtumien toteutettu rajaus löytyy [tapahtumakatalogista](../r0-observability-event-catalog.md).
 
 Nykyisen backendin tapahtumasopimuksessa nimi määrää yhden level/outcome-
 parin. Siksi eri lopputuloksille on hyväksytty nimetyt tapahtumat;

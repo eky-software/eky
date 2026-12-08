@@ -183,6 +183,26 @@ niiden puuttuminen tai tuntematon turvallinen arvo jättää transport-
 yhteenvedon ja `smtp.connectionSecured`-eventin pois, mutta ei muuta
 turvallista TLS-yhteyttä virheeksi.
 
+### Työraporttihaun pilvi-istunnon avaus
+
+Ensimmäisen `cloudSession`-avauksen epäonnistunut hakukierros käyttää
+`workReportFetch.interrupted`-tapahtumaa (warn / failure) syillä
+`WR_FETCH_AUTH_REQUIRED`, `WR_FETCH_ACCESS_DENIED`, `WR_FETCH_NETWORK_FAILED`,
+`WR_FETCH_PAGE_TIMEOUT`, `WR_FETCH_RATE_LIMITED`, `WR_FETCH_SERVICE_UNAVAILABLE`
+tai `WR_FETCH_VERSION_UNSUPPORTED`. `workReportFetch.failed` (error / failure)
+kattaa avauksen lähdesidonnan, vastaussopimuksen ja sisäisen häiriön
+(`WR_FETCH_SOURCE_MISMATCH`, `WR_FETCH_RESPONSE_INVALID`, `WR_FETCH_INTERNAL_ERROR`).
+
+Molemmat käyttävät luokkaa `workReportFetch` ja vaativat backendin muodostaman
+`correlationId`-UUID:n, kokonaislukukeston `durationMs`, vaiheen `cloudSession`,
+sivuvaikutustilan `none` ja yhtenevät `primaryReasonCode`- ja `errorCode`-arvot.
+`failed` vaatii lisäksi arvon `completionErrorCode: null`.
+Diagnostiikka lukee nämä kentät nykyisellä käyttöoikeudella. Tukipaketti
+säilyttää turvalliset tekniset kentät ja jättää ajon korrelaatio- ja
+runtime-tunnisteet pois. Avauksen syyt jäävät incident-indeksin ja Activityn
+ulkopuolelle. Muut vaiheet ja tapahtumat kuuluvat edelleen laajempaan
+[hyväksyttyyn hakutapahtumasopimukseen](work-reports/quality-and-testing.md#haun-hyväksytty-tapahtumasopimus).
+
 ### Diagnostiikka
 
 - `operationalLog.capacityReached`

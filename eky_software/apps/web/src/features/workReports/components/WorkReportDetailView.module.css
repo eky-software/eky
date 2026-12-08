@@ -33,6 +33,10 @@
   margin: 0;
 }
 
+.reportId {
+  user-select: all;
+}
+
 .metadata dt {
   font-weight: 700;
 }

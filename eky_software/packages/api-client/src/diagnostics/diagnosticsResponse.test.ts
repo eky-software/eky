@@ -88,6 +88,36 @@ describe('diagnostic browsing response envelope', () => {
     expect(() => readDiagnosticsResponse({ diagnosticEvents: [], readState: complete })).toThrow(EkyApiError);
   });
 
+  it('revalidates the exact cloud session failure projection', () => {
+    const failure = {
+      appVersion: '0.4.0', buildRevision: 'abcdef1', category: 'workReportFetch',
+      component: 'backend', correlationId: '11111111-1111-4111-8111-111111111111',
+      durationMs: 42, errorCode: 'WR_FETCH_RESPONSE_INVALID', eventName: 'workReportFetch.failed',
+      id: 'backend:22222222-2222-4222-8222-222222222222', level: 'error',
+      occurredAt: '2026-07-27T10:00:00.000Z', outcome: 'failure',
+      primaryReasonCode: 'WR_FETCH_RESPONSE_INVALID', completionErrorCode: null,
+      runtimeInstanceId: '33333333-3333-4333-8333-333333333333',
+      sideEffectState: 'none', stage: 'cloudSession',
+    };
+    const { completionErrorCode, ...openingFields } = failure;
+    const interruption = {
+      ...openingFields, level: 'warn', eventName: 'workReportFetch.interrupted',
+      errorCode: 'WR_FETCH_SERVICE_UNAVAILABLE', primaryReasonCode: 'WR_FETCH_SERVICE_UNAVAILABLE',
+    };
+    const read = (...diagnosticEvents: unknown[]) => readDiagnosticsResponse({ ...ready, diagnosticEvents });
+    expect(read(failure, interruption)).toEqual({ ...ready, diagnosticEvents: [failure, interruption] });
+    for (const change of [
+      { stage: 'fetchPage' }, { sideEffectState: 'unknown' }, { correlationId: null },
+      { runtimeInstanceId: undefined }, { durationMs: -1 }, { id: 'backend:private-fetch' },
+      { category: 'runtime' }, { eventName: 'workReportFetch.completed' }, { level: 'warn' },
+      { errorCode: 'WR_FETCH_NETWORK_FAILED', primaryReasonCode: 'WR_FETCH_NETWORK_FAILED' },
+      { errorCode: 'WR_FETCH_SOURCE_MISMATCH' }, { completionErrorCode: 'WR_FETCH_LOCAL_SAVE_FAILED' },
+      { operationId: 'private-fetch' }, { companyId: 'private-company' },
+    ]) expect(() => read({ ...failure, ...change })).toThrow(EkyApiError);
+    expect(() => read(openingFields)).toThrow(EkyApiError);
+    expect(() => read({ ...interruption, completionErrorCode })).toThrow(EkyApiError);
+  });
+
   it('enforces the existing 200-event bound on ready pages', () => {
     const event = {
       category: 'invoicePdfArchive', component: 'desktop', eventName: 'invoicePdfArchive.taskQueued',

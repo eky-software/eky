@@ -1,4 +1,5 @@
 import { diagnosticUpdateEventNames } from './diagnosticUpdateProjection.js';
+import { diagnosticWorkReportFetchEventNames } from './diagnosticWorkReportFetchProjection.js';
 import type { DiagnosticReadState } from './diagnosticsReadState.js';
 
 export const maximumDiagnosticEventLimit = 200;
@@ -108,6 +109,7 @@ export const diagnosticEventNames = Object.freeze([
   'supportBundle.creationFailed',
   'supportBundle.creationStarted',
   'tenant.boundaryBlocked',
+  ...diagnosticWorkReportFetchEventNames,
   workReportReceiptRetentionDeferred,
 ] as const);
 
@@ -137,6 +139,7 @@ export interface DiagnosticEventItem {
   buildRevision?: string;
   category: string;
   cipherName?: string;
+  completionErrorCode?: null;
   component: DiagnosticEventComponent;
   correlationId?: string;
   durationMs?: number;
@@ -149,6 +152,7 @@ export interface DiagnosticEventItem {
   operationId?: string;
   outcome: DiagnosticEventOutcome;
   peerCertificateFingerprint256?: string;
+  primaryReasonCode?: string;
   recoveryPointKind?: DiagnosticRecoveryPointKind;
   retryable?: boolean;
   runtimeInstanceId?: string;

@@ -44,6 +44,7 @@ export class IncidentIndexingOperationalLogger implements OperationalLogger {
 }
 
 function shouldIndex(event: BackendOperationalEvent): boolean {
+  if (event.eventName === 'workReportFetch.failed') return false;
   return (
     event.level === 'error' ||
     event.category === 'authorization' ||

@@ -57,6 +57,32 @@ test('inspects a valid v2 .json.gz support bundle without exposing event content
   assert.doesNotMatch(output.lines.join('\n'), /SMTP_TLS_FAILED/);
 });
 
+test('validates work report opening failures in received support bundles', () => {
+  const event = {
+    appVersion: '0.4.0', buildRevision: 'abcdef1', category: 'workReportFetch',
+    component: 'backend', durationMs: 42, errorCode: 'WR_FETCH_RESPONSE_INVALID',
+    eventName: 'workReportFetch.failed', id: 'backend:11111111-1111-4111-8111-111111111111',
+    level: 'error', occurredAt: '2026-07-27T10:00:00.000Z', outcome: 'failure',
+    primaryReasonCode: 'WR_FETCH_RESPONSE_INVALID', completionErrorCode: null,
+    sideEffectState: 'none', stage: 'cloudSession',
+  };
+  const makeFixture = value => createFixture(document => { document.diagnosticEvents = [value]; });
+  assert.equal(inspectSupportBundle(makeFixture(event).sourcePath).summary.diagnosticEventCount, 1);
+  for (const change of [
+    { stage: 'fetchPage' }, { syncResult: {} }, { completionErrorCode: 'WR_FETCH_LOCAL_SAVE_FAILED' },
+    { correlationId: '22222222-2222-4222-8222-222222222222' },
+    { runtimeInstanceId: '33333333-3333-4333-8333-333333333333' },
+    { errorCode: 'WR_FETCH_INTERNAL_ERROR' }, { primaryReasonCode: undefined },
+  ]) assertInspectorError(
+    () => inspectSupportBundle(makeFixture({ ...event, ...change }).sourcePath),
+    supportBundleInspectorErrorCodes.jsonInvalid,
+  );
+  const invalidIncident = createFixture(document => {
+    document.incidentSummaries[0].eventName = event.eventName;
+  });
+  assertInspectorError(() => inspectSupportBundle(invalidIncident.sourcePath), supportBundleInspectorErrorCodes.jsonInvalid);
+});
+
 test('accepts current .json.gz and legacy .ekysupport archives by content', () => {
   const current = createFixture();
   const legacy = createFixture(

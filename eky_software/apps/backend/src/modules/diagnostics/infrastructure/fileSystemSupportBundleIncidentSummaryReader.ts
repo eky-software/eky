@@ -259,6 +259,7 @@ function parseIncidentEntry(
       !buildRevisionPattern.test(value.buildRevision) ||
       !isSafeText(value.errorCode, 120) ||
       !isSafeText(value.eventName, 120) ||
+      value.eventName.startsWith('workReportFetch.') ||
       !isSafeText(value.fingerprint, 200) ||
       !['blocked', 'failure', 'unknown'].includes(
         value.outcome as string,

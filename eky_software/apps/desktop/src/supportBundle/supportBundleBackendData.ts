@@ -7,6 +7,7 @@ import {
 import { desktopRecoveryEventStages } from '../observability/desktopOperationalEventValidator.js';
 import { isSupportBundleInvoiceArchiveProjection } from './supportBundleInvoiceArchiveProjection.js';
 import { isSupportBundleUpdateProjection } from './supportBundleUpdateProjection.js';
+import { isSupportBundleWorkReportFetchProjection } from './supportBundleWorkReportFetchProjection.js';
 import { isWorkspaceManagementFailureContext } from '../observability/workspaceManagementFailureContext.js';
 
 export interface SupportBundleDiagnosticEvent {
@@ -14,6 +15,7 @@ export interface SupportBundleDiagnosticEvent {
   buildRevision?: string;
   category: string;
   cipherName?: string;
+  completionErrorCode?: null;
   component: 'backend' | 'desktop';
   correlationId?: string;
   durationMs?: number;
@@ -26,6 +28,7 @@ export interface SupportBundleDiagnosticEvent {
   operationId?: string;
   outcome: 'blocked' | 'failure' | 'success' | 'unknown';
   peerCertificateFingerprint256?: string;
+  primaryReasonCode?: string;
   recoveryPointKind?:
     | 'daily'
     | 'manual'
@@ -163,6 +166,7 @@ function readIncidentSummary(
     !isPositiveInteger(value.count) ||
     !isSafeIdentifier(value.errorCode, 120) ||
     !isSafeIdentifier(value.eventName, 120) ||
+    value.eventName.startsWith('workReportFetch.') ||
     !isSafeIdentifier(value.fingerprint, 200) ||
     !isTimestamp(value.firstOccurredAt) ||
     !isTimestamp(value.lastOccurredAt) ||
@@ -241,6 +245,7 @@ function readDiagnosticEvent(value: unknown): SupportBundleDiagnosticEvent {
       'buildRevision',
       'category',
       'cipherName',
+      'completionErrorCode',
       'component',
       'correlationId',
       'durationMs',
@@ -253,6 +258,7 @@ function readDiagnosticEvent(value: unknown): SupportBundleDiagnosticEvent {
       'operationId',
       'outcome',
       'peerCertificateFingerprint256',
+      'primaryReasonCode',
       'recoveryPointKind',
       'retryable',
       'runtimeInstanceId',
@@ -292,6 +298,7 @@ function readDiagnosticEvent(value: unknown): SupportBundleDiagnosticEvent {
     !isProfileRecoveryProjection(value) ||
     !isSupportBundleInvoiceArchiveProjection(value) ||
     !isSupportBundleUpdateProjection(value) ||
+    !isSupportBundleWorkReportFetchProjection(value) ||
     !isWorkspaceManagementProjection(value)
   ) {
     throw new Error('SUPPORT_BUNDLE_BACKEND_DATA_INVALID');
@@ -308,6 +315,7 @@ function readDiagnosticEvent(value: unknown): SupportBundleDiagnosticEvent {
     ...(value.cipherName === undefined
       ? {}
       : { cipherName: value.cipherName }),
+    ...(value.completionErrorCode === null ? { completionErrorCode: null } : {}),
     component: value.component as 'backend' | 'desktop',
     ...(value.correlationId === undefined
       ? {}
@@ -337,6 +345,7 @@ function readDiagnosticEvent(value: unknown): SupportBundleDiagnosticEvent {
           peerCertificateFingerprint256:
             value.peerCertificateFingerprint256,
         }),
+    ...(typeof value.primaryReasonCode === 'string' ? { primaryReasonCode: value.primaryReasonCode } : {}),
     ...(value.recoveryPointKind === undefined
       ? {}
       : { recoveryPointKind: value.recoveryPointKind }),

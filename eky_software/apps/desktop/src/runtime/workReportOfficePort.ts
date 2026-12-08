@@ -19,6 +19,13 @@ const failures = {
 } as const;
 type Failure = typeof failures[keyof typeof failures];
 const isFailure = (value: unknown): value is Failure => Object.values(failures).some(code => code === value);
+const openingFailures = [
+  'WR_FETCH_AUTH_REQUIRED', 'WR_FETCH_ACCESS_DENIED', 'WR_FETCH_SOURCE_MISMATCH', 'WR_FETCH_NETWORK_FAILED',
+  'WR_FETCH_PAGE_TIMEOUT', 'WR_FETCH_RATE_LIMITED', 'WR_FETCH_SERVICE_UNAVAILABLE', 'WR_FETCH_VERSION_UNSUPPORTED',
+  'WR_FETCH_RESPONSE_INVALID', 'WR_FETCH_INTERNAL_ERROR',
+] as const satisfies readonly Failure[];
+type OpeningFailure = typeof openingFailures[number];
+const isOpeningFailure = (value: unknown): value is OpeningFailure => openingFailures.some(code => code === value);
 function readFailure(error: unknown): Failure {
   if (error && typeof error === 'object' && 'code' in error && typeof error.code === 'string' && Object.hasOwn(failures, error.code)) {
     return failures[error.code as keyof typeof failures];
@@ -64,14 +71,23 @@ export function startMainWorkReportOfficePort(port: MessagePortMain, open: OpenM
     try {
       const capability = openingDocument === undefined ? await open(operationId, op.stop.signal) : await open(operationId, op.stop.signal, openingDocument);
       if (active !== op) return;
-      if (!capability || !validProjection(capability.scope) || capability.scope.runtime.generationId !== runtimeGeneration) throw unavailable();
+      if (!capability || !validProjection(capability.scope) || capability.scope.runtime.generationId !== runtimeGeneration) {
+        finish(op, true);
+        return;
+      }
       op.capability = capability;
       const revoked = () => finish(op, true);
       capability.signal.addEventListener('abort', revoked, { once: true });
       op.unlisten = () => capability.signal.removeEventListener('abort', revoked);
-      if (!current(op)) throw unavailable();
+      if (!current(op)) { finish(op, true); return; }
       send({ type: 'opened', id, scope: capability.scope });
-    } catch { finish(op, true); }
+    } catch (error) {
+      if (active !== op) return;
+      const reason = readFailure(error);
+      if (reason === 'WR_FETCH_CONTEXT_ENDED') { finish(op, true); return; }
+      finish(op, false);
+      if (!closed) send({ type: 'openFailed', id, reason: isOpeningFailure(reason) ? reason : 'WR_FETCH_INTERNAL_ERROR' });
+    }
   }
   async function page(op: Active, requestId: string, cursor: string | null) {
     op.reading = true;
@@ -117,7 +133,7 @@ export function startMainWorkReportOfficePort(port: MessagePortMain, open: OpenM
 }
 
 export function startUtilityWorkReportOfficePort(port: MessagePortMain) {
-  type Active = { id: string; failure?: Failure; projection?: OfficeProjection; unlisten(): void;
+  type Active = { id: string; failure?: Failure; openingFailure?: OpeningFailure; projection?: OfficeProjection; unlisten(): void;
     opened(value: boolean): void; pending?: { id: string; resolve(bytes?: Uint8Array): void } };
   let closed = false;
   let active: Active | undefined;
@@ -141,6 +157,11 @@ export function startUtilityWorkReportOfficePort(port: MessagePortMain) {
     if (!isPlainDataRecord(data) || !uuid(data.id)) { close(); return; }
     const op = active;
     if (!op || op.id !== data.id) return; // Late reply to a cancelled operation.
+    if (data.type === 'openFailed' && !op.projection && record(data, ['type','id','reason']) && isOpeningFailure(data.reason)) {
+      op.openingFailure = data.reason;
+      finish(op, false, data.reason);
+      return;
+    }
     if (data.type === 'ended' && record(data, ['type','id','reason']) && isFailure(data.reason)) { finish(op, false, data.reason); return; }
     if (data.type === 'opened' && !op.projection && record(data, ['type','id','scope']) && validProjection(data.scope)) {
       op.projection = data.scope;
@@ -167,6 +188,8 @@ export function startUtilityWorkReportOfficePort(port: MessagePortMain) {
     send({ type: 'open', id, operationId, ...(openingDocument === undefined ? {} : { openingDocument }) });
     const ok = await started.promise;
     opening.removeEventListener('abort', aborted);
+    if (opening.aborted) return undefined;
+    if (op.openingFailure !== undefined) return { openFailure: op.openingFailure };
     if (!ok || active !== op || !op.projection) return undefined;
     const snapshot = op.projection;
     return {

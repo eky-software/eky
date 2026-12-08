@@ -229,9 +229,13 @@ function listRelevantLogFiles(
 function parseProjectedEvent(line: string): DiagnosticEventItem | 'excluded' | null {
   try {
     const value: unknown = JSON.parse(line);
-    return isValidLocalOnlyDiagnosticOperationalEvent(value)
-      ? 'excluded'
-      : projectDiagnosticOperationalEvent(value);
+    if (isValidLocalOnlyDiagnosticOperationalEvent(value)) return 'excluded';
+    const event = projectDiagnosticOperationalEvent(value);
+    if (event?.eventName === 'workReportFetch.interrupted' || event?.eventName === 'workReportFetch.failed') {
+      const { correlationId, runtimeInstanceId, ...supportEvent } = event;
+      return supportEvent;
+    }
+    return event;
   } catch {
     return null;
   }

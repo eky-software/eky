@@ -59,7 +59,7 @@ function parseHundredths(value: string, max: number): number | undefined {
   return Number.isSafeInteger(parsed) && parsed >= 1 && parsed <= max ? parsed : undefined;
 }
 
-function validDate(value: string): boolean {
+export function validDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/u.test(value) || value.startsWith('0000')) return false;
   const date = new Date(`${value}T00:00:00.000Z`);
   return Number.isFinite(date.valueOf()) && date.toISOString().slice(0, 10) === value;

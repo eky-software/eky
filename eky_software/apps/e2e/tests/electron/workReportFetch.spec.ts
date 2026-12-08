@@ -8,7 +8,7 @@ import { expect, test } from '../../src/fixtures/isolatedElectronTest.js';
 test.use({ e2eWorkReportProfile: 'fetch' });
 
 function secondEntry(page: Page) {
-  return page.getByRole('listitem').filter({ has: page.getByText('Kirjaus 2 · 2026-01-13', { exact: true }) })
+  return page.getByRole('listitem').filter({ has: page.locator('summary time[datetime="2026-01-13"]') })
     .getByRole('textbox', { name: 'Tunnit', exact: true });
 }
 

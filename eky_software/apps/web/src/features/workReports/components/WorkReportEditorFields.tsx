@@ -3,9 +3,10 @@ import type { WorkReportField } from '@eky/api-client';
 import { uiText } from '../../../i18n/fi.js';
 import type { WorkReportEditor } from '../hooks/workReportEditor.js';
 import {
-  editorLimits, hasEditorText, inspectWorkingDraft, type EntryDraft, type FieldIssue, type MaterialDraft, type WorkingDraft,
+  editorLimits, hasEditorText, inspectWorkingDraft, validDate, type EntryDraft, type FieldIssue, type MaterialDraft, type WorkingDraft,
 } from '../hooks/workReportEditorForm.js';
 import type { SaveSectionSnapshot } from '../hooks/workReportSaveSection.js';
+import { WorkReportTime } from './WorkReportTime.js';
 import { WorkReportTotals } from './WorkReportContentView.js';
 import styles from './WorkReportDetailView.module.css';
 
@@ -14,7 +15,7 @@ const copy = labels.editor;
 
 export function WorkReportEditorFields({ state, editor, disabled, createId }: {
   state: SaveSectionSnapshot<WorkingDraft>;
-  editor: WorkReportEditor;
+  editor: Pick<WorkReportEditor, 'changeWorking'>;
   disabled: boolean;
   createId(): string;
 }): React.JSX.Element {
@@ -52,10 +53,10 @@ export function WorkReportEditorFields({ state, editor, disabled, createId }: {
             return (
               <li key={entryId}>
                 <details open>
-                  <summary>{labels.entry(index + 1)}{entry.workDate ? ` · ${entry.workDate}` : ''}</summary>
+                  <summary>{labels.entry(index + 1)}{entry.workDate ? <> · {validDate(entry.workDate) ? <WorkReportTime value={entry.workDate} calendarDate /> : entry.workDate}</> : null}</summary>
                   <div className={styles.editorFields}>
                     <div className={styles.fieldGrid}>
-                      <WorkReportFieldInput label={copy.date} value={entry.workDate ?? ''} issue={issue('entry.workDate', entryId)}
+                      <WorkReportFieldInput type="date" label={copy.date} value={entry.workDate ?? ''} issue={issue('entry.workDate', entryId)}
                         onChange={workDate => setEntry(entryId, row => ({ ...row, workDate }))} />
                       <WorkReportFieldInput label={copy.hours} value={entry.hours} inputMode="decimal"
                         issue={issue('entry.workHoursHundredths', entryId)} onChange={hours => setEntry(entryId, row => ({ ...row, hours }))} />
@@ -116,13 +117,14 @@ export function WorkReportEditorFields({ state, editor, disabled, createId }: {
   );
 }
 
-export function WorkReportFieldInput({ label, value, issue, onChange, multiline = false, inputMode }: {
+export function WorkReportFieldInput({ label, value, issue, onChange, multiline = false, inputMode, type = 'text' }: {
   label: string;
   value: string;
   issue: FieldIssue | undefined;
   onChange(value: string): void;
   multiline?: boolean;
   inputMode?: 'decimal';
+  type?: 'text' | 'date';
 }): React.JSX.Element {
   const id = useId();
   const errorId = `${id}-error`;
@@ -131,7 +133,7 @@ export function WorkReportFieldInput({ label, value, issue, onChange, multiline 
     <div className={styles.field}>
       <label htmlFor={id}>{label}</label>
       {multiline ? <textarea {...attributes} rows={3} onChange={event => onChange(event.currentTarget.value)} />
-        : <input {...attributes} type="text" inputMode={inputMode} onChange={event => onChange(event.currentTarget.value)} />}
+        : <input {...attributes} type={type} max={type === 'date' ? '9999-12-31' : undefined} inputMode={inputMode} onChange={event => onChange(event.currentTarget.value)} />}
       {issue === undefined ? null : <p className="error-message" id={errorId}>
         {issue.field === 'site' && issue.reason === 'required' ? copy.siteRequired : copy.errors[issue.reason]}
       </p>}
