@@ -65,7 +65,7 @@ async function compileSigner(directory, expectedKey) {
       '/reference:System.Core.dll', '/reference:System.dll', '/out:' + binary, source], options);
     const executable = join(work, binary);
     const bytes = await boundedRegularFile(executable, 512, 131072);
-    const key = execFileSync(executable, ['read-public'], { ...options, env: { SystemRoot: systemRoot }, timeout: 5000, maxBuffer: 1024 });
+    const key = execFileSync(executable, ['read-public'], { ...options, env: { SystemRoot: systemRoot }, timeout: 30_000, maxBuffer: 1024 });
     if (!key.equals(Buffer.from(expectedKey, 'base64url'))) throw invalid();
     await mkdir(directory);
     await writeFile(join(directory, binary), bytes, { flag: 'wx' });
