@@ -112,6 +112,7 @@ const REQUIRED_FILES = [
   ['scripts/preparePackageBackendStage.test.mjs', 'node'],
   ['scripts/prepare-electron-e2e-backend.test.mjs', 'node'],
   ['scripts/packageWindowsApplication.test.mjs', 'node'],
+  ['scripts/stageOfficeDevice.test.mjs', 'node'],
   ['scripts/production-profile-audit.test.mjs', 'node'],
   ['scripts/read-desktop-electron-version.test.mjs', 'node'],
   ['scripts/staged-better-sqlite-runtime.test.mjs', 'node'],

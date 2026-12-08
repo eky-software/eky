@@ -41,7 +41,8 @@ import {
   workReportPdfWriterDirectory,
 } from './prepareWorkReportPdfExportNative.mjs';
 import { desktopGoogleTree, stageDesktopGoogleDependencies } from './desktopGoogleDependencyStage.mjs';
-import { readApprovedWorkReportOfficeModule, stageWorkReportOfficeModule } from './stageWorkReportOfficeBuildProfile.mjs';
+import { readApprovedWorkReportOfficeProfile, stageWorkReportOfficeModule } from './stageWorkReportOfficeBuildProfile.mjs';
+import { readOfficeDeviceProfile, stageOfficeDevice, verifyPackagedOfficeDevice } from './stageOfficeDevice.mjs';
 import { stageWorkReportGoogleBuildPin } from './stageWorkReportGoogleBuildPin.mjs';
 import { preparePackageBackendStage } from './preparePackageBackendStage.mjs';
 import {
@@ -91,7 +92,7 @@ const SAFE_PACKAGE_PLATFORM_FAILURES = new Set([
 const SAFE_PACKAGE_PREPARATION_FAILURES = new Set([
   'DESKTOP_GOOGLE_DEPENDENCY_ENTRY_INVALID', 'DESKTOP_GOOGLE_DEPENDENCY_TREE_INVALID',
   'WR_PDF_NATIVE_TOOLCHAIN', 'WR_PDF_NATIVE_PLATFORM', 'WR_PDF_NATIVE_SIZE',
-  'WR_PDF_NATIVE_IMAGE', 'WR_PDF_NATIVE_CHANGED', 'WR_PDF_NATIVE_INVENTORY',
+  'OFFICE_DEVICE_BUILD_INVALID', 'WR_PDF_NATIVE_IMAGE', 'WR_PDF_NATIVE_CHANGED', 'WR_PDF_NATIVE_INVENTORY',
 ]);
 
 export function normalizePackageBuildPhase(phase) {
@@ -453,7 +454,9 @@ async function buildWindowsApplication({
     stagingRoot,
     updateRuntimeStage,
   } = layout;
-  const officeModule = await readApprovedWorkReportOfficeModule({ repositoryRoot, pilotBuild, workReportPilot });
+  const officeProfile = await readApprovedWorkReportOfficeProfile({ repositoryRoot, pilotBuild, workReportPilot });
+  const deviceProfile = workReportPilot && officeProfile?.officeReadServiceReady
+    ? await readOfficeDeviceProfile(repositoryRoot) : undefined;
   observePhase('stagingPreparation');
   await rm(stagingRoot, { force: true, recursive: true });
   await rm(outputDirectory, { force: true, recursive: true });
@@ -549,7 +552,8 @@ async function buildWindowsApplication({
   observePhase('applicationPreparation');
   await prepareApplicationStage(layout, buildInfo, packageMode, releaseInfo);
   await stageWorkReportGoogleBuildPin({ applicationStage, repositoryRoot, pilotBuild, workReportPilot });
-  await stageWorkReportOfficeModule(applicationStage, officeModule);
+  await stageWorkReportOfficeModule(applicationStage, officeProfile);
+  const officeDevice = await stageOfficeDevice({ applicationStage, desktopRuntimeStage, officeProfile, deviceProfile });
   await stageDesktopGoogleDependencies({
     applicationStage, deployDirectory: join(stagingRoot, 'desktop-production'), runPnpm,
   });
@@ -616,6 +620,7 @@ async function buildWindowsApplication({
     stage: 'packagedApp',
   });
   await verifyWorkReportPdfWriter(join(packagedPath, 'resources', 'desktop-runtime', workReportPdfWriterDirectory), pdfWriterDigest);
+  await verifyPackagedOfficeDevice(packagedPath, officeDevice);
   await verifyPackagedProfileInspectionNative({
     packagedPath,
     expectedMetadata: inspectionNativeMetadata,
