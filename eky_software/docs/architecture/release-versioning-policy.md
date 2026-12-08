@@ -316,9 +316,9 @@ varten.
 ### V2:n Exact-Byte-Pilotin Toimitus
 
 Julkisen Windows-CI:n clean-, upgrade- ja legacy-paketoinnin tavalliset
-testilähtöversiot ovat `0.2.81`, `0.3.1`, `0.3.2`, `0.4.0` ja `0.4.1`. Omistajan
+testilähtöversiot ovat `0.2.81`, `0.3.1`, `0.3.2`, `0.4.0`, `0.4.1` ja `0.4.2`. Omistajan
 22.11., 24.11., 1.12. ja 8.12.2026 päätökset sallivat CI:n itse rakentamat
-yleiset `0.3.1`-, `0.3.2`-, `0.4.0`- ja `0.4.1`-testiasentimet julkisina Actions-liitteinä vain
+yleiset `0.3.1`-, `0.3.2`-, `0.4.0`-, `0.4.1`- ja `0.4.2`-testiasentimet julkisina Actions-liitteinä vain
 nykyisellä yhden vuorokauden säilytysajalla. Yleinen 0.4.x-testipaketointi käyttää
 oletusprofiilia. Työraporttipilotin yritys- ja toimistokohtaiset koontisyötteet
 ja niitä sisältävä toimituspaketti pidetään paikallisina. Kukin tuottaja ja sen

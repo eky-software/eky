@@ -3,6 +3,7 @@ import type { IncomingMessage } from 'node:http';
 import * as https from 'node:https';
 import { Readable } from 'node:stream';
 import { beforeEach, expect, it, vi } from 'vitest';
+import type { DeviceProver } from './officeDeviceProof.js';
 import { createWorkReportOfficeReadClient } from './workReportOfficeReadClient.js';
 
 vi.mock('node:https', async original => ({ ...await original<typeof https>(), request: vi.fn() }));
@@ -10,8 +11,9 @@ const config = { firebaseProjectId: 'demo-eky-work-reports', cloudCompanyId: 'pi
 const source = { environmentId: config.firebaseProjectId, cloudCompanyId: config.cloudCompanyId };
 const access = { responseVersion: 1, uid: 'office', source: { ...source, firebaseProjectId: config.firebaseProjectId }, actions: ['readCompany'] };
 const page = { responseVersion: 1, source, items: [], nextCursor: null };
-function fixture() {
-  const client = createWorkReportOfficeReadClient(config);
+const proof = ['1', '1234567890', 'a'.repeat(43), 'b'.repeat(86)].join('.');
+function fixture(deviceProver: DeviceProver | null = async () => proof) {
+  const client = createWorkReportOfficeReadClient({ ...config, deviceProver: deviceProver ?? undefined });
   const workspace = new AbortController();
   const office = new AbortController();
   const context = { signal: workspace.signal, isCurrent: () => true };
@@ -159,5 +161,40 @@ it('requires typed deployment identifiers, a string UID and a recognized lease p
     await expect(f.client.checkAccess({ ...f.session, uid: uid as unknown as string }, f.context)).rejects.toMatchObject({ code: 'unauthorized' });
   }
   await expect(f.client.checkAccess({ ...f.session, purpose: 'unknown' as 'ownerSetup' }, f.context)).rejects.toMatchObject({ code: 'forbidden' });
+  expect(https.request).not.toHaveBeenCalled();
+});
+
+it.each(['access', 'page'] as const)('sends %s with proof bound to the exact route, cursor and session', async route => {
+  const prove = vi.fn<DeviceProver>().mockResolvedValue(proof);
+  const f = fixture(prove);
+  if (route === 'access') {
+    await f.access();
+  } else {
+    body(page);
+    await f.page('next-page');
+  }
+  expect(prove).toHaveBeenCalledOnce();
+  expect(prove).toHaveBeenCalledWith({
+    uid: f.session.uid, token: f.session.idToken,
+    path: route === 'access' ? '/v1/office/report-access' : '/v1/office/work-reports',
+    cursor: route === 'access' ? null : 'next-page',
+  }, expect.any(AbortSignal));
+  expect(https.request).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+    headers: expect.objectContaining({ 'X-Eky-Office-Device-Proof': proof }),
+  }), expect.any(Function));
+});
+
+it.each(['access', 'page'] as const)('blocks %s before HTTP on missing, broken or malformed proof', async route => {
+  for (const prove of [null, async () => { throw Error('test failure'); }, async () => 'invalid']) {
+    await expect(fixture(prove)[route]()).rejects.toMatchObject({ code: 'forbidden' });
+  }
+  expect(https.request).not.toHaveBeenCalled();
+});
+
+it.each(['access', 'page'] as const)('blocks %s when authorization changes during signing', async route => {
+  let current = true;
+  const f = fixture(async () => { current = false; return proof; });
+  f.context.isCurrent = () => current;
+  await expect(f[route]()).rejects.toMatchObject({ code: 'context_ended' });
   expect(https.request).not.toHaveBeenCalled();
 });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readApprovedWorkReportOfficeModule, stageWorkReportOfficeModule } from './stageWorkReportOfficeBuildProfile.mjs';
+import { readApprovedWorkReportOfficeProfile, stageWorkReportOfficeModule } from './stageWorkReportOfficeBuildProfile.mjs';
 import { readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -293,7 +293,7 @@ async function fixture(t) {
   const stage = join(root, 'stage');
   const module = join(stage, 'dist', 'release', 'workReportPilotOfficeBuildProfile.js');
   await mkdir(dirname(module), { recursive: true });
-  const read = overrides => readApprovedWorkReportOfficeModule({
+  const read = overrides => readApprovedWorkReportOfficeProfile({
     repositoryRoot: root, pilotBuild: true, workReportPilot: true, clientDigest: sha(clientId), ...overrides,
   });
   return { read, path, stage, module };
@@ -343,10 +343,10 @@ test('even matching input bytes cannot authorize another client, unsafe fields, 
 
 test('the Windows entry validates reviewed inputs before staging and emits only inside the application inventory', () => {
   const entry = buildSource;
-  const check = entry.indexOf('await readApprovedWorkReportOfficeModule({ repositoryRoot, pilotBuild, workReportPilot })');
+  const check = entry.indexOf('await readApprovedWorkReportOfficeProfile({ repositoryRoot, pilotBuild, workReportPilot })');
   const clean = entry.indexOf("observePhase('stagingPreparation')");
   const client = entry.indexOf('await stageWorkReportGoogleBuildPin(');
-  const office = entry.indexOf('await stageWorkReportOfficeModule(applicationStage, officeModule)');
+  const office = entry.indexOf('await stageWorkReportOfficeModule(applicationStage, officeProfile)');
   const inventory = entry.indexOf("observePhase('applicationInventory')");
   assert.ok(check >= 0 && check < clean && clean < client && client < office && office < inventory);
 });

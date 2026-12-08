@@ -10,19 +10,18 @@ import { approvedPilotClientIdSha256 } from './stageWorkReportGoogleBuildPin.mjs
 // The digest covers the complete UTF-8 input, including whitespace and the readiness fields.
 const approvedOfficeProfileSha256 = 'f6f18592bc910df2377676f61b05e20efd6c5b47e16e3329b67ea0a727e1c3c3';
 const modulePrefix = 'export const workReportPilotOfficeBuildProfile = ';
-const disabledModule = modulePrefix + 'undefined;\n';
 const invalid = () => new Error('WORK_REPORT_PILOT_OFFICE_PROFILE_INVALID');
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
-export async function readApprovedWorkReportOfficeModule({
+export async function readApprovedWorkReportOfficeProfile({
   repositoryRoot, pilotBuild, workReportPilot, officeDigest = approvedOfficeProfileSha256, clientDigest = approvedPilotClientIdSha256,
 }) {
-  if (!workReportPilot) return disabledModule;
+  if (!workReportPilot) return undefined;
   if (!pilotBuild) throw invalid();
   const path = join(repositoryRoot, '.eky-local', 'work-reports', 'pilot-office-profile.json');
   try {
     if (officeDigest === undefined) {
-      try { await lstat(path); } catch (error) { if (error?.code === 'ENOENT') return disabledModule; throw error; }
+      try { await lstat(path); } catch (error) { if (error?.code === 'ENOENT') return undefined; throw error; }
       throw invalid();
     }
     if (!/^[a-f0-9]{64}$/u.test(officeDigest)) throw invalid();
@@ -40,11 +39,12 @@ export async function readApprovedWorkReportOfficeModule({
       if (!isPlainDataRecord(raw) || !hasExactDataKeys(raw, workReportPilotOfficeFields) ||
           typeof raw.clientId !== 'string' || sha256(raw.clientId) !== clientDigest ||
           !parseWorkReportPilotOfficeFields(raw, raw.clientId)) throw invalid();
-      return modulePrefix + JSON.stringify(raw) + ';\n';
+      return Object.freeze(raw);
     } finally { await file.close(); }
   } catch { throw invalid(); }
 }
 
-export function stageWorkReportOfficeModule(applicationStage, moduleSource) {
-  return writeFile(join(applicationStage, 'dist', 'release', 'workReportPilotOfficeBuildProfile.js'), moduleSource);
+export function stageWorkReportOfficeModule(applicationStage, profile) {
+  return writeFile(join(applicationStage, 'dist', 'release', 'workReportPilotOfficeBuildProfile.js'),
+    modulePrefix + (profile === undefined ? 'undefined' : JSON.stringify(profile)) + ';\n');
 }

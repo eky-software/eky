@@ -1,3 +1,4 @@
+import type { DeviceProver } from './officeDeviceProof.js';
 import { request } from 'node:https';
 import { setTimeout as delay } from 'node:timers/promises';
 import { assertNoDuplicateWorkspaceRegistryKeys } from '../workspaces/registry/workspaceRegistryDuplicateKeys.js';
@@ -8,7 +9,7 @@ type OfficeSession = CurrentContext & Readonly<{
   purpose: 'confirmedOffice' | 'accessCheck' | 'ownerSetup';
   uid: string; firebaseProjectId: string; cloudCompanyId: string; idToken: string;
 }>;
-type Config = Readonly<{ firebaseProjectId: string; cloudCompanyId: string }>;
+type Config = Readonly<{ firebaseProjectId: string; cloudCompanyId: string; deviceProver?: DeviceProver | undefined }>;
 const statusByCode = {
   unauthorized: 401, session_revoked: 401, user_disabled: 401, user_unavailable: 401,
   forbidden: 403, context_mismatch: 403, invalid_request: 400, invalid_cursor: 400,
@@ -84,7 +85,7 @@ async function get(url: string, headers: Record<string, string>, signal: AbortSi
   } finally { response.destroy(); }
 }
 
-export function createWorkReportOfficeReadClient({ firebaseProjectId, cloudCompanyId }: Config) {
+export function createWorkReportOfficeReadClient({ firebaseProjectId, cloudCompanyId, deviceProver }: Config) {
   if (typeof firebaseProjectId !== 'string' || typeof cloudCompanyId !== 'string' ||
       !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/u.test(firebaseProjectId) || !/^[A-Za-z0-9_-]{1,128}$/u.test(cloudCompanyId)) {
     throw new WorkReportOfficeReadError('source_mismatch');
@@ -109,8 +110,10 @@ export function createWorkReportOfficeReadClient({ firebaseProjectId, cloudCompa
     if (typeof session.uid !== 'string' || !session.uid || session.uid.length > 128 || /\p{Cs}/u.test(session.uid) ||
         typeof session.idToken !== 'string' || session.idToken.length > 8192 ||
         !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/u.test(session.idToken)) throw new WorkReportOfficeReadError('unauthorized');
+    if (typeof deviceProver !== 'function') throw new WorkReportOfficeReadError('forbidden');
+    const { idToken, uid } = session;
     const headers: Record<string, string> = {
-      Accept: 'application/json', 'Accept-Encoding': 'identity', Authorization: 'Bearer ' + session.idToken,
+      Accept: 'application/json', 'Accept-Encoding': 'identity', Authorization: 'Bearer ' + idToken,
     };
     if (route === 'work-reports') {
       if (session.purpose !== 'confirmedOffice') throw new WorkReportOfficeReadError('forbidden');
@@ -126,7 +129,26 @@ export function createWorkReportOfficeReadClient({ firebaseProjectId, cloudCompa
         await delay(Math.ceil(wait), undefined, { signal });
         checkCurrent();
       }
+      const path = route === 'work-reports' ? '/v1/office/work-reports' : '/v1/office/report-access';
+      let proof;
+      try {
+        proof = await deviceProver({ uid, path, cursor, token: idToken }, signal);
+      } catch {
+        checkCurrent();
+        throw new WorkReportOfficeReadError('forbidden');
+      }
+      checkCurrent();
+      if (typeof proof !== 'string' || !/^1\.[1-9][0-9]{0,11}\.[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{86}$/u.test(proof)) {
+        throw new WorkReportOfficeReadError('forbidden');
+      }
+      headers['X-Eky-Office-Device-Proof'] = proof;
+      // Concurrent signers can complete out of order. Fence the actual HTTP start again.
+      while ((wait = 1250 - (performance.now() - lastStart)) > 0) {
+        await delay(Math.ceil(wait), undefined, { signal });
+        checkCurrent();
+      }
       if (route === 'work-reports') context.beforePageGet?.();
+      checkCurrent();
       lastStart = performance.now();
       const result = await get(endpoint + route, headers, signal, route === 'report-access' ? 4096 : 1024 * 1024);
       checkCurrent();

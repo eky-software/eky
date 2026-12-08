@@ -33,6 +33,7 @@ export type WorkReportOwnerSetupResult =
 
 interface OwnerSetupOptions {
   readonly port: WorkReportOwnerSetupPort;
+  showFingerprint?(signal: AbortSignal, isCurrent: () => boolean): Promise<boolean>;
   readonly office?: Pick<ReturnType<typeof createWorkReportRuntimeOfficeAccess>,
     'restoreForOwner' | 'beginOwnerSetup' | 'endOwnerSetup' | 'admitAfterConfirmation'>;
   readonly binding: ReturnType<typeof createWorkReportWorkspaceBindingStore>;
@@ -95,6 +96,19 @@ export function createWorkReportOwnerSetup(options: OwnerSetupOptions) {
       if (parsed === undefined) return { status: 'unavailable' };
       const localName = companyName(await options.readLocalCompanyName(signal));
       if (localName === undefined || !approvalCurrent()) return { status: 'unavailable' };
+      if (options.showFingerprint) {
+        const action = await options.showConfirmation({
+          type: 'question', title: 'Työraporttien käyttöönotto', message: 'Toimistokoneen käyttöönotto',
+          detail: localName, buttons: ['Peruuta', 'Näytä laiteavaimen sormenjälki', 'Jatka yritysparin vahvistukseen'],
+          defaultId: 0, cancelId: 0, noLink: true, signal,
+        });
+        if (!approvalCurrent()) return { status: 'unavailable' };
+        if (action.response === 1) {
+          const shown = await options.showFingerprint(signal, approvalCurrent);
+          return { status: shown ? 'cancelled' : 'unavailable' };
+        }
+        if (action.response !== 2) return { status: 'cancelled' };
+      }
       if (options.office && !await options.office.restoreForOwner()) {
         if (!approvalCurrent()) return { status: 'unavailable' };
         const login = await options.showConfirmation({ type: 'question', title: 'Työraporttien käyttöönotto',

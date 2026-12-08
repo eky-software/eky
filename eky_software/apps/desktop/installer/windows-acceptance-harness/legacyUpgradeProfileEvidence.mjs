@@ -227,7 +227,7 @@ async function fileIdentity(path, errorCode, maximumBytes) {
   }
 }
 
-const legacyRegistryPromotionTargets = new Set(['0.3.1', '0.3.2', '0.4.0', '0.4.1']);
+const legacyRegistryPromotionTargets = new Set(['0.3.1', '0.3.2', '0.4.0', '0.4.1', '0.4.2']);
 
 export async function readLegacyWorkspaceRegistry(userDataRoot, targetAppVersion, afterFirstStartup = false) {
   const registryPath = resolve(userDataRoot, 'workspace-registry-v1.json');

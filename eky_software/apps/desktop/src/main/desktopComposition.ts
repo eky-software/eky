@@ -1,3 +1,5 @@
+import { showOfficeDeviceFingerprint } from './showOfficeDeviceFingerprint.js';
+import { readInstalledOfficeDevice } from './installedOfficeDevice.js';
 import { randomUUID } from 'node:crypto';
 import { emitDesktopStartupObservation } from './desktopStartupObservation.js';
 import { bindWorkspaceDeletionContinuation, createWorkspaceDeletionResultRuntime,
@@ -3582,6 +3584,7 @@ async function startDesktopCompositionRuntime({
   let workReportPdfPreview: ReturnType<typeof createWorkReportPdfPreview> | undefined;
   let workReportBindingAdmissionClosed = false;
   const workReportOfficeLifetime = new AbortController();
+  const deviceForWorkspace = options.workReportPilotOfficeProfile && readInstalledOfficeDevice(options.resourcesPath, options.workReportPilotOfficeProfile);
   let runtimeOfficeAccess: ReturnType<typeof createWorkReportRuntimeOfficeAccess> | undefined;
   let workReportOwnerSetup: ReturnType<typeof createWorkReportOwnerSetup> | undefined;
   let closeWorkReportView: Promise<void> | undefined;
@@ -4545,7 +4548,9 @@ async function startDesktopCompositionRuntime({
   await workReportWorkspaceFetchGrant?.load().catch(() => false);
   if (process.platform === 'win32' && workReportBindingStore && options.workReportPilotOfficeProfile &&
       options.workReportPilotOfficeProfile.clientId === options.workReportDesktopOAuthClientId && options.workReportOfficeSignIn) {
+    const officeDevice = deviceForWorkspace;
     runtimeOfficeAccess = createWorkReportRuntimeOfficeAccess({ profile: options.workReportPilotOfficeProfile,
+      ...(officeDevice ? { officeDevice } : {}),
       userDataRoot: options.userDataPath, safeStorage, signIn: options.workReportOfficeSignIn, signal: workReportOfficeLifetime.signal,
       readReadyRuntime: readReadyWorkReportRuntime, captureBinding: workReportBindingStore.capture });
     if (workReportWorkspaceFetchGrant && options.workReportPilotOfficeProfile.officeReadServiceReady) {
@@ -4557,6 +4562,14 @@ async function startDesktopCompositionRuntime({
       options.workReportOwnerSetup !== undefined) {
     workReportOwnerSetup = createWorkReportOwnerSetup({
       port: options.workReportOwnerSetup,
+      ...(deviceForWorkspace ? { showFingerprint: async (signal: AbortSignal, isCurrent: () => boolean) => {
+        await deviceForWorkspace.checkSigner();
+        if (signal.aborted || !isCurrent()) return false;
+        return showOfficeDeviceFingerprint({
+          signerPath: deviceForWorkspace.signerPath, window: mainWindow, signal, isCurrent,
+          showMessage: input => dependencies.showMessageBox(mainWindow, input),
+        });
+      } } : {}),
       ...(runtimeOfficeAccess ? { office: runtimeOfficeAccess } : {}),
       binding: workReportBindingStore,
       fetchGrant: workReportWorkspaceFetchGrant,
