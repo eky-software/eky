@@ -553,7 +553,7 @@ async function buildWindowsApplication({
   await prepareApplicationStage(layout, buildInfo, packageMode, releaseInfo);
   await stageWorkReportGoogleBuildPin({ applicationStage, repositoryRoot, pilotBuild, workReportPilot });
   await stageWorkReportOfficeModule(applicationStage, officeProfile);
-  const officeDevice = await stageOfficeDevice({ applicationStage, desktopRuntimeStage, officeProfile, deviceProfile });
+  const officeDevice = await stageOfficeDevice({ applicationStage, repositoryRoot, officeProfile, deviceProfile });
   await stageDesktopGoogleDependencies({
     applicationStage, deployDirectory: join(stagingRoot, 'desktop-production'), runPnpm,
   });
@@ -582,7 +582,8 @@ async function buildWindowsApplication({
   const packagedPaths = await packager({
     appVersion,
     arch: 'x64',
-    asar: true,
+    // The commissioned native signer must remain inside the integrity-checked archive.
+    asar: officeDevice ? {} : true,
     dir: applicationStage,
     electronVersion,
     executableName: 'Eky',

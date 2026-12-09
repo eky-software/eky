@@ -1,4 +1,5 @@
-import { createNativeDigestSigner, createOfficeDeviceProver } from './officeDeviceProof.js';
+import { createOfficeDeviceProver } from './officeDeviceProof.js';
+import type { InstalledOfficeDevice } from './installedOfficeDevice.js';
 import type { SafeStorageApi } from '../secrets/safeStorageStringProtector.js';
 import { createWorkReportFirebaseSession, type WorkReportOfficeSession } from './workReportFirebaseSession.js';
 import { WorkReportFirebaseSessionError } from './workReportFirebaseRefresh.js';
@@ -16,7 +17,7 @@ type Checkpoint = NonNullable<ReturnType<Store['captureOwnerSetupCheckpoint']>>;
 type Context = { signal: AbortSignal; isCurrent(): boolean };
 type Credentials = { idToken: string; refreshToken: string };
 type Options = {
-  officeDevice?: { policy: import('./officeDeviceProof.js').OfficeDevicePolicy; signerPath: string; checkSigner(): Promise<void> };
+  officeDevice?: InstalledOfficeDevice;
   profile: WorkReportPilotOfficeProfile; userDataRoot: string; safeStorage: SafeStorageApi;
   signIn: ReturnType<typeof createWorkReportGoogleSignIn>; signal: AbortSignal;
   readReadyRuntime(): ReadyWorkReportWorkspaceRuntime | undefined;
@@ -26,19 +27,14 @@ type Options = {
 export function createWorkReportRuntimeOfficeAccess(options: Options) {
   const { profile } = options;
   const device = options.officeDevice;
-  const nativeSigner = device && createNativeDigestSigner(device.signerPath);
-  const deviceProver = device && nativeSigner && createOfficeDeviceProver({
+  const closed = new AbortController();
+  const signal = AbortSignal.any([closed.signal, options.signal]);
+  const deviceProver = device && createOfficeDeviceProver({
     ...device.policy, environmentId: profile.environmentId, firebaseProjectId: profile.firebaseProjectId,
     cloudCompanyId: profile.cloudCompanyId,
     audience: 'https://europe-north1-' + profile.firebaseProjectId + '.cloudfunctions.net/officeReportRead',
-  }, async (digest, signal) => {
-    await device.checkSigner();
-    if (signal.aborted) throw new Error('office_device_unavailable');
-    return nativeSigner(digest, signal);
-  });
+  }, (digest, requestSignal) => device.sign(digest, AbortSignal.any([signal, requestSignal])));
   const office = createWorkReportOfficeReadClient({ ...profile, deviceProver });
-  const closed = new AbortController();
-  const signal = AbortSignal.any([closed.signal, options.signal]);
   let setup: ReturnType<typeof createWorkReportOfficeSetupSession> | undefined;
   let bound: { capture: Binding; session: ReturnType<typeof createWorkReportFirebaseSession> } | undefined;
   function fail(): never { throw new WorkReportFirebaseSessionError('context_ended'); }
