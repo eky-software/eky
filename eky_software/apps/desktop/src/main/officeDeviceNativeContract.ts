@@ -8,6 +8,7 @@ export const officeDeviceNativeEntry = 'dist/native/officeDevice.node';
 export const officeDeviceUtilityEntry = 'dist/main/officeDeviceUtility.js';
 
 export const officeDeviceUnavailable = () => new Error('office_device_unavailable');
+export const officeDeviceCleanupUnverified = () => new Error('office_device_cleanup_unverified');
 
 export function parseOfficeDeviceSpki(encoded: unknown) {
   if (typeof encoded !== 'string' || !/^[A-Za-z0-9_-]{122}$/u.test(encoded)) throw officeDeviceUnavailable();
