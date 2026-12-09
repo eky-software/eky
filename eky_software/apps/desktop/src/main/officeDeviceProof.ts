@@ -1,6 +1,5 @@
-import { spawn } from 'node:child_process';
-import { createHash, createPublicKey, randomBytes, verify } from 'node:crypto';
-import { isAbsolute } from 'node:path';
+import { createHash, randomBytes, verify } from 'node:crypto';
+import { officeDeviceSignatureLength, officeDeviceUnavailable as unavailable, parseOfficeDeviceSpki } from './officeDeviceNativeContract.js';
 
 export type OfficeDevicePolicy = Readonly<{
   generation: number; officeUid: string; publicSpki: string;
@@ -15,21 +14,15 @@ export type OfficeDeviceRequest = Readonly<{
 export type DeviceProver = (input: OfficeDeviceRequest, signal: AbortSignal) => Promise<string>;
 export type DigestSigner = (digest: Buffer, signal: AbortSignal) => Promise<Buffer>;
 const sha = (input: Buffer | string) => createHash('sha256').update(input).digest();
-const unavailable = () => new Error('office_device_unavailable');
 
 export function createOfficeDeviceProver(policy: Scope, sign: DigestSigner): DeviceProver {
   const { audience, environmentId, firebaseProjectId, cloudCompanyId, officeUid, generation, publicSpki } = policy;
-  if (!Number.isSafeInteger(generation) || generation < 1 || typeof publicSpki !== 'string' ||
-      !/^[A-Za-z0-9_-]{122}$/u.test(publicSpki) || typeof officeUid !== 'string' ||
+  if (!Number.isSafeInteger(generation) || generation < 1 || typeof officeUid !== 'string' ||
       !officeUid || officeUid.length > 128 || /\p{Cs}/u.test(officeUid) ||
       !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/u.test(firebaseProjectId) || environmentId !== firebaseProjectId ||
       !/^[A-Za-z0-9_-]{1,128}$/u.test(cloudCompanyId) ||
       audience !== 'https://europe-north1-' + firebaseProjectId + '.cloudfunctions.net/officeReportRead') throw unavailable();
-  const bytes = Buffer.from(publicSpki, 'base64url');
-  if (bytes.length !== 91 || bytes.toString('base64url') !== publicSpki) throw unavailable();
-  const key = createPublicKey({ key: bytes, format: 'der', type: 'spki' });
-  if (key.asymmetricKeyType !== 'ec' || key.asymmetricKeyDetails?.namedCurve !== 'prime256v1' ||
-      !key.export({ format: 'der', type: 'spki' }).equals(bytes)) throw unavailable();
+  const { bytes, key } = parseOfficeDeviceSpki(publicSpki);
   const keyId = sha(bytes).toString('base64url');
   return async ({ uid, path, cursor, token }, signal) => {
     if (signal.aborted || uid !== officeUid ||
@@ -43,42 +36,8 @@ export function createOfficeDeviceProver(policy: Scope, sign: DigestSigner): Dev
       cursor === null ? null : sha(cursor).toString('base64url'), sha(token).toString('base64url'), issued, nonce]));
     const signature = await sign(sha(message), signal);
     const age = Math.floor(Date.now() / 1000) - issued;
-    if (signal.aborted || age < -5 || age >= 45 || !Buffer.isBuffer(signature) || signature.length !== 64 ||
+    if (signal.aborted || age < -5 || age >= 45 || !Buffer.isBuffer(signature) || signature.length !== officeDeviceSignatureLength ||
         !verify('sha256', message, { key, dsaEncoding: 'ieee-p1363' }, signature)) throw unavailable();
     return ['1', issued, nonce, signature.toString('base64url')].join('.');
   };
-}
-
-// The main process supplies an absolute path from its verified installation resources.
-export function createNativeDigestSigner(executable: string): DigestSigner {
-  return (digest, signal) => new Promise<Buffer>((resolve, reject) => {
-    if (process.platform !== 'win32' || !isAbsolute(executable) || signal.aborted ||
-        !Buffer.isBuffer(digest) || digest.length !== 32) { reject(unavailable()); return; }
-    const child = spawn(executable, ['sign'], {
-      env: { SystemRoot: process.env.SystemRoot }, shell: false, windowsHide: true,
-      stdio: ['pipe', 'pipe', 'ignore'],
-    });
-    let bad = false;
-    const output = Buffer.alloc(64);
-    let used = 0;
-    const abort = () => { bad = true; child.kill(); };
-    const timeout = setTimeout(abort, 5000);
-    signal.addEventListener('abort', abort, { once: true });
-    child.on('error', () => { bad = true; });
-    child.stdin.on('error', abort);
-    child.stdout.on('error', abort);
-    child.stdout.on('data', (chunk: Buffer) => {
-      if (bad) return;
-      if (used + chunk.length > output.length) { abort(); return; }
-      used += chunk.copy(output, used);
-    });
-    child.once('close', (status) => {
-      clearTimeout(timeout);
-      signal.removeEventListener('abort', abort);
-      if (bad || signal.aborted || status !== 0 || used !== output.length) reject(unavailable());
-      else resolve(output);
-    });
-    if (signal.aborted) abort();
-    else child.stdin.end(digest);
-  });
 }

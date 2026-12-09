@@ -44,11 +44,11 @@ const validStages = new Set([
 ]);
 const reviewedVendorSensitiveArtifactAllowlist = new Set([]);
 const maximumCredentialJsonInspectionBytes = 1_048_576;
-const maximumApplicationBytes = 4_456_448;
+const maximumApplicationBytes = 4_718_592;
 const stageLimits = Object.freeze({
   applicationStage: Object.freeze({
     maximumDirectoryDepth: 5,
-    maximumFileCount: 544,
+    maximumFileCount: 552,
     maximumLogicalPathBytes: 96,
     maximumProjectOwnedFileBytes: 1_048_576,
     maximumTotalBytes: maximumApplicationBytes,

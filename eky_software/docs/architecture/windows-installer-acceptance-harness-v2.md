@@ -364,6 +364,13 @@ Paketointi tarkistaa otsakkeen koon ja muodon sekä lukee kirjaston tiedostot
 arkistosta ja varmistaa niiden yhteisen sisältötunnisteen. Oman sovelluksen
 sisällön raja on edelleen 4 456 448 tavua.
 
+Koneavainta käyttävä 0.4.2 lisää Windowsin natiivimoduulin ja sitä
+käyttävän Electron-prosessin sovellusarkistoon. Sovellusosan raja on
+552 tiedostoa ja 4,5 MiB (4 718 592 tavua). Moduulin oma enimmäiskoko on
+256 KiB. Yksityisen paketin koonti vertaa arkistoon pakatun moduulin kokoa
+ja SHA-256-tiivistettä koonnissa tallennettuun tunnisteeseen. Yleisen
+paketin tarkistus edellyttää, että laiteavainmoduuli puuttuu.
+
 Tämä budjetti rajaa sovellukseen paketoitavaa omaa sisältöä, ei koko
 Electron-asennusta tai testien virheaineistoa. Salattujen lokien ja raporttien
 64/128 MiB:n tiedostorajat sekä 512 MiB:n yhteisbudjetti ovat erillinen

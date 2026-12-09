@@ -164,6 +164,20 @@ Jo hyväksyttyä committia ei peruta jälkikäteen, eikä verkoton laite
 voi havaita palvelimella tehtyä perumista ennen yhteyttä.
 [Firebase-istuntojen hallinta](https://firebase.google.com/docs/auth/admin/manage-sessions)
 
+## Koneavaimen paikallinen tarkistus Windows-pilotissa
+
+Yksityisessä koonnissa EKY tuntee etukäteen hyväksytyn Windows-käyttäjän
+julkisen avaimen ja pakettiin kuuluvan natiivimoduulin SHA-256-tiivisteen.
+EKY käynnistää allekirjoitusta varten lyhytikäisen Electron-prosessin.
+Windowsin Platform Crypto Provider käyttää TPM:ssä olevaa allekirjoitusavainta.
+Läppärin tunnisteen tarkistuksessa EKY pyytää uuden paikallisen haasteen
+allekirjoituksen ja tarkistaa sen hyväksytyllä julkisella avaimella.
+
+Asennuskokeessa tarkistetaan toimitetun MSI:n ja asennetun sovellusarkiston
+vastaavuus. Samassa hyväksytyssä työtilassa tehdään paikallinen avainkoe
+kahdella erillisellä EKY-käynnistyksellä. Pilvihaun valtuuden avaaminen
+päätetään erikseen tämän kokeen tuloksen perusteella.
+
 ## Kokeen hyväksymisehdot ja avoimet päätökset
 
 Rajattu koe saa oman toteutusluvan ja soveltuvat riippuvuuspäätökset.

@@ -439,7 +439,7 @@ test('rejects Eky-owned source maps but includes vendor maps in the inventory', 
 test('enforces the application-stage file count boundary', async () => {
   const root = await createStageFixture('dist/file-000.js', 'safe');
   await Promise.all(
-    Array.from({ length: 543 }, (_, index) =>
+    Array.from({ length: 551 }, (_, index) =>
       writeFixture(
         root,
         `dist/file-${String(index + 1).padStart(3, '0')}.js`,
@@ -452,9 +452,9 @@ test('enforces the application-stage file count boundary', async () => {
     root,
     stage: 'applicationStage',
   });
-  assert.equal(inventory.fileCount, 544);
+  assert.equal(inventory.fileCount, 552);
 
-  await writeFixture(root, 'dist/file-544.js', 'safe');
+  await writeFixture(root, 'dist/file-552.js', 'safe');
   await assert.rejects(
     inspectPackageArtifactInventory({ root, stage: 'applicationStage' }),
     /FILE_COUNT/,
@@ -520,22 +520,22 @@ test('enforces stage-specific path, depth, file and total byte boundaries', asyn
 
   const totalSizeRoot = await createStageFixture(
     'node_modules/vendor/first.bin',
-    Buffer.alloc(2_228_224),
+    Buffer.alloc(2_359_296),
   );
   await writeFixture(
     totalSizeRoot,
     'node_modules/vendor/second.bin',
-    Buffer.alloc(2_228_224),
+    Buffer.alloc(2_359_296),
   );
   const atTotalSizeLimit = await inspectPackageArtifactInventory({
     root: totalSizeRoot,
     stage: 'applicationStage',
   });
-  assert.equal(atTotalSizeLimit.totalByteSize, 4_456_448);
+  assert.equal(atTotalSizeLimit.totalByteSize, 4_718_592);
   await writeFixture(
     totalSizeRoot,
     'node_modules/vendor/second.bin',
-    Buffer.alloc(2_228_225),
+    Buffer.alloc(2_359_297),
   );
   await assert.rejects(
     inspectPackageArtifactInventory({
@@ -547,7 +547,7 @@ test('enforces stage-specific path, depth, file and total byte boundaries', asyn
 
   const packagedAppRoot = await createStageFixture(
     'resources/app.asar',
-    Buffer.alloc(4_456_448),
+    Buffer.alloc(4_718_592),
   );
   await assert.doesNotReject(
     inspectPackageArtifactInventory({
@@ -558,7 +558,7 @@ test('enforces stage-specific path, depth, file and total byte boundaries', asyn
   await writeFixture(
     packagedAppRoot,
     'resources/app.asar',
-    Buffer.alloc(4_456_449),
+    Buffer.alloc(4_718_593),
   );
   await assert.rejects(
     inspectPackageArtifactInventory({

@@ -3584,7 +3584,9 @@ async function startDesktopCompositionRuntime({
   let workReportPdfPreview: ReturnType<typeof createWorkReportPdfPreview> | undefined;
   let workReportBindingAdmissionClosed = false;
   const workReportOfficeLifetime = new AbortController();
-  const deviceForWorkspace = options.workReportPilotOfficeProfile && readInstalledOfficeDevice(options.resourcesPath, options.workReportPilotOfficeProfile);
+  const deviceForWorkspace = process.platform === 'win32' && options.workReportPilotOfficeProfile &&
+    readInstalledOfficeDevice({ applicationPath: options.applicationPath, resourcesPath: options.resourcesPath },
+      options.workReportPilotOfficeProfile);
   let runtimeOfficeAccess: ReturnType<typeof createWorkReportRuntimeOfficeAccess> | undefined;
   let workReportOwnerSetup: ReturnType<typeof createWorkReportOwnerSetup> | undefined;
   let closeWorkReportView: Promise<void> | undefined;
@@ -4563,10 +4565,9 @@ async function startDesktopCompositionRuntime({
     workReportOwnerSetup = createWorkReportOwnerSetup({
       port: options.workReportOwnerSetup,
       ...(deviceForWorkspace ? { showFingerprint: async (signal: AbortSignal, isCurrent: () => boolean) => {
-        await deviceForWorkspace.checkSigner();
-        if (signal.aborted || !isCurrent()) return false;
         return showOfficeDeviceFingerprint({
-          signerPath: deviceForWorkspace.signerPath, window: mainWindow, signal, isCurrent,
+          device: deviceForWorkspace, window: mainWindow,
+          signal: AbortSignal.any([workReportOfficeLifetime.signal, signal]), isCurrent,
           showMessage: input => dependencies.showMessageBox(mainWindow, input),
         });
       } } : {}),

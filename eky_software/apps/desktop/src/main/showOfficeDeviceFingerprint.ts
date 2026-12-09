@@ -1,27 +1,29 @@
 import type { MessageBoxOptions } from 'electron';
-import { execFile } from 'node:child_process';
-import { createHash, createPublicKey } from 'node:crypto';
-import { isAbsolute } from 'node:path';
-import { promisify } from 'node:util';
+import { createHash, randomBytes, verify } from 'node:crypto';
+import type { InstalledOfficeDevice } from './installedOfficeDevice.js';
+import { officeDeviceSignatureLength, officeDeviceUnavailable, parseOfficeDeviceSpki } from './officeDeviceNativeContract.js';
 
-const executeFile = promisify(execFile);
+const possessionDomain = Buffer.from('eky.work-report-office-device-local-possession.v1\0', 'ascii');
 
-// Called only by main with the verified installation path and its own window.
-export async function showOfficeDeviceFingerprint({ signerPath, window, showMessage, signal, isCurrent }: {
-  signerPath: string; window: { isDestroyed(): boolean }; signal: AbortSignal; isCurrent(): boolean;
+// Owner setup supplies a current, main-owned window and the installed device capability.
+export async function showOfficeDeviceFingerprint({ device, window, showMessage, signal, isCurrent }: {
+  device: InstalledOfficeDevice; window: { isDestroyed(): boolean }; signal: AbortSignal; isCurrent(): boolean;
   showMessage(options: MessageBoxOptions): Promise<unknown>;
-}, run = executeFile) {
-  if (!isAbsolute(signerPath) || signal.aborted || !isCurrent() || window.isDestroyed()) return false;
-  const { stdout } = await run(signerPath, ['read-public'], {
-    signal, timeout: 5000, maxBuffer: 256, encoding: 'buffer', windowsHide: true,
-    env: { SystemRoot: process.env.SystemRoot },
-  });
-  if (!Buffer.isBuffer(stdout) || stdout.length !== 91) throw new Error('office_device_fingerprint_invalid');
-  const key = createPublicKey({ key: stdout, format: 'der', type: 'spki' });
-  if (key.asymmetricKeyType !== 'ec' || key.asymmetricKeyDetails?.namedCurve !== 'prime256v1' ||
-      !key.export({ format: 'der', type: 'spki' }).equals(stdout)) throw new Error('office_device_fingerprint_invalid');
-  const fingerprint = createHash('sha256').update(stdout).digest('hex').toUpperCase().match(/../g)!.join(':');
-  if (signal.aborted || !isCurrent() || window.isDestroyed()) return false;
+}) {
+  const current = () => !signal.aborted && isCurrent() && !window.isDestroyed();
+  if (!current()) return false;
+  const pinned = parseOfficeDeviceSpki(device.policy.publicSpki);
+  const spki = await device.readPublic(signal);
+  if (!current()) return false;
+  if (!spki.equals(pinned.bytes)) throw officeDeviceUnavailable();
+
+  const challenge = Buffer.concat([possessionDomain, randomBytes(32)]);
+  const signature = await device.sign(createHash('sha256').update(challenge).digest(), signal);
+  if (!current()) return false;
+  if (!Buffer.isBuffer(signature) || signature.length !== officeDeviceSignatureLength ||
+      !verify('sha256', challenge, { key: pinned.key, dsaEncoding: 'ieee-p1363' }, signature)) throw officeDeviceUnavailable();
+
+  const fingerprint = createHash('sha256').update(spki).digest('hex').toUpperCase().match(/../g)!.join(':');
   await showMessage({ signal,
     type: 'info', title: 'EKY · Toimistokoneen käyttöönotto',
     message: 'Tämän Windows-käyttäjän toimistoavain',
@@ -29,5 +31,5 @@ export async function showOfficeDeviceFingerprint({ signerPath, window, showMess
       [0, 24, 48, 72].map(start => fingerprint.slice(start, start + 23)).join('\n'),
     buttons: ['Sulje'], defaultId: 0, cancelId: 0, noLink: true,
   });
-  return true;
+  return current();
 }
