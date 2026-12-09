@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using Eky.WindowsProcessSupervisor;
 
@@ -12,22 +13,26 @@ internal static class SupervisorPhaseContinuationContract
             "phaseContinuationRequestPreparationThrow" or "phaseContinuationRequestPreparationInvalid" or
             "phaseContinuationLateRequestPreparation" or "phaseContinuationLateRequestPreparationFailure")
             return RunRequestPreparation(mode, requestPath);
-        if (mode is not ("phaseContinuationCompleted" or "phaseContinuationWorkerFailed" or
+        if (mode is not ("phaseContinuationDefaultWriter" or "phaseContinuationCompleted" or "phaseContinuationWorkerFailed" or
             "phaseContinuationDeadline" or "phaseContinuationCleanupUnverified" or
             "phaseContinuationPublicationFailed" or "phaseContinuationRequestInvalid" or
             "phaseContinuationBlockedEvidence" or "phaseContinuationWorkerReadHold" or
             "phaseContinuationResultWriteHold" or "phaseContinuationResultWriteHoldAfterFailure" or
             "phaseContinuationPublicationBudgetExhausted" or "phaseContinuationLateResultWrite" or
-            "phaseContinuationLateBufferFlush")) return 64;
+            "phaseContinuationLateBufferFlush" or "phaseContinuationLateTemporaryCreate")) return 64;
 
         var root = Path.GetDirectoryName(requestPath)!;
         var events = new List<string>();
-        var publicationPhases = new List<string>();
-        using var releaseWrite = new ManualResetEvent(false);
-        using var writeFinished = new ManualResetEvent(false);
-        var lateWrite = mode is "phaseContinuationLateResultWrite" or "phaseContinuationLateBufferFlush";
-        var heldPhase = mode == "phaseContinuationLateBufferFlush"
-            ? SupervisorResultWritePhase.BufferFlush : SupervisorResultWritePhase.Flush;
+        var publicationPhases = new ConcurrentQueue<string>();
+        var releaseWrite = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var writeFinished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var lateWrite = mode is "phaseContinuationLateResultWrite" or "phaseContinuationLateBufferFlush" or "phaseContinuationLateTemporaryCreate";
+        var heldPhase = mode switch
+        {
+            "phaseContinuationLateBufferFlush" => SupervisorResultWritePhase.BufferFlush,
+            "phaseContinuationLateTemporaryCreate" => SupervisorResultWritePhase.TemporaryCreate,
+            _ => SupervisorResultWritePhase.Flush,
+        };
         void ObservedWrite(SupervisorRequest request, SupervisorOutcome outcome, long duration,
             Action<SupervisorResultWritePhase, bool> observe)
         {
@@ -36,19 +41,19 @@ internal static class SupervisorPhaseContinuationContract
                 SupervisorResultWriter.Write(request, outcome, duration, (phase, completed) =>
                 {
                     observe(phase, completed);
-                    publicationPhases.Add(JsonNamingPolicy.CamelCase.ConvertName(phase.ToString()) +
+                    publicationPhases.Enqueue(JsonNamingPolicy.CamelCase.ConvertName(phase.ToString()) +
                         (completed ? ":completed" : ":started"));
                     if (lateWrite && phase == heldPhase && !completed)
                     {
                         File.WriteAllText(Path.Combine(root, "host-io-entered.json"),
                             JsonSerializer.Serialize(new { schemaVersion = 1,
                                 phase = JsonNamingPolicy.CamelCase.ConvertName(phase.ToString()) }));
-                        releaseWrite.WaitOne();
+                        releaseWrite.Task.GetAwaiter().GetResult();
                     }
                     throw new InvalidOperationException("privateFixtureObserverFailure");
                 });
             }
-            finally { writeFinished.Set(); }
+            finally { writeFinished.TrySetResult(); }
         }
         if (mode == "phaseContinuationBlockedEvidence")
         {
@@ -91,10 +96,10 @@ internal static class SupervisorPhaseContinuationContract
         {
             rootPresentBeforeRelease = Directory.Exists(root);
             resultAbsentBeforeRelease = !File.Exists(Path.Combine(root, "result.json"));
-            releaseWrite.Set();
+            releaseWrite.TrySetResult();
             // Only the fixture waits here, after the real phase has rejected publication.
             // The command under test never extends its publication budget.
-            lateWriteCompleted = writeFinished.WaitOne(TimeSpan.FromSeconds(5));
+            lateWriteCompleted = writeFinished.Task.Wait(TimeSpan.FromSeconds(5));
             if (lateWriteCompleted != true) return 1;
             events.Add("lateWriterReturned");
         }
@@ -114,7 +119,7 @@ internal static class SupervisorPhaseContinuationContract
             first = Report(first),
             second = second is null ? null : Report(second),
             events,
-            publicationPhases,
+            publicationPhases = publicationPhases.ToArray(),
             rootPresentBeforeRelease,
             resultAbsentBeforeRelease,
             lateWriteCompleted,

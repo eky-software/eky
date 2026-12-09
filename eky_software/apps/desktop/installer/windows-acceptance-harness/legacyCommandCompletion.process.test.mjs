@@ -464,7 +464,8 @@ for (const stage of ['WorkerReadHold', 'ResultWriteHold', 'ResultWriteHoldAfterF
   });
 }
 
-for (const [stage, phase] of [['LateResultWrite', 'flush'], ['LateBufferFlush', 'bufferFlush']]) {
+for (const [stage, phase] of [['LateResultWrite', 'flush'], ['LateBufferFlush', 'bufferFlush'],
+  ['LateTemporaryCreate', 'temporaryCreate']]) {
   test(`late publication cannot revive a failed command or authorize another phase: ${phase}`, {
     skip: process.platform !== 'win32', timeout: 30_000,
   }, async (t) => {
@@ -489,7 +490,7 @@ for (const [stage, phase] of [['LateResultWrite', 'flush'], ['LateBufferFlush', 
       ({ phase, status, errorCode, resultCode })), [
       { phase: 'resultPublication', status: 'failed', errorCode: 'publicationDeadlineExceeded', resultCode: phase },
       { phase: 'resultPublicationLastCompleted', status: 'failed', errorCode: 'publicationDeadlineExceeded',
-        resultCode: phase === 'bufferFlush' ? 'serialize' : 'bufferFlush' },
+        resultCode: phase === 'temporaryCreate' ? 'notStarted' : phase === 'bufferFlush' ? 'serialize' : 'bufferFlush' },
     ]);
     const report = JSON.parse(await readFile(join(context.testRoot, 'phase-completion.json'), 'utf8'));
     assert.deepEqual(report.events, ['firstPhaseReturned', 'lateWriterReturned']);
@@ -661,7 +662,7 @@ for (const stage of ['Completed', 'Preparation', 'NativeWait', 'Read', 'Remove',
     await writeRequest(next, consumerRequest);
     // The same .NET command observes the producer exit, then runs the real
     // read-only decoder inside its next Job phase. Neither phase launches it.
-    const execution = startProgramFailureFixture(context, 'phaseContinuationCompleted');
+    const execution = startProgramFailureFixture(context, 'phaseContinuationDefaultWriter');
     const receipts = [];
     execution.child.once('exit', () => receipts.push('commandExit'));
     execution.child.once('close', () => receipts.push('commandClose'));
@@ -669,6 +670,7 @@ for (const stage of ['Completed', 'Preparation', 'NativeWait', 'Read', 'Remove',
     assert.deepEqual(receipts, ['commandExit', 'commandClose']);
     assert.equal(completed.signal, null);
     const continuation = JSON.parse(await readFile(join(context.testRoot, 'phase-completion.json'), 'utf8'));
+    assert.deepEqual(continuation.publicationPhases, [], 'product lifecycle uses the normal result writer');
     const terminal = await readWindowsAcceptanceSupervisorResult(context.resultPath, {
       artifactDescriptorSha256: context.artifactDescriptorSha256, runNonce: context.runNonce,
       scenario: context.scenario, supervisorExitCode: continuation.first.exitCode,
