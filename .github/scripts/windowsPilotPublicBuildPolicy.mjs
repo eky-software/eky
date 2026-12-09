@@ -3,7 +3,7 @@ import { parseStrictJsonObjectBytes } from '../../eky_software/apps/desktop/inst
 export const denied = 'WINDOWS_PUBLIC_BUILD_BASELINE_DENIED';
 export const maximumBytes = 64 * 1024;
 const publicVersion = '0.2.81';
-const publicTestVersions = new Set(['0.3.1', '0.3.2', '0.4.0', '0.4.1', '0.4.2']);
+const publicTestVersions = new Set(['0.3.1', '0.3.2', '0.4.0', '0.4.1', '0.4.2', '0.4.3']);
 
 // This allows ordinary public CI only; it is not a release or source attestation.
 export function assertPublicBuildBaseline(repository, server, packageBytes, releaseBytes, releaseCandidate = false) {
