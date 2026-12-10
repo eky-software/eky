@@ -2,7 +2,7 @@
 
 ## Jatka tästä
 
-**0.4.2:n Windows-pilotissa** toimistohaun molemmat pyynnöt vaativat rekisteröidyn laitteen allekirjoituksen. Koeta uusi paketti ensin paikallisesti ja varmista vastaanottava työtila ennen pilvihaun avaamista. Laitteen julkinen avain sidotaan yksityiseen pakettiin. Yleinen CI-asennin käyttää oletusprofiilia.
+**0.4.3:n Windows-pilotissa** toimistohaun molemmat pyynnöt vaativat rekisteröidyn laitteen allekirjoituksen. Koeta uusi paketti ensin paikallisesti ja varmista vastaanottava työtila ennen pilvihaun avaamista. Laitteen julkinen avain sidotaan yksityiseen pakettiin. Yleinen CI-asennin käyttää oletusprofiilia.
 
 **8.12.2026 · Seuraava Windows-pilotti on 0.4.1.** Samsungin Wi-Fi-lähetys ja haku vahvistettuun Windows-työtilaan onnistuivat 0.4.0:ssa. Uusintahaku säilytti toimiston tuntikorjauksen. Tabletin oman mobiilidatan koe odottaa dataliittymää.
 
