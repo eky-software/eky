@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { net, protocol } from 'electron';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { maximumBackendRequestBodyBytes } from './protocolPolicy.js';
 import { registerApplicationProtocol } from './applicationProtocol.js';
 
 vi.mock('electron', () => ({ net: { fetch: vi.fn() }, protocol: { handle: vi.fn() } }));
@@ -70,5 +71,57 @@ describe('selector application protocol', () => {
     expect(headers.get('x-eky-local-session')).toBe('a'.repeat(43));
     expect(begin).toHaveBeenCalledWith('GET');
     expect(release).toHaveBeenCalledOnce();
+  });
+});
+
+
+describe('local business request transport', () => {
+  function registerWorkspace(port: number) {
+    registerApplicationProtocol({ backendOrigin: `http://127.0.0.1:${port}`, runtimeSessionSecret: 'a'.repeat(43), webRoot });
+    return vi.mocked(protocol.handle).mock.calls.at(-1)![1];
+  }
+
+  it('bypasses the inner cache when reading settings in each workspace', async () => {
+    for (const port of [12345, 12346]) {
+      vi.mocked(net.fetch).mockResolvedValueOnce(Response.json({ workspace: port }));
+      const handle = registerWorkspace(port);
+      const response = await handle(new Request('eky://app/company-settings'));
+      expect(net.fetch).toHaveBeenLastCalledWith(`http://127.0.0.1:${port}/company-settings`, expect.objectContaining({ cache: 'no-store' }));
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(await response.json()).toEqual({ workspace: port });
+    }
+  });
+
+  it.each([undefined, '1'])('stops reading an over-limit body with declared length %s', async declaredLength => {
+    const handle = registerWorkspace(12345);
+    const cancelled = vi.fn();
+    let pulls = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls++;
+        if (pulls === 1) controller.enqueue(new Uint8Array(maximumBackendRequestBodyBytes));
+        else if (pulls === 2) controller.enqueue(Uint8Array.of(1));
+        else controller.close();
+      },
+      cancel: cancelled,
+    }, { highWaterMark: 0 });
+    const init = { method: 'PUT', body, duplex: 'half', headers: new Headers() };
+    if (declaredLength !== undefined) init.headers.set('content-length', declaredLength);
+    const response = await handle(new Request('eky://app/company-settings', init));
+    expect(response.status).toBe(413);
+    expect(cancelled).toHaveBeenCalledOnce();
+    expect(pulls).toBe(2);
+    expect(net.fetch).not.toHaveBeenCalled();
+  });
+
+  it('forwards exactly the allowed bytes at the limit', async () => {
+    const handle = registerWorkspace(12345);
+    const body = new Uint8Array(maximumBackendRequestBodyBytes);
+    body[body.length - 1] = 123;
+    vi.mocked(net.fetch).mockResolvedValue(Response.json({ saved: true }));
+    const response = await handle(new Request('eky://app/company-settings', { method: 'PUT', body }));
+    expect(response.status).toBe(200);
+    const sent = vi.mocked(net.fetch).mock.calls[0]![1]!.body;
+    expect(Buffer.from(await new Response(sent).arrayBuffer()).equals(body)).toBe(true);
   });
 });

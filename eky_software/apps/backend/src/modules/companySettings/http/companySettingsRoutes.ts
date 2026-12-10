@@ -27,6 +27,11 @@ export function createCompanySettingsRoutes(
 ): Hono<BackendEnvironment> {
   const routes = new Hono<BackendEnvironment>();
 
+  routes.use('/company-settings', async (context, next) => {
+    context.header('Cache-Control', 'no-store');
+    await next();
+  });
+
   routes.get('/company-settings', async (context) => {
     const actorContext = context.get('actorContext');
     const companySettings = await dependencies.getCompanySettings({

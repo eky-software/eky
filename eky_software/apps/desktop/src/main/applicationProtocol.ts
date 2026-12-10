@@ -2,6 +2,8 @@ import { readFile } from 'node:fs/promises';
 
 import { net, protocol } from 'electron';
 
+import { readBoundedBody } from './readBoundedBody.js';
+
 import { createDesktopOperationalEvent } from '../observability/createDesktopOperationalEvent.js';
 import type { DesktopOperationalIdentity } from '../observability/desktopOperationalEvent.js';
 import type { DesktopOperationalLogger } from '../observability/desktopOperationalLogger.js';
@@ -98,10 +100,12 @@ async function proxyBackendRequest(
     contentLength < 0 ||
     contentLength > maximumBackendRequestBodyBytes
   ) {
+    void request.body?.cancel().catch(() => undefined);
     return jsonError(413, 'Pyyntö on liian suuri.');
   }
 
   const requestOptions: RequestInit = {
+    cache: 'no-store',
     headers: createBackendRequestHeaders(
       request.headers,
       runtimeSessionSecret,
@@ -109,16 +113,13 @@ async function proxyBackendRequest(
     method: request.method,
   };
 
-  let requestBody: ArrayBuffer | undefined;
-  if (!['GET', 'HEAD'].includes(request.method.toUpperCase())) {
-    const body = await request.arrayBuffer();
-    requestBody = body;
-
-    if (body.byteLength > maximumBackendRequestBodyBytes) {
-      return jsonError(413, 'Pyyntö on liian suuri.');
-    }
-
+  let requestBody: Uint8Array<ArrayBuffer> | undefined;
+  if (request.body !== null && !['GET', 'HEAD'].includes(request.method.toUpperCase())) {
+    const body = await readBoundedBody(request.body, maximumBackendRequestBodyBytes, () => !request.signal.aborted, request.signal);
+    if (body === 'oversized') return jsonError(413, 'Pyyntö on liian suuri.');
+    if (body === undefined) return jsonError(400, 'Pyyntö keskeytyi.');
     if (body.byteLength > 0) {
+      requestBody = body;
       requestOptions.body = body;
     }
   }

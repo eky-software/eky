@@ -1,5 +1,7 @@
 import { net } from 'electron';
 
+import { readBoundedBody } from './readBoundedBody.js';
+
 import type { WorkReportReadTransportFailure } from '../observability/desktopOperationalEvent.js';
 import { createBackendRequestHeaders, createBackendResponseHeaders, isCanonicalWorkReportUuid } from './protocolPolicy.js';
 
@@ -36,39 +38,6 @@ function badGateway(saveRequest: boolean, failure?: WorkReportReadTransportFailu
     }),
     failure: saveRequest ? undefined : failure,
   };
-}
-
-async function readBoundedBody(
-  body: ReadableStream<Uint8Array>,
-  maximumBytes: number,
-  isCurrent: () => boolean,
-  signal?: AbortSignal,
-): Promise<Uint8Array<ArrayBuffer> | 'oversized' | undefined> {
-  const buffer = new Uint8Array(maximumBytes);
-  const reader = body.getReader();
-  const cancel = () => { void reader.cancel().catch(() => undefined); };
-  let length = 0;
-  let complete = false;
-  signal?.addEventListener('abort', cancel, { once: true });
-  try {
-    if (signal?.aborted) { cancel(); return undefined; }
-    while (isCurrent()) {
-      const { done, value } = await reader.read();
-      if (!isCurrent() || signal?.aborted) return undefined;
-      if (done) {
-        complete = true;
-        return buffer.subarray(0, length);
-      }
-      if (value.byteLength > maximumBytes - length) return 'oversized';
-      buffer.set(value, length);
-      length += value.byteLength;
-    }
-    return undefined;
-  } finally {
-    signal?.removeEventListener('abort', cancel);
-    if (!complete && !signal?.aborted) cancel();
-    reader.releaseLock();
-  }
 }
 
 export async function proxyWorkReportRequest(
