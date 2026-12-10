@@ -158,7 +158,7 @@ test('source and target evidence prove copy adoption and idempotent second start
   assert.equal(second.workspaceId, WORKSPACE_ID);
   assert.notEqual(second.runtimeInstanceId, first.runtimeInstanceId);
 
-  for (const appVersion of ['0.3.1', '0.3.2', '0.4.0', '0.4.1', '0.4.2', '0.4.3']) await t.test(`${appVersion} second startup accepts only the exact promoted registry bytes`, async () => {
+  for (const appVersion of ['0.3.1', '0.3.2', '0.4.0', '0.4.1', '0.4.2', '0.4.3', '0.4.4']) await t.test(`${appVersion} second startup accepts only the exact promoted registry bytes`, async () => {
     const identities = { source: SOURCE, target: { ...TARGET, appVersion } };
     const acceptedPath = resolve(userDataRoot, 'update-state', 'accepted-build-v1.json');
     const oldBuild = await readFile(acceptedPath);

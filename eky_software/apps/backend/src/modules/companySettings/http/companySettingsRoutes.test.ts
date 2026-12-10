@@ -29,6 +29,7 @@ describe('companySettingsRoutes', () => {
     const body = (await response.json()) as { companySettings: CompanySettings };
 
     expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
     expect(getInput).toEqual({ companyId: 'dev-company' });
     expect(body).toEqual({ companySettings });
   });
@@ -75,6 +76,7 @@ describe('companySettingsRoutes', () => {
     const body = (await response.json()) as { companySettings: CompanySettings };
 
     expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
     expect(updateInput).toEqual({
       actorContext: expect.objectContaining({
         actorId: 'dev-user',

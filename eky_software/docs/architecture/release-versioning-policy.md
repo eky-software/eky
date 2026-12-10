@@ -317,11 +317,11 @@ varten.
 
 Julkisen Windows-CI:n clean-, upgrade- ja legacy-paketointi hyväksyy
 seurattuun desktop- ja MSI-konfiguraatioon merkityt versiot `0.2.81`,
-`0.3.1`, `0.3.2`, `0.4.0`, `0.4.1`, `0.4.2` ja `0.4.3`.
+`0.3.1`, `0.3.2`, `0.4.0`, `0.4.1`, `0.4.2`, `0.4.3` ja `0.4.4`.
 Omistajan 22.11., 24.11., 1.12. ja 8.12.2026 päätökset sallivat yleiset,
 CI:n itse rakentamat `0.3.1`-, `0.3.2`-, `0.4.0`-, `0.4.1`- ja `0.4.2`-testiasentimet
 julkisina Actions-liitteinä yhden vuorokauden säilytysajalla. Omistaja hyväksyi
-10.12.2026 yleisen `0.4.3`-testiasentimen samalla säilytysajalla.
+10.12.2026 yleiset `0.4.3`- ja `0.4.4`-testiasentimet samalla säilytysajalla.
 Yleinen 0.4.x-testipaketointi käyttää oletusprofiilia. Työraporttipilotin yritys- ja toimistokohtaiset koontisyötteet
 ja niitä sisältävä toimituspaketti pidetään paikallisina. Kukin tuottaja ja sen
 kuluttajat käyttävät edelleen
