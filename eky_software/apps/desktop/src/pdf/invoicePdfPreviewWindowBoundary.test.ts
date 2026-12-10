@@ -164,6 +164,7 @@ describe('invoice PDF preview desktop boundaries', () => {
     expect(electronBoundary.fetch).toHaveBeenCalledExactlyOnceWith(
       `http://127.0.0.1:3000${new URL(pdfUrl).pathname}`,
       {
+        cache: 'no-store',
         headers: expect.any(Headers),
         method: 'GET',
       },
