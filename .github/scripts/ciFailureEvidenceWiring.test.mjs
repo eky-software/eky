@@ -17,7 +17,7 @@ const hookName = 'Preserve encrypted CI failure evidence';
 const timingGuardName = 'Require encrypted RM timing report publication';
 const timingOptIn = "github.event_name == 'workflow_dispatch' && inputs.mode == 'contracts' && inputs.msi_resource_timing_proof == true";
 const timingFlag = `\${{ ${timingOptIn} && '1' || '' }}`;
-const uploadPin = 'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a';
+const uploadPin = 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9';
 
 // This is delivery coverage, not a claim that every command produces private raw data.
 // In particular, dependency preparation retains its existing safe console evidence only.

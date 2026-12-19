@@ -5,7 +5,7 @@ export function withoutFaultEvidenceUpload(job) {
   assert.equal(job.split(marker).length, 2);
   const step = job.split(marker)[1].split(/\n(?=      - )/u)[0];
   assert.deepEqual(step.match(/^        uses: .+$/gmu),
-    ['        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a']);
+    ['        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9']);
   assert.deepEqual(step.match(/^        if: .+$/gmu),
     ["        if: always() && steps.fault_evidence_seal.outcome == 'success' && steps.fault_evidence_seal.outputs.sealed == 'true'"]);
   assert.deepEqual(step.match(/^          path: .+$/gmu),

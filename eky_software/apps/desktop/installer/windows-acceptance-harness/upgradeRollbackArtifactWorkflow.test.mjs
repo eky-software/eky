@@ -57,11 +57,11 @@ test('V2.4 workflow uses only approved immutable artifact actions', async () => 
   const source = await readFile(WORKFLOW_PATH, 'utf8');
   assert.match(
     source,
-    /actions\/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a/u,
+    /actions\/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9/u,
   );
   assert.match(
     source,
-    /actions\/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c/u,
+    /actions\/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333/u,
   );
   assert.equal(source.match(/actions\/upload-artifact@/gu)?.length, 1);
   assert.equal(source.match(/actions\/download-artifact@/gu)?.length, 1);
@@ -126,7 +126,7 @@ test('diagnostic upload exception rejects unsafe changes and leaves other upload
   for (const changed of [
     diagnostic.replace('steps.fault_evidence_seal.outputs.ciphertext', "runner.temp }}/*.gpg"),
     diagnostic.replace("steps.fault_evidence_seal.outputs.sealed == 'true'", "steps.fault_evidence_seal.outputs.sealed == 'true' || true"),
-    diagnostic.replace('uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a',
+    diagnostic.replace('uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9',
       'uses: actions/upload-artifact@main'),
     diagnostic.replace('retention-days: 1\n', 'retention-days: 2\n'),
     diagnostic.replace('include-hidden-files: false', 'include-hidden-files: true'),

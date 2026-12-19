@@ -100,7 +100,7 @@ test('packaged boundary diagnostic reuses exact artifacts without becoming a nor
   assert.match(diagnostic, /artifact-ids: \$\{\{ inputs\.artifact_id \}\}/u);
   assert.match(diagnostic, /run-id: \$\{\{ inputs\.artifact_run_id \}\}/u);
   assert.match(diagnostic, /repository: \$\{\{ github\.repository \}\}/u);
-  assert.match(diagnostic, /actions\/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c/u);
+  assert.match(diagnostic, /actions\/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333/u);
   assert.doesNotMatch(withoutFaultEvidenceUpload(diagnostic), /artifact:build|package:windows|upload-artifact|retry|permissions:\s+contents: write/u);
   assert.ok(diagnostic.indexOf('Validate closed diagnostic identity') < diagnostic.indexOf('uses: actions/download-artifact'));
   assert.match(diagnostic, /\$commandExit = \$LASTEXITCODE/u);
@@ -933,8 +933,8 @@ test('V2.5 phase acceptance builds once and both consumers only verify and consu
 test('V2.5 phase acceptance transfers only the verified short lived artifact with approved actions', async () => {
   const source = await readFile(WORKFLOW_URL, 'utf8');
   const consumer = source.slice(source.indexOf('  legacy_consumer:'));
-  assert.equal(source.match(/actions\/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a/gu)?.length, 1);
-  assert.equal(source.match(/actions\/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c/gu)?.length, 1);
+  assert.equal(source.match(/actions\/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9/gu)?.length, 1);
+  assert.equal(source.match(/actions\/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333/gu)?.length, 1);
   assert.match(source, /EKY_V25_ARTIFACT_NAME: eky-v25-phase-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}/u);
   assert.equal(source.match(/name: \$\{\{ env\.EKY_V25_ARTIFACT_NAME \}\}/gu)?.length, 1);
   assert.match(consumer, /artifact-ids: \$\{\{ needs\.legacy_artifact_producer\.outputs\.artifact_id \}\}/u);

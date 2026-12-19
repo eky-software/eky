@@ -484,7 +484,7 @@ test('synthetic evidence proof uses pinned tools and required encrypted-only pub
   assert.deepEqual([...job.matchAll(/uses: ([^\s]+)/g)].map(([, action]) => action), [
     'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
     'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce',
-    'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a',
+    'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9',
     './.github/actions/collect-ci-failure-evidence',
   ]);
   assert.match(step('Set up pinned Node.js'), /node-version-file: eky_software\/\.node-version/);
