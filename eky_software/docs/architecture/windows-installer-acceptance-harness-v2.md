@@ -2382,7 +2382,7 @@ verifier tarkistaa ennen semanttista cleanupia:
 - source- ja target-artifactien tavut ovat edelleen muuttumattomat.
 
 Legacy-tarkistuksessa ensimmäisen rekisterin on oltava v1 myös
-kohdeversioissa 0.3.1, 0.3.2, 0.4.0, 0.4.1, 0.4.2, 0.4.3 ja 0.4.4.
+kohdeversioissa 0.3.1, 0.3.2, 0.4.0, 0.4.1, 0.4.2, 0.4.3, 0.4.4 ja 0.4.5.
 Ainoa sallittu tavumuutos kahden käynnistyksen välillä on hyväksytyn
 buildin v1 → v2 -muunnos.
 Lukija johtaa odotetun v2-tiivisteen ensimmäisen rekisterin samoista
