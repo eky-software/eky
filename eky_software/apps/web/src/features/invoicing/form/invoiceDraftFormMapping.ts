@@ -27,10 +27,14 @@ export function parsePercentageBasisPoints(value: string): number | null {
   return parseScaledDecimal(value, 2);
 }
 
-export function parseOptionalPercentageBasisPoints(
+export function parseOptionalLatePaymentInterest(
   value: string,
 ): number | undefined | null {
-  return value.trim() === '' ? undefined : parsePercentageBasisPoints(value);
+  if (value.trim() === '') {
+    return undefined;
+  }
+  const basisPoints = parsePercentageBasisPoints(value);
+  return basisPoints !== null && basisPoints <= 10_000 ? basisPoints : null;
 }
 
 export function toInvoiceDraftInput(
@@ -41,7 +45,7 @@ export function toInvoiceDraftInput(
     form.reminderPeriodDays,
   );
   const latePaymentInterestBasisPoints =
-    parseOptionalPercentageBasisPoints(form.latePaymentInterestPercent);
+    parseOptionalLatePaymentInterest(form.latePaymentInterestPercent);
 
   if (
     paymentTermDays === null ||

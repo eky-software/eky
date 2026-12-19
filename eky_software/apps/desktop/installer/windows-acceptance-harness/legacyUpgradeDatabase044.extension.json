@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "migrations": [
+    {
+      "fileName": "044_limit_new_late_payment_interest.sql",
+      "sourceSha256": "43d210c7915da77a3c7ccd3af96d9fac66072a5a4da14091fec6433be41f0b4f",
+      "chainSha256": "b540be48c71dfceb24b9076e5b3a1778db19de1ecb366701836baacfe2f5daf4"
+    }
+  ],
+  "addedSchema": [
+    {
+      "type": "trigger",
+      "name": "invoice_drafts_limit_interest_insert",
+      "table": "invoice_drafts",
+      "sqlSha256": "cb3f9d7a54063b0a0187f1e7d25845461fbc46111da18cfe812ad7aef65d665b",
+      "columns": null
+    },
+    {
+      "type": "trigger",
+      "name": "invoice_drafts_limit_interest_update",
+      "table": "invoice_drafts",
+      "sqlSha256": "bac232f0aa21fd3cbbb13a673b44442fe92beb320a19cb8624a78e8c6e32fcc7",
+      "columns": null
+    },
+    {
+      "type": "trigger",
+      "name": "invoice_payment_settings_limit_interest_insert",
+      "table": "invoice_payment_settings",
+      "sqlSha256": "e7f02779aad694df5ee7ab2f5c06db00477a44d11425653311d2946c43fe24c0",
+      "columns": null
+    },
+    {
+      "type": "trigger",
+      "name": "invoice_payment_settings_limit_interest_update",
+      "table": "invoice_payment_settings",
+      "sqlSha256": "530fee96de06558a7bf99fd7f9318e57d6f3f1c9f392fa02fc390b8a571b8252",
+      "columns": null
+    }
+  ]
+}

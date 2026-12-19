@@ -23,6 +23,65 @@ describe('SqliteSentInvoiceGroupReader', () => {
     database.close();
   });
 
+  it('selects visible or hidden roots before counting and paging with credits intact', async () => {
+    insertSentRoot(database, 'invoice-2', 'draft-2', '20260002', '2026-06-14');
+    insertInvoiceClone(database, {
+      id: 'credit-sent',
+      sourceDraftId: 'credit-draft-sent',
+      invoiceKind: 'credit',
+      creditedInvoiceId: 'invoice-2',
+      invoiceNumber: '20260003',
+      status: 'sent',
+      totalGrossCents: 20_000,
+      invoiceDate: '2026-06-15',
+    });
+    database.exec(`
+      INSERT INTO invoice_list_hidden (company_id, invoice_id, hidden_at, hidden_by)
+      VALUES ('dev-company', 'invoice-2', '2026-06-16T12:00:00.000Z', 'local-owner')
+    `);
+
+    await expect(
+      reader.listSentInvoiceGroups(createSentInvoiceGroupQuery({ limit: 1 })),
+    ).resolves.toMatchObject({
+      totalCount: 1,
+      groups: [{ rootInvoice: { id: 'invoice-1' }, creditInvoices: [] }],
+    });
+    const hidden = createSentInvoiceGroupQuery({
+      hidden: true,
+      creditState: 'credited',
+      limit: 1,
+    });
+    await expect(reader.listSentInvoiceGroups(hidden)).resolves.toMatchObject({
+      totalCount: 1,
+      groups: [{
+        rootInvoice: { id: 'invoice-2' },
+        creditInvoices: [{ id: 'credit-sent' }],
+        creditStatus: 'full',
+        remainingCreditableGrossCents: 0,
+      }],
+    });
+    await expect(
+      reader.listSentInvoiceGroups({ ...hidden, offset: 1 }),
+    ).resolves.toEqual({ groups: [], totalCount: 1 });
+    await expect(
+      reader.listSentInvoiceGroups({ ...hidden, companyId: 'other-company' }),
+    ).resolves.toEqual({ groups: [], totalCount: 0 });
+    await expect(
+      reader.listSentInvoiceGroups({ ...hidden, paymentState: 'paid' }),
+    ).resolves.toEqual({ groups: [], totalCount: 0 });
+
+    database.exec("DELETE FROM invoice_list_hidden WHERE invoice_id = 'invoice-2'");
+    await expect(reader.listSentInvoiceGroups(hidden)).resolves.toEqual({
+      groups: [], totalCount: 0,
+    });
+    await expect(
+      reader.listSentInvoiceGroups(createSentInvoiceGroupQuery({ limit: 1 })),
+    ).resolves.toMatchObject({
+      totalCount: 2,
+      groups: [{ rootInvoice: { id: 'invoice-2' }, creditStatus: 'full' }],
+    });
+  });
+
   it('supports all, uncredited and credited root filters with matching counts', async () => {
     insertSentRoot(database, 'invoice-2', 'draft-2', '20260002', '2026-06-14');
     insertInvoiceClone(database, {

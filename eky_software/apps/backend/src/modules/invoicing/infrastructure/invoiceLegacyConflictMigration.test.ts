@@ -1,5 +1,6 @@
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 
+import { runMigrations } from '../../../database/migration/runMigrations.js';
 import type { DatabaseConnection } from '../../../database/connection/createDatabaseConnection.js';
 import {
   failMigrationHistoryWrite, migrate, migrationName, removeDirectories, type Row,
@@ -169,6 +170,7 @@ describe('legacy conflict poststates through production migration 038 -> 039 (no
 
   it('allows repeated intact sent events for the same non-null source to publish and reserve without rewriting history', async () => {
     const f = await createLegacyPdfReadFixture('repeated');
+    await runMigrations(f.database);
     setInvoiceStatus(f.database, f.scope, 'sent');
     const reader = new SqliteInvoiceLegacyResendReader(f.database);
     const documents = await reader.findDocuments(f.scope);
@@ -228,6 +230,7 @@ describe('legacy conflict poststates through production migration 038 -> 039 (no
   it.each(['publication', 'reservation'] as const)(
     'rolls back a failed %s for the intact legacy control without rewriting original evidence', async (operation) => {
       const f = await legacyPreservationFixture();
+      await runMigrations(f.database);
       const documents = await f.dependencies.invoiceLegacyResendReader.findDocuments(f.scope);
       if (!documents) throw new Error('Expected an intact legacy source.');
       const preserved = await createConflictPreservedCandidate(f.storage, documents.source);

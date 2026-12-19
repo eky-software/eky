@@ -343,6 +343,8 @@ export const uiText = {
       'customer.updated': 'Asiakasta päivitetty',
       'invoice.approved': 'Lasku hyväksytty',
       'invoice.cancelled': 'Lasku peruttu',
+      'invoice.listHidden': 'Lasku poistettu listalta',
+      'invoice.listRestored': 'Lasku palautettu listalle',
       'invoice.creditApproved': 'Hyvityslasku hyväksytty',
       'invoice.creditDraftCreated': 'Hyvitysluonnos luotu',
       'invoice.creditReapproved': 'Hyvityslasku hyväksytty uudelleen',
@@ -851,6 +853,15 @@ export const uiText = {
       'Käyttöjärjestelmän turvallinen salaus ei ole saatavilla. Palautuspisteitä ei luoda salaamattomana.',
     profileRecoveryPointsStatus: 'Tila',
     profileRecoveryPointsUnavailable: 'Ei käytettävissä',
+    invoiceListHeading: 'Laskulistat',
+    showHiddenSentInvoices: 'Näytä poistetut lähetetyt laskut',
+    invoiceListDescription:
+      'Valinta tallentuu heti tälle yritykselle. Laskutus-näkymän loppuun tulee erillinen lista, josta voit palauttaa laskut tavallisille listoille.',
+    invoiceListLoading: 'Ladataan laskulistan asetusta...',
+    invoiceListLoadError: 'Poistettujen laskujen näyttöasetusta ei voitu ladata.',
+    invoiceListSaveError:
+      'Asetuksen tallennusta ei voitu varmistaa. Lataa tiedot uudelleen ja tarkista valinta.',
+    invoiceListSaved: 'Laskulistan asetus tallennettu.',
     invoiceNumberingDescription:
       'Määritä, miten viralliset laskunumerot muodostetaan hyväksynnässä. Varsinainen laskunumero annetaan vasta, kun lasku hyväksytään.',
     invoiceNumberingFirstSequenceNumber: 'Ensimmäinen numero',
@@ -978,8 +989,10 @@ export const uiText = {
     invoicePaymentHeading: 'Maksuehdot ja viivästyskorko',
     invoicePaymentKicker: 'Laskutusasetukset',
     invoicePaymentLateInterest: 'Oletusviivästyskorko %',
+    invoicePaymentLegacyInterest:
+      'Tallennettu oletuskorko ylittää 100 %. Korjaa korko ennen asetusten tallentamista. Aiempien laskujen tiedot säilyvät ennallaan.',
     invoicePaymentLateInterestHelp:
-      'Anna prosentti esimerkiksi muodossa 9,50. Arvoa voidaan myöhemmin ehdottaa laskulle, mutta sitä voi muuttaa laskukohtaisesti.',
+      'Ohjelma hyväksyy arvot 0–100 % enintään kahden desimaalin tarkkuudella. Voit muuttaa oletusta laskukohtaisesti.',
     invoicePaymentLoading: 'Ladataan maksuehtoasetuksia...',
     invoicePaymentLoadError:
       'Maksuehtoasetuksia ei voitu ladata. Yritä hetken kuluttua uudelleen.',
@@ -993,7 +1006,7 @@ export const uiText = {
     invoicePaymentSettings: 'Maksuehtoasetukset',
     invoicePaymentValidation: {
       latePaymentInterestInvalid:
-        'Viivästyskoron pitää olla prosenttina, esimerkiksi 9,50.',
+        'Anna viivästyskorko väliltä 0–100 %, esimerkiksi 9,50.',
       reminderPeriodDaysInvalid:
         'Huomautusajan pitää olla kokonaisluku välillä 0-365.',
     },
@@ -1537,7 +1550,7 @@ export const uiText = {
       'täyttää valitun asiakkaan tuntihinnan kerran automaattisesti.',
     latePaymentInterest: 'Viivästyskorko %',
     latePaymentInterestHelp:
-      'Tyhjä kenttä käyttää oman yrityksen laskutusasetusten oletusta.',
+      'Ohjelma hyväksyy arvot 0–100 % enintään kahden desimaalin tarkkuudella. Tyhjä kenttä käyttää yrityksen oletusta.',
     latePaymentInterestPlaceholder: 'esim. 9,50',
     invoiceTotals: 'Laskun summat',
     invoiceTotalsLater:
@@ -1633,6 +1646,35 @@ export const uiText = {
     saveDraftSuccess: 'Laskuluonnos tallennettu.',
     savingDraftChanges: 'Tallennetaan muutoksia...',
     savingDraft: 'Tallennetaan luonnosta...',
+    hiddenSentInvoiceCount: 'Listalta poistettujen lähetettyjen laskujen määrä',
+    hiddenSentInvoices: 'Listalta poistetut',
+    hiddenSentInvoiceList: 'Poistetut lähetetyt laskut',
+    hiddenSentInvoicesEmpty: 'Listalta poistettuja lähetettyjä laskuja ei ole.',
+    hiddenSentInvoicesLoading: 'Ladataan listalta poistettuja laskuja...',
+    hiddenSentInvoiceListLoadError: 'Listalta poistettuja laskuja ei voitu ladata.',
+    hideInvoice: 'Poista listalta',
+    restoreInvoice: 'Palauta listalle',
+    restoreBeforeOpening: 'Palauta lasku listalle ennen käsittelyä.',
+    hideInvoiceTitle: (number: string) => `Poistetaanko lasku ${number} listalta?`,
+    restoreInvoiceTitle: (number: string) => `Palautetaanko lasku ${number} listalle?`,
+    hideInvoiceDescription:
+      'Lasku ja sen hyvityslaskut poistuvat laskutuksen, asiakkaan ja laskutettavan tavallisilta listoilta.',
+    restoreInvoiceDescription:
+      'Lasku ja sen hyvityslaskut palaavat laskutuksen, asiakkaan ja laskutettavan tavallisille listoille.',
+    hiddenInvoiceRecovery:
+      'Palautusta varten valitse Oma yritys -näkymässä ”Näytä poistetut lähetetyt laskut”.',
+    invoiceVisibilityPreserved:
+      'Laskunumero, PDF-tiedostot, lähetystiedot ja maksutila säilyvät ennallaan.',
+    invoiceVisibilityCredits: (numbers: string) => `Mukana olevat hyvityslaskut: ${numbers}.`,
+    invoiceVisibilityUnpaid: (amount: string) => `Huomaa, että laskulla on maksamatta ${amount}.`,
+    invoiceVisibilityConfirmation: (number: string) =>
+      `Vahvista kirjoittamalla alkuperäinen laskunumero ${number}`,
+    invoiceVisibilitySaving: 'Päivitetään laskun näkyvyyttä...',
+    invoiceVisibilityError:
+      'Muutosta ei voitu varmistaa. Tarkista laskun sijainti listoilla ennen uutta yritystä.',
+    invoiceHidden: 'Lasku poistettiin listalta.',
+    invoiceRestored: 'Lasku palautettiin listalle.',
+    invoiceVisibilityClose: 'Sulje',
     sentInvoiceCount: 'Lähetettyjen laskujen määrä',
     sentInvoiceList: 'Lähetetyt laskut',
     sentInvoices: 'Lähetetyt',
@@ -1722,7 +1764,7 @@ export const uiText = {
     validationDueDateBeforeInvoiceDate:
       'Eräpäivä ei voi olla ennen laskun päiväystä.',
     validationLatePaymentInterest:
-      'Viivästyskorko pitää antaa prosenttina, esimerkiksi 9,50.',
+      'Anna viivästyskorko väliltä 0–100 %, esimerkiksi 9,50.',
     validationDueDateRequired: 'Syötä eräpäivä.',
     validationFixedDiscountInvalid:
       'Syötä euromääräinen alennus nollana tai positiivisena arvona.',
@@ -1861,8 +1903,10 @@ export const uiText = {
       'Laskunumerointi puuttuu. Tallenna laskunumeroinnin asetukset Oma yritys -näkymässä ennen laskun hyväksymistä.',
     'Active invoice numbering settings were not found.':
       'Laskunumerointi puuttuu. Tallenna laskunumeroinnin asetukset Oma yritys -näkymässä ennen laskun hyväksymistä.',
-    'Default late payment interest must be between 0 and 100000.':
-      'Viivästyskoron pitää olla välillä 0-1000 %.',
+    'Default late payment interest must be between 0 and 10000.':
+      'Anna viivästyskorko väliltä 0–100 %, esimerkiksi 9,50.',
+    'Late payment interest must be a non-negative safe integer within the supported range.':
+      'Anna viivästyskorko väliltä 0–100 %, esimerkiksi 9,50.',
     'Default late payment interest must be a safe integer.':
       'Viivästyskorko oli virheellinen.',
     'Default reminder period days must be between 0 and 365.':

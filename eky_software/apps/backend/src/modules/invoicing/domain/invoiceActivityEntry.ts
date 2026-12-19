@@ -5,6 +5,8 @@ export type InvoiceActivityAction =
   | 'invoiceVatRates.updated'
   | 'invoice.approved'
   | 'invoice.cancelled'
+  | 'invoice.list_hidden'
+  | 'invoice.list_restored'
   | 'invoice.credit_approved'
   | 'invoice.credit_draft_created'
   | 'invoice.credit_reapproved'

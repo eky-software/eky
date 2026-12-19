@@ -18,6 +18,12 @@ describe('ApprovedInvoiceFacts', () => {
     expect(html).toContain('Invoice note');
   });
 
+  it('displays the historical rate unchanged and still omits payment terms on credits', () => {
+    expect(renderFacts({ latePaymentInterestBasisPoints: 10_001 })).toContain('100,01 %');
+    expect(renderFacts({ invoiceKind: 'credit', latePaymentInterestBasisPoints: 10_001 }))
+      .not.toContain(uiText.invoicing.latePaymentInterest);
+  });
+
   it('hides empty optional invoice fields', () => {
     const html = renderFacts({
       deliveryAddressText: '',

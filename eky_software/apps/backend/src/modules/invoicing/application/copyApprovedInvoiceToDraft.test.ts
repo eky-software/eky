@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ApprovedInvoiceView } from '../domain/approvedInvoiceView.js';
 import type { InvoiceDraft } from '../domain/invoiceDraft.js';
+import { InvoiceDraftValidationError } from '../domain/invoiceDraftValidationError.js';
 import type { ApprovedInvoiceReader } from '../ports/approvedInvoiceReader.js';
 import type { CustomerAccessReader } from '../ports/customerAccessReader.js';
 import type { InvoiceDraftRepository } from '../ports/invoiceDraftRepository.js';
@@ -62,6 +63,21 @@ class FakeInvoiceDraftRepository implements InvoiceDraftRepository {
 }
 
 describe('copyApprovedInvoiceToDraft', () => {
+  it('does not propagate an excessive historical rate to a new draft', async () => {
+    const invoiceDraftRepository = new FakeInvoiceDraftRepository();
+    await expect(
+      copyApprovedInvoiceToDraft(createInput(), {
+        approvedInvoiceReader: new FakeApprovedInvoiceReader({
+          ...createApprovedInvoiceView(),
+          latePaymentInterestBasisPoints: 10_001,
+        }),
+        customerAccessReader: new FakeCustomerAccessReader(['customer-1', 'billing-1']),
+        invoiceDraftRepository,
+      }),
+    ).rejects.toBeInstanceOf(InvoiceDraftValidationError);
+    expect(invoiceDraftRepository.savedDrafts).toEqual([]);
+  });
+
   it('copies an approved invoice snapshot into a new draft without invoice number or reference data', async () => {
     const invoice = createApprovedInvoiceView();
     const customerAccessReader = new FakeCustomerAccessReader([

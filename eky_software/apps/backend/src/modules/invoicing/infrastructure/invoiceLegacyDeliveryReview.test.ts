@@ -1,5 +1,6 @@
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 
+import { runMigrations } from '../../../database/migration/runMigrations.js';
 import { removeDirectories } from '../../../database/migration/invoiceContentRevisionMigration.fixture.js';
 import { InvoiceLegacyDeliveryReviewRequiredError } from '../domain/invoiceLegacyDeliveryReviewRequiredError.js';
 import { reservationFields } from './invoiceEmailReservation.fixture.js';
@@ -48,6 +49,7 @@ describe('transactional hold for unknown legacy approved SMTP delivery', () => {
 
   it('rechecks the hold at reservation, without invalidating a valid sent-invoice resend', async () => {
     const f = await createLegacyPublicationFixture();
+    await runMigrations(f.database);
     const publication = await f.repository.publishPreservedLegacyDocument(f);
     expect(publication.outcome).toBe('published');
     const repository = new SqliteInvoiceDeliveryEventRepository(f.database);

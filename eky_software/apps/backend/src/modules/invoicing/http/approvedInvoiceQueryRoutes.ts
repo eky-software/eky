@@ -1,3 +1,4 @@
+import { AuthorizationError } from '@eky/permissions';
 import { Hono } from 'hono';
 
 import type { BackendEnvironment } from '../../../http/runtimeTrust.js';
@@ -56,16 +57,27 @@ export function createApprovedInvoiceQueryRoutes(
 
   routes.get('/sent-invoice-groups', async (context) => {
     try {
+      if ((context.req.queries('hidden')?.length ?? 0) > 1) {
+        throw new InvoiceDraftValidationError(
+          'Sent invoice group visibility is invalid.',
+        );
+      }
+
       const actorContext = context.get('actorContext');
+      const input = parseSentInvoiceGroupListRequest(
+        actorContext.companyId,
+        context.req.query(),
+      );
       const invoiceGroupPage = await dependencies.listSentInvoiceGroups(
-        parseSentInvoiceGroupListRequest(
-          actorContext.companyId,
-          context.req.query(),
-        ),
+        input.hidden === true ? { ...input, actorContext } : input,
       );
 
       return context.json({ invoiceGroupPage });
     } catch (error) {
+      if (error instanceof AuthorizationError) {
+        return context.json({ error: 'Access denied.' }, 403);
+      }
+
       if (error instanceof InvoiceDraftValidationError) {
         return context.json({ error: error.message }, 400);
       }

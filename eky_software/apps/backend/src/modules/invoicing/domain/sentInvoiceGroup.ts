@@ -19,6 +19,7 @@ export interface SentInvoiceGroup {
 
 export interface SentInvoiceGroupQuery {
   companyId: string;
+  hidden?: boolean;
   customerId: string | null;
   billingRecipientCustomerId: string | null;
   creditState: SentInvoiceCreditStateFilter;

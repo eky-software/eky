@@ -71,7 +71,7 @@ describe('validateInvoiceDraftForm', () => {
     },
   );
 
-  it.each(['abc', '-1', '1000,01'])(
+  it.each(['abc', '-1', '100,01', '1000,01'])(
     'rejects invalid late payment interest value %s',
     (latePaymentInterestPercent) => {
       const result = validateInvoiceDraftForm({
@@ -84,6 +84,13 @@ describe('validateInvoiceDraftForm', () => {
       );
     },
   );
+
+  it.each(['0', '100,00'])('accepts inclusive late payment interest boundary %s', (value) => {
+    expect(validateInvoiceDraftForm({
+      ...createValidForm(),
+      latePaymentInterestPercent: value,
+    }).isValid).toBe(true);
+  });
 
   it('allows empty late payment interest so backend can use the default', () => {
     const result = validateInvoiceDraftForm({

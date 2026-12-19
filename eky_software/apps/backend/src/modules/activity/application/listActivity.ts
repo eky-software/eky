@@ -244,6 +244,8 @@ function mapInvoiceAction(action: InvoiceActivityAction): ActivityItemType {
     'invoiceVatRates.updated': 'invoiceVatRates.updated',
     'invoice.approved': 'invoice.approved',
     'invoice.cancelled': 'invoice.cancelled',
+    'invoice.list_hidden': 'invoice.listHidden',
+    'invoice.list_restored': 'invoice.listRestored',
     'invoice.credit_approved': 'invoice.creditApproved',
     'invoice.credit_draft_created': 'invoice.creditDraftCreated',
     'invoice.credit_reapproved': 'invoice.creditReapproved',

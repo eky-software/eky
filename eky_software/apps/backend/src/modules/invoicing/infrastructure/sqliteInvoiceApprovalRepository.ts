@@ -6,6 +6,7 @@ import type {
 } from '../../../database/schema.js';
 import { ApproveInvoiceDraftError } from '../application/approveInvoiceDraftError.js';
 import type { InvoiceTotals } from '../domain/invoiceCalculation.js';
+import { resolveLatePaymentInterestBasisPoints } from '../domain/invoiceDraftRules.js';
 import { findInvoiceIssuanceReadinessIssues } from '../domain/invoiceIssuanceReadiness.js';
 import {
   requireReverseChargeCustomerEligibility,
@@ -111,6 +112,9 @@ export class SqliteInvoiceApprovalRepository implements InvoiceApprovalRepositor
       return undefined;
     }
 
+    // Older drafts can predate the current write limit. Check before numbering
+    // or replacing any snapshot, including a reopened invoice.
+    resolveLatePaymentInterestBasisPoints(draft.late_payment_interest_basis_points);
     const lines = this.queries.getDraftLinesForApproval(
       input.companyId,
       input.draftId,

@@ -195,6 +195,20 @@ describe('formatSequenceNumber', () => {
 });
 
 describe('formatInvoiceNumber', () => {
+  it.each([
+    ['2026-12-01', 12, 4, '20270001'],
+    ['2027-03-01', 3, 6, '2028000001'],
+    ['2028-02-29', 3, 6, '2028000001'],
+    ['2028-03-01', 3, 6, '2029000001'],
+  ] as const)('uses the closing year and sequence width for %s', (date, month, width, expected) => {
+    expect(formatInvoiceNumber({
+      ...fiscalYearSequenceSettings,
+      fiscalYearStartMonth: month,
+      fiscalYearLabel: 'end',
+      sequencePadding: width,
+    }, date, 1)).toBe(expected);
+  });
+
   it('formats fiscal year sequence invoice numbers', () => {
     expect(
       formatInvoiceNumber(fiscalYearSequenceSettings, '2027-01-01', 1),

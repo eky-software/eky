@@ -2419,7 +2419,20 @@ taulun uuden määrittelyn. Ainoa lisäys 041:n skeemaan on taulun viimeinen
 sarake `fiscal_year_label`. Lukija vertaa jokaista vanhaa asetusriviä
 alkuperäiseen riviin, johon se lisää odotetuksi arvoksi tekstin `start`.
 Myös migraation 042 metadatan pitää vastata varmennettua kohdepakettia.
-Sallitut kohdeketjut ovat 038, 039, 041 ja 042.
+
+Todiste `migration038To043` sitoo 042-sopimuksen tiivisteen ja
+`legacyUpgradeDatabase043.extension.json`-tiedoston tiivisteen. Laajennus
+kiinnittää migraation 043 SQL-tavut, ketjun ja lisätyt skeemaobjektit.
+Kaikki 042-tarkistukset säilyvät. Kohdepaketin metadata kattaa myös 043:n.
+Ensimmäisen käynnistyksen jälkeen taulut `invoice_list_hidden`,
+`invoice_list_preferences` ja `invoice_list_visibility_events` ovat tyhjiä.
+
+Todiste `migration038To044` sitoo 043-sopimuksen tiivisteen ja
+`legacyUpgradeDatabase044.extension.json`-tiedoston tiivisteen. Migraation
+044 tarkat SQL-tavut ja ketju lisäävät skeemaan ainoastaan neljä
+viivästyskoron syöttöä rajaavaa triggeriä. Myös aiemmat yli 100 prosentin
+korot säilyvät sellaisinaan asetuksissa, luonnoksissa ja laskuilla.
+Sallitut kohdeketjut ovat 038, 039, 041, 042, 043 ja 044.
 
 Sopimuksen testifixture käyttää myös nykyistä migration-metadatan omistajaa
 suoraan lähteestä. Noden suora TypeScript-luku ei muuta sen `.js`-tuontia
@@ -2458,7 +2471,7 @@ Lukija ei käynnistä sovellusta, migroi, checkpointtaa tai korjaa kantaa.
 Integrity-, foreign-key- ja suljetun katalogin tarkistukset sekä ennen/jälkeen-
 inventaario ovat pakollisia. Ensimmäisen kohdekäynnistyksen ainoa semanttinen
 tavupoikkeus koskee täsmällistä `eky.sqlite`-tiedostoa ja vain todistettua
-038–039-, 038–041- tai 038–042-siirtymää. Historiallinen lähde, muu data/storage ja
+038–039-, 038–041-, 038–042-, 038–043- tai 038–044-siirtymää. Historiallinen lähde, muu data/storage ja
 PDF:t säilyvät tarkassa tavuehdossa.
 
 Runtime-buildin tunnistetiedot luetaan todellisen paketoijan tuottaman

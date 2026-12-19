@@ -40,6 +40,11 @@ Esimerkiksi joulukuussa alkavalla kaudella 1.12.2026–30.11.2027
 päättymisvuosi antaa kaikille uusille laskuille alkuosan **2027**.
 Seuraava vuosiosa vaihtuu automaattisesti 1.12.2027.
 
+Jos aloitusnumero 1 on vapaa, numeron vähimmäispituus 4 antaa ensimmäiseksi
+numeroksi **20270001**. Maaliskuussa 2027 alkavalla toisen yrityksen kaudella
+päättymisvuosi ja vähimmäispituus 6 antavat vastaavasti **2028000001**.
+Vähimmäispituus koskee juoksevaa osaa vuosiluvun jälkeen.
+
 Jos sarjaa on jo käytetty, määritä uusi sarja. Tarkista esikatselun
 päivämäärä ja paina **Laske turvallinen aloitusnumero**. Varsinaisen
 laskun vuosiosa määräytyy sen oman laskupäivän mukaan.
@@ -70,6 +75,33 @@ alkamisvuosi, tässä esimerkissä **2026**.
 Jos lähetys on epävarma, älä lähetä uudelleen pelkän virheilmoituksen vuoksi.
 Jos lähetys onnistui mutta tietojen uusintaluku epäonnistui, avaa lasku ja
 tarkista historia. Tämä ei ole sama asia kuin epäonnistunut lähetys.
+
+### Lähetetyn laskun siirtäminen pois listalta
+
+1. Valitse **Laskutus** ja etsi lasku lähetetyistä, maksetuista tai hyvitetyistä.
+2. Valitse päälaskun riviltä **Poista listalta**. Tarkista hyvityslaskut ja
+   mahdollinen maksamatta oleva määrä. Kirjoita alkuperäisen laskun numero
+   täsmälleen ja vahvista. Samat laskut poistuvat myös asiakkaan ja
+   laskutettavan tavallisilta listoilta.
+3. Jos haluat nähdä ne uudelleen, valitse **Oma yritys → Laskulistat →
+   Näytä poistetut lähetetyt laskut**. Valinta tallentuu heti ja koskee vain
+   nykyistä yritystä. Avaa **Laskutus** ja vieritä loppuun.
+4. Valitse **Poistetut lähetetyt laskut → Palauta listalle** ja vahvista
+   päälaskun numerolla. Koko ryhmä palaa maksutilan ja hyvitysten mukaiselle
+   listalle. Asetuksen poistaminen käytöstä piilottaa vain ylimääräisen listan.
+
+**Maksamaton lasku jää maksamattomaksi.** Listalta poistaminen säilyttää
+laskunumeron varattuna, PDF:t, hyvitykset ja toimitushistorian. Sitä ei voi
+käyttää hyvityksenä. Selvitä keskeneräinen hyvitys tai epävarma lähetys ennen
+piilotusta. Palauta lasku listalle ennen jatkokäsittelyä.
+
+### Viivästyskorko
+
+Yrityksen oletus ja laskukohtainen syöttö hyväksyvät 0–100 % enintään kahden
+desimaalin tarkkuudella. Esimerkiksi **9,50** tarkoittaa 9,5 prosenttia.
+Tarkista laskulle sopiva korko itse. Eky ei päivitä korkoa automaattisesti
+vuoden tai tilikauden vaihtuessa. Yli 100 % vanha arvo näkyy alkuperäisenä,
+ja se pitää korjata ennen uutta tallennusta. Aiemmat laskut säilyvät.
 
 ## Varmuuskopio ja palautus
 

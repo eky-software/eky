@@ -67,6 +67,10 @@ Manuaalisesta laskun maksumerkinnästä ja sen poistamisesta projektio näyttä�
 vain laskunumeron, tapahtuma-ajan ja turvallisen toiminnon. Maksupäivää,
 euromäärää, maksulähdettä, actor-tunnistetta, pankkitietoa tai asiakastietoa ei
 palauteta Activityyn.
+Laskuryhmän listalta poistaminen ja palautus näyttävät päälaskun numeron,
+ajan ja toimenpiteen. Invoicing säilyttää tapahtumat. Käyttäjätunniste ja
+hyvityslaskujen tiedot jäävät tämän projektion ulkopuolelle.
+
 Company Settingsin projektio yhdistää yrityksen master data -muutokset ja
 sähköpostisalaisuuden valmiit lifecycle-tapahtumat. Salaisuutta, sen pituutta,
 hashia, viitettä tai failure detail -tietoa ei palauteta Activityyn.

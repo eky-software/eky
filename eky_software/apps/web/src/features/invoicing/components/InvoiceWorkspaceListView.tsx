@@ -5,9 +5,12 @@ import type {
 
 import { ApprovedInvoiceListSection } from './ApprovedInvoiceListSection.js';
 import { InvoiceDraftList } from './InvoiceDraftList.js';
+import { InvoiceListVisibilityDialog } from './InvoiceListVisibilityDialog.js';
 import styles from './InvoicingPage.module.css';
 import type { ApprovedInvoicePageState } from '../hooks/useApprovedInvoicePage.js';
+import type { ApprovedInvoiceListState } from '../hooks/useApprovedInvoices.js';
 import { uiText } from '../../../i18n/fi.js';
+import { LoadingStatus, MessageBanner } from '../../../shared/ui/index.js';
 
 interface InvoiceWorkspaceListViewProps {
   approvedInvoicePageState: ApprovedInvoicePageState;
@@ -19,6 +22,9 @@ interface InvoiceWorkspaceListViewProps {
   deletingDraftId: string | null;
   drafts: InvoiceDraftSummary[];
   draftErrorMessage: string | null;
+  hiddenInvoicePageState: ApprovedInvoiceListState['hidden'];
+  hiddenPreference: ApprovedInvoiceListState['hiddenPreference'];
+  visibility: ApprovedInvoiceListState['visibility'];
   isCustomerListLoading: boolean;
   isDraftListLoading: boolean;
   paidInvoicePageState: ApprovedInvoicePageState;
@@ -42,6 +48,9 @@ export function InvoiceWorkspaceListView({
   deletingDraftId,
   drafts,
   draftErrorMessage,
+  hiddenInvoicePageState,
+  hiddenPreference,
+  visibility,
   isCustomerListLoading,
   isDraftListLoading,
   paidInvoicePageState,
@@ -54,6 +63,7 @@ export function InvoiceWorkspaceListView({
   onOpenDraft,
   onRequestDeleteDraft,
 }: InvoiceWorkspaceListViewProps): React.JSX.Element {
+  const hideAction = { hidden: true, request: visibility.request };
   return (
     <div className={styles.listStack}>
       <section className={`panel ${styles.draftListPanel}`}>
@@ -116,6 +126,7 @@ export function InvoiceWorkspaceListView({
         listLabel={uiText.invoicing.sentInvoiceList}
         loadingMessage={uiText.invoicing.sentInvoicesLoading}
         pageState={sentInvoicePageState}
+        visibilityAction={hideAction}
         title={uiText.invoicing.sentInvoiceList}
         onOpenApprovedInvoice={onOpenApprovedInvoice}
       />
@@ -127,6 +138,7 @@ export function InvoiceWorkspaceListView({
         listLabel={uiText.invoicing.paidInvoiceList}
         loadingMessage={uiText.invoicing.paidInvoicesLoading}
         pageState={paidInvoicePageState}
+        visibilityAction={hideAction}
         title={uiText.invoicing.paidInvoiceList}
         onOpenApprovedInvoice={onOpenApprovedInvoice}
       />
@@ -138,6 +150,7 @@ export function InvoiceWorkspaceListView({
         listLabel={uiText.invoicing.creditedInvoiceList}
         loadingMessage={uiText.invoicing.creditedInvoicesLoading}
         pageState={creditedInvoicePageState}
+        visibilityAction={hideAction}
         title={uiText.invoicing.creditedInvoiceList}
         onOpenApprovedInvoice={onOpenApprovedInvoice}
       />
@@ -152,6 +165,36 @@ export function InvoiceWorkspaceListView({
         title={uiText.invoicing.cancelledInvoiceList}
         onOpenApprovedInvoice={onOpenApprovedInvoice}
       />
+
+      {hiddenPreference.status === 'loading' ? (
+        <LoadingStatus>{uiText.companySettings.invoiceListLoading}</LoadingStatus>
+      ) : hiddenPreference.status === 'loadFailed' ? (
+        <div>
+          <MessageBanner variant="error">{uiText.companySettings.invoiceListLoadError}</MessageBanner>
+          <button className="ghost-button" onClick={hiddenPreference.reload} type="button">
+            {uiText.companySettings.reload}
+          </button>
+        </div>
+      ) : hiddenInvoicePageState !== null ? (
+        <ApprovedInvoiceListSection
+          countLabel={uiText.invoicing.hiddenSentInvoiceCount}
+          emptyMessage={uiText.invoicing.hiddenSentInvoicesEmpty}
+          kicker={uiText.invoicing.hiddenSentInvoices}
+          listLabel={uiText.invoicing.hiddenSentInvoiceList}
+          loadingMessage={uiText.invoicing.hiddenSentInvoicesLoading}
+          pageState={hiddenInvoicePageState}
+          title={uiText.invoicing.hiddenSentInvoiceList}
+          visibilityAction={{ hidden: false, request: visibility.request }}
+          onOpenApprovedInvoice={onOpenApprovedInvoice}
+        />
+      ) : null}
+      {visibility.change !== null ? (
+        <InvoiceListVisibilityDialog
+          change={visibility.change}
+          close={visibility.close}
+          confirm={visibility.confirm}
+        />
+      ) : null}
     </div>
   );
 }

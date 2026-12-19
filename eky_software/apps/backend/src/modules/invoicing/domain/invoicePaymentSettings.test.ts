@@ -6,10 +6,10 @@ import {
 import { InvoicePaymentSettingsError } from './invoicePaymentSettingsError.js';
 
 describe('invoice payment settings domain rules', () => {
-  it('accepts late payment interest and reminder defaults', () => {
+  it.each([0, 950, 10_000])('accepts a rate of %i basis points', (rate) => {
     expect(() =>
       validateInvoicePaymentSettings({
-        defaultLatePaymentInterestBasisPoints: 950,
+        defaultLatePaymentInterestBasisPoints: rate,
         defaultReminderPeriodDays: 8,
       }),
     ).not.toThrow();
@@ -39,10 +39,10 @@ describe('invoice payment settings domain rules', () => {
     ).toThrow(InvoicePaymentSettingsError);
   });
 
-  it('rejects values outside the MVP bounds', () => {
+  it('rejects values above 100 percent or 365 days', () => {
     expect(() =>
       validateInvoicePaymentSettings({
-        defaultLatePaymentInterestBasisPoints: 100001,
+        defaultLatePaymentInterestBasisPoints: 10_001,
         defaultReminderPeriodDays: 8,
       }),
     ).toThrow(InvoicePaymentSettingsError);

@@ -146,6 +146,45 @@ describe('SqliteApprovedInvoiceReader', () => {
     });
   });
 
+  it('omits a hidden sent group only from sent summaries, keeping detail readable', async () => {
+    markInvoiceSent(database, 'invoice-1');
+    database.exec(`
+      INSERT INTO invoice_list_hidden (company_id, invoice_id, hidden_at, hidden_by)
+      VALUES ('dev-company', 'invoice-1', '2026-06-14T12:00:00.000Z', 'local-owner')
+    `);
+    for (const [status, invoiceNumber] of [
+      ['sent', '20260002'],
+      ['approved', '20260003'],
+      ['cancelled', '20260004'],
+    ] as const) {
+      insertInvoiceClone(database, {
+        id: `credit-${status}`,
+        sourceDraftId: `credit-draft-${status}`,
+        invoiceKind: 'credit',
+        creditedInvoiceId: 'invoice-1',
+        invoiceNumber,
+        status,
+        totalGrossCents: 5_000,
+        invoiceDate: '2026-06-15',
+      });
+    }
+
+    await expect(
+      reader.listApprovedInvoiceSummaries(createApprovedInvoiceListQuery({ status: 'sent' })),
+    ).resolves.toEqual({ invoices: [], totalCount: 0 });
+    for (const status of ['approved', 'cancelled'] as const) {
+      await expect(
+        reader.listApprovedInvoiceSummaries(createApprovedInvoiceListQuery({ status })),
+      ).resolves.toMatchObject({ invoices: [{ id: `credit-${status}` }], totalCount: 1 });
+    }
+    await expect(
+      reader.getApprovedInvoiceById('dev-company', 'invoice-1'),
+    ).resolves.toMatchObject({ status: 'sent', invoiceNumber: '20260001' });
+    await expect(
+      reader.getApprovedInvoiceById('dev-company', 'credit-sent'),
+    ).resolves.toMatchObject({ status: 'sent', creditedInvoiceNumber: '20260001' });
+  });
+
   it('returns the credited standard invoice identity for a credit invoice', async () => {
     markInvoiceSent(database, 'invoice-1');
     insertInvoiceClone(database, {

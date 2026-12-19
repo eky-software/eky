@@ -121,6 +121,22 @@ describe('loadApprovedInvoicePage', () => {
     });
   });
 
+  it('requests hidden groups on their own page including all credit and payment states', async () => {
+    const client = {
+      listApprovedInvoices: vi.fn(),
+      listSentInvoiceGroups: vi.fn().mockResolvedValue({
+        groups: [], page: 2, pageSize: 5, totalCount: 5, totalPages: 1,
+      }),
+    };
+    const controls = { ...createDefaultApprovedInvoiceListControls(), page: 2, pageSize: 5 as const };
+    await loadSentInvoiceGroupPage(client, controls, 12, 'all', 'all', true);
+    expect(client.listSentInvoiceGroups).toHaveBeenCalledExactlyOnceWith({
+      creditState: 'all', hidden: true, paymentState: 'all', page: 2, pageSize: 5, sort: 'invoiceDateDesc',
+    });
+    expect(getApprovedInvoiceListErrorMessage(new Error('private'), 'sent', 'all', 'all', true))
+      .toEqual(uiText.invoicing.hiddenSentInvoiceListLoadError);
+  });
+
   it('loads paid invoices with an explicit payment-state filter', async () => {
     const rootInvoice = createApprovedInvoiceSummary({
       paidAmountCents: 12_550,

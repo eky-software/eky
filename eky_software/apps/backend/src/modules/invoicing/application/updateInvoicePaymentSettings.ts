@@ -3,6 +3,7 @@ import { requirePermission } from '@eky/permissions';
 
 import {
   validateInvoicePaymentSettings,
+  validateStoredInvoicePaymentSettings,
   type InvoicePaymentSettings,
   type StoredInvoicePaymentSettings,
 } from '../domain/invoicePaymentSettings.js';
@@ -73,7 +74,7 @@ export async function updateInvoicePaymentSettings(
   const currentSettings = await invoicePaymentSettingsRepository.getSettings(companyId);
 
   if (currentSettings !== undefined) {
-    validateInvoicePaymentSettings(currentSettings);
+    validateStoredInvoicePaymentSettings(currentSettings);
   }
 
   const savedSettings = await invoicePaymentSettingsRepository.saveSettings(

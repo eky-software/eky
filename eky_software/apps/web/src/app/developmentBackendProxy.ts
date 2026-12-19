@@ -7,6 +7,7 @@ export const developmentBackendProxyPaths = [
   '/invoices',
   '/invoice-numbering-settings',
   '/invoice-numbering-series',
+  '/invoice-list-preferences',
   '/invoice-payment-settings',
   '/invoice-vat-rates',
   '/sent-invoice-groups',

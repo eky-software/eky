@@ -1,6 +1,8 @@
 import type { EkyApiClient } from '@eky/api-client';
 import { useCallback, useEffect, useState } from 'react';
 
+import { useInvoiceListPreferences } from '../../../shared/invoicePreferences/useInvoiceListPreferences.js';
+import { useInvoiceListVisibility, type InvoiceListVisibility } from './useInvoiceListVisibility.js';
 import {
   useApprovedInvoicePage,
   type ApprovedInvoicePageState,
@@ -8,6 +10,9 @@ import {
 
 type ApprovedInvoiceListClient = Pick<
   EkyApiClient,
+  | 'getInvoiceListPreferences'
+  | 'updateInvoiceListPreferences'
+  | 'setInvoiceListVisibility'
   | 'getInvoiceNumberingSettings'
   | 'getInvoiceNumberingSeriesOverview'
   | 'listApprovedInvoices'
@@ -18,6 +23,9 @@ export interface ApprovedInvoiceListState {
   approved: ApprovedInvoicePageState;
   cancelled: ApprovedInvoicePageState;
   credited: ApprovedInvoicePageState;
+  hidden: ApprovedInvoicePageState | null;
+  hiddenPreference: Pick<ReturnType<typeof useInvoiceListPreferences>, 'status' | 'reload'>;
+  visibility: InvoiceListVisibility;
   paid: ApprovedInvoicePageState;
   sent: ApprovedInvoicePageState;
   refreshApprovedInvoices(): Promise<void>;
@@ -93,26 +101,39 @@ export function useApprovedInvoices(
     'cancelled',
     fiscalYearStartMonth,
   );
+  const hiddenPreference = useInvoiceListPreferences(apiClient);
+  const hidden = useApprovedInvoicePage(
+    apiClient,
+    'sent',
+    fiscalYearStartMonth,
+    'all',
+    'all',
+    hiddenPreference.showHidden ? 'hidden' : 'disabled',
+  );
+  const refreshSent = useCallback(async () => {
+    await Promise.all([sent.refresh(), paid.refresh(), credited.refresh(), hidden.refresh()]);
+  }, [sent.refresh, paid.refresh, credited.refresh, hidden.refresh]);
+
+  const visibility = useInvoiceListVisibility(apiClient, refreshSent);
   const refreshApprovedInvoices = useCallback(async (): Promise<void> => {
     await Promise.all([
       approved.refresh(),
-      sent.refresh(),
-      paid.refresh(),
       cancelled.refresh(),
-      credited.refresh(),
+      refreshSent(),
     ]);
   }, [
     approved.refresh,
     cancelled.refresh,
-    credited.refresh,
-    paid.refresh,
-    sent.refresh,
+    refreshSent,
   ]);
 
   return {
     approved,
     cancelled,
     credited,
+    hidden: hiddenPreference.showHidden ? hidden : null,
+    hiddenPreference,
+    visibility,
     paid,
     sent,
     refreshApprovedInvoices,

@@ -479,7 +479,7 @@ it('credits an actual 001..038 -> seeded legacy -> 039 -> current source without
       .toEqual(before.revision.lines.map((line) => [line.revision_id, line.line_id]));
     expect(credit.vat).toEqual([expect.objectContaining({ vat_rate_basis_points: 2550, net_cents: 4, vat_cents: 1, gross_cents: 5 })]);
     expect(readCreditSourceState(database, source)).toEqual(before);
-    expect(database.prepare('SELECT name FROM schema_migrations ORDER BY name').all()).toHaveLength(42);
+    expect(database.prepare('SELECT name FROM schema_migrations ORDER BY name').all()).toHaveLength(44);
     expect(database.pragma('foreign_key_check')).toEqual([]);
   } finally {
     database.close();

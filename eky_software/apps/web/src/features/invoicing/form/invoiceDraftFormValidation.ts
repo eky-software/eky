@@ -1,6 +1,6 @@
 import {
   parseEuroCents,
-  parseOptionalPercentageBasisPoints,
+  parseOptionalLatePaymentInterest,
   parsePercentageBasisPoints,
   parseQuantityHundredths,
 } from './invoiceDraftFormMapping.js';
@@ -227,9 +227,7 @@ function validateLatePaymentInterest(
   value: string,
   errors: InvoiceDraftFormErrors,
 ): void {
-  const basisPoints = parseOptionalPercentageBasisPoints(value);
-
-  if (basisPoints === null || (basisPoints !== undefined && basisPoints > 100_000)) {
+  if (parseOptionalLatePaymentInterest(value) === null) {
     errors.latePaymentInterestPercent =
       uiText.invoicing.validationLatePaymentInterest;
   }

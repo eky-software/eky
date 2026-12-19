@@ -1,4 +1,5 @@
 import type { DatabaseConnection } from '../../../database/connection/createDatabaseConnection.js';
+import { isInvoiceGroupHidden } from './isInvoiceGroupHidden.js';
 import {
   type CreateCreditDraftPersistenceInput,
   type CreateCreditDraftPersistenceResult,
@@ -121,7 +122,10 @@ export class SqliteInvoiceCreditDraftRepository
       )
       .get(input.draft.companyId, input.sourceInvoiceId);
 
-    if (sourceInvoice === undefined) {
+    if (
+      sourceInvoice === undefined ||
+      isInvoiceGroupHidden(this.database, input.draft.companyId, input.sourceInvoiceId)
+    ) {
       return { outcome: 'notEligible' };
     }
 

@@ -1,4 +1,5 @@
 import type { DatabaseConnection } from '../../../database/connection/createDatabaseConnection.js';
+import { isInvoiceGroupHidden } from './isInvoiceGroupHidden.js';
 import type { InvoiceDeliveryReservation } from '../domain/invoiceDeliveryReservation.js';
 import { normalizeDeliveryBodyPreview, normalizeDeliveryCreatedBy, normalizeDeliveryEmail, normalizeDeliverySubject } from '../domain/invoiceDeliveryEventRules.js';
 import { InvoiceDeliveryConflictError } from '../domain/invoiceDeliveryConflictError.js';
@@ -27,6 +28,7 @@ export function reserveInvoiceEmailDelivery(
     const invoice = readEligibleDeliveryInvoice(database, target);
     if (invoice === undefined || hasBlockingDeliveryHistory(database, target)
       || !readDeliveryTarget(database, target)
+      || (invoice.status === 'sent' && isInvoiceGroupHidden(database, target.companyId, target.invoiceId))
       || database.prepare<[string], { id: string }>(
         'SELECT id FROM invoice_delivery_events WHERE id = ?',
       ).get(input.eventId) !== undefined) return { outcome: 'conflict' };

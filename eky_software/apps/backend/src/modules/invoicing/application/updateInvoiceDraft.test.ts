@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { calculateInvoiceLine } from '../domain/calculateInvoiceLine.js';
 import { calculateInvoiceTotals } from '../domain/calculateInvoiceTotals.js';
 import type { InvoiceDraft } from '../domain/invoiceDraft.js';
+import { InvoiceDraftValidationError } from '../domain/invoiceDraftValidationError.js';
 import type {
   StoredInvoicePaymentSettings,
 } from '../domain/invoicePaymentSettings.js';
@@ -377,6 +378,19 @@ describe('updateInvoiceDraft', () => {
       'Reverse charge cannot be used for a private customer.',
     );
     expect(dependencies.invoiceDraftRepository.updatedDraft).toBeUndefined();
+  });
+
+  it('requires an explicit correction before saving an old excessive rate', async () => {
+    const storedDraft = { ...createStoredDraft(), latePaymentInterestBasisPoints: 10_001 };
+    const dependencies = createDependencies({ storedDraft });
+    const { latePaymentInterestBasisPoints: _omitted, ...input } = createInput();
+
+    await expect(updateInvoiceDraft(input, dependencies))
+      .rejects.toBeInstanceOf(InvoiceDraftValidationError);
+    expect(dependencies.invoiceDraftRepository.updatedDraft).toBeUndefined();
+    await expect(
+      updateInvoiceDraft({ ...input, latePaymentInterestBasisPoints: 0 }, dependencies),
+    ).resolves.toMatchObject({ latePaymentInterestBasisPoints: 0 });
   });
 
   it('preserves the existing late payment interest when update input omits it', async () => {

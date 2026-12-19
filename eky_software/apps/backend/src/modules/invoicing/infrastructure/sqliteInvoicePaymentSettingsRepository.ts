@@ -28,7 +28,7 @@ function requireCompanyId(companyId: string): void {
   }
 }
 
-function validateStoredInvoicePaymentSettings(
+function validatePaymentSettingsForSave(
   settings: StoredInvoicePaymentSettings,
 ): void {
   requireCompanyId(settings.companyId);
@@ -91,7 +91,7 @@ export class SqliteInvoicePaymentSettingsRepository
     settings: StoredInvoicePaymentSettings,
     auditEvent: InvoiceSettingsAuditEvent,
   ): Promise<StoredInvoicePaymentSettings> {
-    validateStoredInvoicePaymentSettings(settings);
+    validatePaymentSettingsForSave(settings);
 
     const row = toInvoicePaymentSettingsRow(settings);
 

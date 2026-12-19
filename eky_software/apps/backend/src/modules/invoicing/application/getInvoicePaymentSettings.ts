@@ -1,5 +1,5 @@
 import {
-  validateInvoicePaymentSettings,
+  validateStoredInvoicePaymentSettings,
 } from '../domain/invoicePaymentSettings.js';
 import type {
   InvoicePaymentSettingsRepository,
@@ -32,7 +32,7 @@ export async function getInvoicePaymentSettings(
   const settings = await invoicePaymentSettingsRepository.getSettings(companyId);
 
   if (settings !== undefined) {
-    validateInvoicePaymentSettings(settings);
+    validateStoredInvoicePaymentSettings(settings);
   }
 
   return toInvoicePaymentSettingsView(settings);

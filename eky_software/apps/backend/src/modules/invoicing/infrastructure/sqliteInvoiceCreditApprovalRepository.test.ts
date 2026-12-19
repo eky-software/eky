@@ -217,6 +217,26 @@ describe('SqliteInvoiceCreditApprovalRepository', () => {
     },
   );
 
+  it('backfills and credits an old invoice without changing its historical rate', async () => {
+    database.exec(`
+      UPDATE invoices SET late_payment_interest_basis_points = 100000
+      WHERE company_id = 'company-1' AND id = 'source-invoice-1'
+    `);
+    const repository = await createCreditApprovalRepository(database);
+    await expect(repository.approveCreditDraft(createInput()))
+      .resolves.toMatchObject({ outcome: 'approved' });
+    const reader = new SqliteApprovedInvoiceReader(database);
+    await expect(reader.getApprovedInvoiceById('company-1', 'source-invoice-1'))
+      .resolves.toMatchObject({ latePaymentInterestBasisPoints: 100_000 });
+    await expect(reader.getApprovedInvoiceById('company-1', 'credit-invoice-1'))
+      .resolves.toMatchObject({ latePaymentInterestBasisPoints: 0 });
+    const revisions = new SqliteInvoiceContentRevisionReader(database);
+    await expect(revisions.getCurrentRevision({
+      companyId: 'company-1',
+      invoiceId: 'source-invoice-1',
+    })).resolves.toMatchObject({ latePaymentInterestBasisPoints: 100_000 });
+  });
+
   it('approves a credit draft with numbering, source links, and audit atomically', async () => {
     const repository = await createCreditApprovalRepository(database);
 

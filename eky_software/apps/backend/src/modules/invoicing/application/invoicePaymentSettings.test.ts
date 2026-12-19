@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type {
   StoredInvoicePaymentSettings,
 } from '../domain/invoicePaymentSettings.js';
+import { InvoicePaymentSettingsError } from '../domain/invoicePaymentSettingsError.js';
 import type { InvoiceSettingsAuditEvent } from '../domain/invoiceSettingsAuditEvent.js';
 import type {
   InvoicePaymentSettingsRepository,
@@ -78,6 +79,41 @@ function createUpdateInput(
 }
 
 describe('invoice payment settings application services', () => {
+  it('reads a historical rate unchanged and allows an explicit correction', async () => {
+    const repository = new FakeInvoicePaymentSettingsRepository([
+      createSettings({ defaultLatePaymentInterestBasisPoints: 100_000 }),
+    ]);
+
+    await expect(
+      getInvoicePaymentSettings({ companyId: 'dev-company' }, repository),
+    ).resolves.toMatchObject({ defaultLatePaymentInterestBasisPoints: 100_000 });
+    await expect(
+      updateInvoicePaymentSettings(
+        createUpdateInput({ defaultLatePaymentInterestBasisPoints: 10_001 }),
+        repository,
+      ),
+    ).rejects.toBeInstanceOf(InvoicePaymentSettingsError);
+    expect(repository.savedSettings).toEqual([]);
+    expect(repository.savedAuditEvents).toEqual([]);
+
+    await expect(
+      updateInvoicePaymentSettings(
+        createUpdateInput({ defaultLatePaymentInterestBasisPoints: 10_000 }),
+        repository,
+      ),
+    ).resolves.toMatchObject({ defaultLatePaymentInterestBasisPoints: 10_000 });
+    expect(repository.savedAuditEvents).toHaveLength(1);
+  });
+
+  it('still rejects persisted values outside the historical range', async () => {
+    const repository = new FakeInvoicePaymentSettingsRepository([
+      createSettings({ defaultLatePaymentInterestBasisPoints: 100_001 }),
+    ]);
+    await expect(
+      getInvoicePaymentSettings({ companyId: 'dev-company' }, repository),
+    ).rejects.toBeInstanceOf(InvoicePaymentSettingsError);
+  });
+
   it('returns saved payment settings', async () => {
     const repository = new FakeInvoicePaymentSettingsRepository([
       createSettings({ defaultLatePaymentInterestBasisPoints: 1050 }),

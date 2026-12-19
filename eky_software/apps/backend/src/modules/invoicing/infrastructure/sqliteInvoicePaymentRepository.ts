@@ -1,4 +1,5 @@
 import type { DatabaseConnection } from '../../../database/connection/createDatabaseConnection.js';
+import { isInvoiceGroupHidden } from './isInvoiceGroupHidden.js';
 import type {
   InvoicePaymentSource,
   InvoicePaymentState,
@@ -57,7 +58,11 @@ export class SqliteInvoicePaymentRepository
       return { outcome: 'notFound' };
     }
 
-    if (invoice.invoice_kind !== 'standard' || invoice.status !== 'sent') {
+    if (
+      invoice.invoice_kind !== 'standard' ||
+      invoice.status !== 'sent' ||
+      isInvoiceGroupHidden(this.database, input.companyId, input.invoiceId)
+    ) {
       return { outcome: 'conflict' };
     }
 
@@ -143,7 +148,11 @@ export class SqliteInvoicePaymentRepository
       return { outcome: 'notFound' };
     }
 
-    if (invoice.invoice_kind !== 'standard' || invoice.status !== 'sent') {
+    if (
+      invoice.invoice_kind !== 'standard' ||
+      invoice.status !== 'sent' ||
+      isInvoiceGroupHidden(this.database, input.companyId, input.invoiceId)
+    ) {
       return { outcome: 'conflict' };
     }
 

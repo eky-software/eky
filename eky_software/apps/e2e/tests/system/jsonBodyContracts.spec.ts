@@ -200,6 +200,22 @@ function createRequiredContracts(input: {
     },
     {
       acceptedStatuses: [404],
+      createValidBody: () => ({ hidden: true, confirmationInvoiceNumber: '20270001' }),
+      method: 'POST',
+      maximumBodySizeBytes: 2 * 1024,
+      name: 'set sent invoice visibility',
+      path: '/invoices/missing-invoice/list-visibility',
+    },
+    {
+      acceptedStatuses: [200],
+      createValidBody: () => ({ showHiddenSentInvoices: false }),
+      method: 'PUT',
+      maximumBodySizeBytes: 2 * 1024,
+      name: 'set invoice list preferences',
+      path: '/invoice-list-preferences',
+    },
+    {
+      acceptedStatuses: [404],
       createValidBody: () => ({
         cancellationReason: 'Synthetic cancellation',
         confirmationInvoiceNumber: 'E2E-MISSING',

@@ -22,6 +22,7 @@ import type {
   InvoiceDraft,
   InvoiceDraftLine,
 } from '../domain/invoiceDraft.js';
+import { InvoiceDraftValidationError } from '../domain/invoiceDraftValidationError.js';
 import type {
   InvoiceLineDiscount,
   PriceInputMode,
@@ -1099,6 +1100,41 @@ describe('SqliteInvoiceApprovalRepository', () => {
     expect(getInvoice(database, 'invoice-1')).toBeUndefined();
     expect(getSequence(database)).toBeUndefined();
     expect(getAuditEvents(database)).toEqual([]);
+  });
+
+  it('rejects an old excessive rate before numbering or reapproving an invoice', async () => {
+    const repository = new SqliteInvoiceApprovalRepository(database);
+    await saveDraft(database, createDraft());
+    // This fixture represents the schema before the tighter limit.
+    const setRate = database.prepare(
+      "UPDATE invoice_drafts SET late_payment_interest_basis_points = ? WHERE id = 'draft-1'",
+    );
+    setRate.run(10_001);
+    await expect(repository.approveDraft(createApprovalInput()))
+      .rejects.toBeInstanceOf(InvoiceDraftValidationError);
+    expect(getSequence(database)).toBeUndefined();
+    expect(getInvoice(database, 'invoice-1')).toBeUndefined();
+    expect(getAuditEvents(database)).toEqual([]);
+
+    setRate.run(10_000);
+    await repository.approveDraft(createApprovalInput());
+    expect(getInvoice(database, 'invoice-1')?.late_payment_interest_basis_points).toBe(10_000);
+    await repository.reopenApprovedInvoiceForEditing({
+      actorUserId: 'user-1',
+      auditEventId: 'audit-reopen-1',
+      companyId: 'dev-company',
+      invoiceId: 'invoice-1',
+      reopenedAt: '2027-01-15T13:00:00.000Z',
+    });
+    const before = getInvoice(database, 'invoice-1');
+    const sequence = getSequence(database);
+    const audit = getAuditEvents(database);
+    setRate.run(10_001);
+    await expect(repository.approveDraft(createApprovalInput({ auditEventId: 'audit-2' })))
+      .rejects.toBeInstanceOf(InvoiceDraftValidationError);
+    expect(getInvoice(database, 'invoice-1')).toEqual(before);
+    expect(getSequence(database)).toEqual(sequence);
+    expect(getAuditEvents(database)).toEqual(audit);
   });
 
   it('does not approve a draft outside the company scope', async () => {

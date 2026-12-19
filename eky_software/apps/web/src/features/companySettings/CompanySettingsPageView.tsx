@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CompanySettingsForm } from './CompanySettingsForm.js';
 import { CompanyEmailSecretPanel } from './CompanyEmailSecretPanel.js';
 import { CompanyOperationsPanel } from './CompanyOperationsPanel.js';
+import { InvoiceListPreferencesPanel } from './InvoiceListPreferencesPanel.js';
 import { InvoiceNumberingSettingsPanel } from './InvoiceNumberingSettingsPanel.js';
 import { InvoicePaymentSettingsPanel } from './InvoicePaymentSettingsPanel.js';
 import { InvoiceVatRatesPanel } from './InvoiceVatRatesPanel.js';
@@ -32,6 +33,7 @@ type CompanySettingsPageClient = Pick<
   | 'activateInvoiceNumberingSeries'
   | 'getCompanyEmailSecretStatus'
   | 'getCompanySettings'
+  | 'getInvoiceListPreferences'
   | 'getInvoiceNumberingSeriesOverview'
   | 'getInvoiceNumberingSettings'
   | 'getInvoicePaymentSettings'
@@ -40,6 +42,7 @@ type CompanySettingsPageClient = Pick<
   | 'previewInvoiceNumberingSeriesActivation'
   | 'setCompanyEmailSecret'
   | 'updateCompanySettings'
+  | 'updateInvoiceListPreferences'
   | 'updateInvoiceNumberingSettings'
   | 'updateInvoicePaymentSettings'
   | 'updateInvoiceVatRates'
@@ -263,6 +266,7 @@ export function CompanySettingsPage({
         <InvoiceVatRatesPanel apiClient={apiClient} />
         <InvoiceNumberingSettingsPanel apiClient={apiClient} />
         <InvoicePaymentSettingsPanel apiClient={apiClient} />
+        <InvoiceListPreferencesPanel apiClient={apiClient} />
         <InvoicePdfArchivePanel
           {...(invoicePdfArchiveCapability === undefined
             ? {}

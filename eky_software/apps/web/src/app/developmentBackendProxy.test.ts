@@ -17,6 +17,10 @@ describe('developmentBackendProxy', () => {
       changeOrigin: true,
       target: 'http://127.0.0.1:3000',
     });
+    expect(proxy['/invoice-list-preferences']).toEqual({
+      changeOrigin: true,
+      target: 'http://127.0.0.1:3000',
+    });
     expect(proxy['/sent-invoice-groups']).toEqual({
       changeOrigin: true,
       target: 'http://127.0.0.1:3000',

@@ -1,4 +1,5 @@
 import { createActorContext } from '@eky/auth';
+import { AuthorizationError } from '@eky/permissions';
 import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
 
@@ -181,6 +182,40 @@ describe('approved invoice query routes', () => {
     expect(tenantOverrideResponse.status).toBe(400);
   });
 
+  it('passes a trusted actor with the hidden group filter and maps access denial', async () => {
+    const { app, getSentGroupInput } = createTestApp({
+      sentGroupError: new AuthorizationError(),
+    });
+    const response = await app.request(
+      '/sent-invoice-groups?hidden=true&paymentState=paid&creditState=credited',
+    );
+
+    expect(response.status).toBe(403);
+    expect(getSentGroupInput()).toMatchObject({
+      companyId: 'dev-company',
+      actorContext: { actorId: 'dev-user', companyId: 'dev-company' },
+      hidden: true,
+      paymentState: 'paid',
+      creditState: 'credited',
+    });
+  });
+
+  it.each([
+    '/invoices?status=sent&hidden=true',
+    '/sent-invoice-groups?hidden=false',
+    '/sent-invoice-groups?hidden=',
+    '/sent-invoice-groups?hidden=1',
+    '/sent-invoice-groups?hidden=TRUE',
+    '/sent-invoice-groups?hidden=true&hidden=true',
+    '/sent-invoice-groups?hidden=true&hidden=false',
+    '/sent-invoice-groups?hidden=true&actorContext=other',
+  ])('rejects invalid visibility on %s before listing', async (path) => {
+    const { app, getListInput, getSentGroupInput } = createTestApp({});
+    expect((await app.request(path)).status).toBe(400);
+    expect(getListInput()).toBeUndefined();
+    expect(getSentGroupInput()).toBeUndefined();
+  });
+
   it('validates the sent invoice credit-state filter', async () => {
     const { app, getSentGroupInput } = createTestApp({});
 
@@ -310,6 +345,7 @@ function createTestApp(options: {
   invoice?: ApprovedInvoiceView;
   invoicePage?: ApprovedInvoiceListPage;
   listError?: Error;
+  sentGroupError?: Error;
 }) {
   let getInput: GetApprovedInvoiceInput | undefined;
   let creditContextInput: GetInvoiceCreditContextInput | undefined;
@@ -349,6 +385,9 @@ function createTestApp(options: {
     },
     async listSentInvoiceGroups(input) {
       sentGroupInput = input;
+      if (options.sentGroupError) {
+        throw options.sentGroupError;
+      }
       return {
         groups: [],
         page: 1,
