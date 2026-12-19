@@ -190,6 +190,10 @@ työvaiheeseen, tyhjään tilaan tai poikkeustilanteeseen, jossa se auttaa
 käyttäjää tekemään päätöksen. Näin Classic-työtila säilyy tiiviinä eikä
 päivittäinen käyttö ala muistuttaa esittelysivua.
 
+Rinnakkaisten syöttökenttien ja niiden toimintopainikkeiden tulee pysyä
+linjassa myös virhetilanteessa. Kenttäkohtainen ohje rivittyy kentän alle.
+Rivi kasvaa alaspäin ja palautuu tavalliseen korkeuteen, kun ohje poistuu.
+
 ## Desktop Ensin
 
 Eky on ensin työpöytäkäyttöön suunnattu ERP-työkalu.

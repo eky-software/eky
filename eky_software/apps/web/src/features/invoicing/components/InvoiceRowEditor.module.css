@@ -1,4 +1,5 @@
 .row {
+  --row-control-height: 38px;
   min-width: 960px;
   border-top: 1px solid var(--color-border);
   padding-block: 8px;
@@ -15,8 +16,8 @@
     44px minmax(260px, 1.8fr) 92px 92px minmax(120px, 0.7fr) 96px
     132px;
   gap: 8px;
-  min-height: 58px;
-  align-items: center;
+  padding-block: 10px;
+  align-items: start;
 }
 
 .rowWithoutVat {
@@ -33,7 +34,7 @@
 .row select {
   width: 100%;
   min-width: 0;
-  min-height: 38px;
+  min-height: var(--row-control-height);
   padding: 7px 9px;
   font-size: 0.82rem;
 }
@@ -45,15 +46,22 @@
 }
 
 .fieldError {
+  overflow-wrap: anywhere;
   color: #a10f3b;
   font-size: 0.7rem;
   font-weight: 700;
   line-height: 1.25;
 }
 
+.position,
+.actions {
+  min-height: var(--row-control-height);
+}
+
 .position {
+  display: grid;
+  place-items: center;
   color: var(--color-text-muted);
-  text-align: center;
   font-size: 0.82rem;
   font-weight: 800;
 }
@@ -111,6 +119,7 @@
 
 .discountPanel {
   display: grid;
+  align-items: start;
   grid-template-columns: minmax(160px, 210px) minmax(160px, 210px);
   gap: 10px;
   margin-top: 8px;
