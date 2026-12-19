@@ -11,6 +11,7 @@ import { createPackageFromStreams } from '@electron/asar';
 
 import { createClosedDirectoryInventory, inventoriesMatch } from './closedDirectoryInventory.mjs';
 import { createLegacyDatabaseFixture, createLegacyDatabasePackageFixture, generateLegacyDatabaseContract,
+  fixtureTargetIdentity, generateLegacyFiscalYearTarget,
   generateLegacyWorkReportsExtension, LEGACY_FIXTURE_DOCUMENT_STORAGE_PATH, TARGET_DATABASE_IDENTITY,
   WORK_REPORTS_TARGET_DATABASE_IDENTITY, writeLegacyDatabaseBuildInfoFixture } from './legacyUpgradeDatabaseEvidence.fixture.mjs';
 import { isLegacyDatabaseProof, readLegacyDatabaseContract, readLegacyDatabasePackageBinding,
@@ -22,7 +23,7 @@ async function fixture(t, options) {
   const paths = await createLegacyDatabaseFixture(root, options);
   const count = options?.targetCount ?? 39;
   const { contract, contractSha256 } = await readLegacyDatabaseTargetContract(count);
-  const identity = count === 41 ? WORK_REPORTS_TARGET_DATABASE_IDENTITY : TARGET_DATABASE_IDENTITY;
+  const identity = fixtureTargetIdentity(count);
   return { root, paths, contract, input: { ...paths, packageBinding: {
     ...identity, contractSha256, migrationCount: count,
     migrationChainSha256: contract.migrations[count - 1].chainSha256,
@@ -117,7 +118,58 @@ test('the 040/041 extension independently reproduces the exact schema additions'
   assert.notEqual(current.contractSha256, historic.contractSha256);
 });
 
-test('the current package binds the exact 038 to 041 readonly proof', async t => {
+test('the 042 extension independently reproduces the full target schema and migration chain', async () => {
+  const pinned = JSON.parse(await readFile(new URL('./legacyUpgradeDatabase042.extension.json', import.meta.url), 'utf8'));
+  const generated = generateLegacyFiscalYearTarget();
+  assert.deepEqual(generated.extension, pinned);
+  const previous = await readLegacyDatabaseTargetContract(41);
+  const current = await readLegacyDatabaseTargetContract(42);
+  assert.deepEqual(current.contract.targetSchema, generated.targetSchema);
+  assert.deepEqual(current.contract.migrations, generated.migrations);
+  assert.deepEqual(current.contract.migrations.slice(0, 41), previous.contract.migrations);
+  assert.deepEqual(current.contract.sourceSchema, previous.contract.sourceSchema);
+  assert.notEqual(current.contractSha256, previous.contractSha256);
+});
+
+test('the package binds the exact 038 to 042 proof and rejects altered SQL and unknown successors', async t => {
+  const value = await fixture(t, { targetCount: 42 });
+  const installRoot = resolve(value.root, 'package');
+  await createLegacyDatabasePackageFixture(installRoot, { targetCount: 42 });
+  const identity = { ...fixtureTargetIdentity(42), buildRevision: 'b'.repeat(40) };
+  const packageBinding = await readLegacyDatabasePackageBinding(installRoot, identity);
+  assert.deepEqual(packageBinding, value.input.packageBinding);
+  const proof = await verifyLegacyUpgradeDatabaseEvidence({ ...value.input, packageBinding });
+  assert.equal(proof.mode, 'migration038To042');
+  assert.equal(proof.targetChainSha256, value.contract.migrations[41].chainSha256);
+  assert.ok(isLegacyDatabaseProof(proof));
+  const sqlRoot = resolve(installRoot, 'resources/backend/dist/database/migrations');
+  const file = resolve(sqlRoot, value.contract.migrations[41].fileName);
+  const sql = await readFile(file);
+  const reject = () => assert.rejects(readLegacyDatabasePackageBinding(installRoot, identity),
+    { message: 'legacyDatabasePackageBindingInvalid' });
+  await writeFile(file, Buffer.concat([sql, Buffer.from('\n-- synthetic change\n')]));
+  await reject();
+  await writeFile(file, sql);
+  await writeFile(resolve(sqlRoot, '043_unknown.sql'), 'SELECT 1;');
+  await reject();
+});
+
+for (const [description, sql, code] of [
+  ['changed fiscal year label', "UPDATE invoice_numbering_settings SET fiscal_year_label = 'end' WHERE series_key = 'december'", 'legacyDatabaseOriginalContentChanged'],
+  ['changed original fiscal year month', "UPDATE invoice_numbering_settings SET fiscal_year_start_month = 2 WHERE series_key = 'december'", 'legacyDatabaseOriginalContentChanged'],
+  ['removed series', "DELETE FROM invoice_numbering_settings WHERE series_key = 'december'", 'legacyDatabaseOriginalContentChanged'],
+  ['missing series guard', 'DROP TRIGGER invoice_numbering_settings_immutable_update', 'legacyDatabaseSchemaInvalid'],
+  ['changed work report clock', 'UPDATE work_report_receipt_elapsed_clock SET observed_ms = 1', 'legacyDatabaseOriginalContentChanged'],
+  ['042 metadata from another build', "UPDATE schema_migration_metadata SET recorded_build_revision = 'cccccccccccc' WHERE migration_name LIKE '042_%'", 'legacyDatabaseLedgerInvalid'],
+]) {
+  test(`the 038 to 042 proof rejects ${description}`, async t => {
+    const value = await fixture(t, { targetCount: 42 });
+    changeDatabase(resolve(value.paths.targetDataRoot, 'eky.sqlite'), sql);
+    await assert.rejects(verifyLegacyUpgradeDatabaseEvidence(value.input), { message: code });
+  });
+}
+
+test('the package binds the exact 038 to 041 readonly proof', async t => {
   const value = await fixture(t, { targetCount: 41 });
   const installRoot = resolve(value.root, 'package');
   await createLegacyDatabasePackageFixture(installRoot, { targetCount: 41 });
@@ -130,7 +182,7 @@ test('the current package binds the exact 038 to 041 readonly proof', async t =>
   assert.ok(isLegacyDatabaseProof(proof));
 });
 
-test('the current package rejects 040-only, modified or unknown migration chains', async t => {
+test('the 041 package rejects 040-only, modified or unknown migration chains', async t => {
   const value = await fixture(t, { targetCount: 41 });
   const installRoot = resolve(value.root, 'package');
   await createLegacyDatabasePackageFixture(installRoot, { targetCount: 41 });

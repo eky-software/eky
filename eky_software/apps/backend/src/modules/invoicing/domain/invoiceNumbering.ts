@@ -5,13 +5,21 @@ export type InvoiceNumberingMode =
   | 'calendarYearSequence'
   | 'plainSequence';
 
+export type FiscalYearLabel = 'start' | 'end';
+
+export function isFiscalYearLabel(value: unknown): value is FiscalYearLabel {
+  return value === 'start' || value === 'end';
+}
+
 export interface InvoiceNumberingSettings {
   mode: InvoiceNumberingMode;
   fiscalYearStartMonth: number;
+  fiscalYearLabel?: FiscalYearLabel;
   sequencePadding: number;
   firstSequenceNumber: number;
 }
 
+export const maximumSupportedInvoiceYear = 9999;
 export const maxSequencePadding = 12;
 export const maxInvoiceNumberingIdentifierLength = 80;
 export const defaultInvoiceNumberSeriesKey = 'default';
@@ -135,6 +143,13 @@ export function validateInvoiceNumberingSettings(
     );
   }
 
+  if (
+    (settings.fiscalYearLabel !== undefined && !isFiscalYearLabel(settings.fiscalYearLabel)) ||
+    (settings.fiscalYearLabel === 'end' && settings.mode !== 'fiscalYearSequence')
+  ) {
+    throw new InvoiceNumberingError('Invalid fiscal year label for numbering mode.');
+  }
+
   requireIntegerInRange(
     settings.fiscalYearStartMonth,
     'Fiscal year start month',
@@ -177,6 +192,7 @@ export function validateInvoiceNumberSequenceScope(
 export function getFiscalYearForInvoiceDate(
   invoiceDate: string,
   fiscalYearStartMonth: number,
+  fiscalYearLabel: FiscalYearLabel = 'start',
 ): number {
   requireIntegerInRange(
     fiscalYearStartMonth,
@@ -187,7 +203,18 @@ export function getFiscalYearForInvoiceDate(
 
   const { year, month } = parseInvoiceDate(invoiceDate);
 
-  return month >= fiscalYearStartMonth ? year : year - 1;
+  if (!isFiscalYearLabel(fiscalYearLabel)) {
+    throw new InvoiceNumberingError('Invalid fiscal year label.');
+  }
+
+  const startYear = month >= fiscalYearStartMonth ? year : year - 1;
+  const labelYear = fiscalYearLabel === 'end' && fiscalYearStartMonth !== 1
+    ? startYear + 1
+    : startYear;
+  if (labelYear > maximumSupportedInvoiceYear) {
+    throw new InvoiceNumberingError('Fiscal year exceeds the four-digit year range.');
+  }
+  return labelYear;
 }
 
 export function getCalendarYearForInvoiceDate(invoiceDate: string): number {
@@ -211,6 +238,7 @@ export function resolveInvoiceNumberSequenceScope(
   return `fiscal-year:${getFiscalYearForInvoiceDate(
     invoiceDate,
     settings.fiscalYearStartMonth,
+    settings.fiscalYearLabel,
   )}`;
 }
 
@@ -253,6 +281,7 @@ export function formatInvoiceNumber(
   const fiscalYear = getFiscalYearForInvoiceDate(
     invoiceDate,
     settings.fiscalYearStartMonth,
+    settings.fiscalYearLabel,
   );
 
   return `${String(fiscalYear).padStart(4, '0')}${sequencePart}`;

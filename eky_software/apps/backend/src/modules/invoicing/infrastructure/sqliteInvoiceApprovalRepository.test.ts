@@ -1,3 +1,4 @@
+import { createActorContext } from '@eky/auth';
 import Database from 'better-sqlite3';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -11,6 +12,9 @@ import type {
   InvoiceRow,
 } from '../../../database/schema.js';
 import { ApproveInvoiceDraftError } from '../application/approveInvoiceDraftError.js';
+import { activateInvoiceNumberingSeries } from '../application/activateInvoiceNumberingSeries.js';
+import { previewInvoiceNumberingSeriesActivation } from '../application/previewInvoiceNumberingSeriesActivation.js';
+import { activateInvoiceNumberingSeriesConfirmation } from '../domain/invoiceNumberingSeries.js';
 import { calculateInvoiceLine } from '../domain/calculateInvoiceLine.js';
 import { calculateInvoiceTotals } from '../domain/calculateInvoiceTotals.js';
 import { calculateReverseChargeInvoice } from '../domain/calculateReverseChargeInvoice.js';
@@ -23,6 +27,8 @@ import type {
   PriceInputMode,
 } from '../domain/invoiceCalculation.js';
 import type { ApproveInvoiceDraftPersistenceInput } from '../ports/invoiceApprovalRepository.js';
+import { SqliteInvoiceCorrectionRepository } from './sqliteInvoiceCorrectionRepository.js';
+import { SqliteInvoiceNumberingSeriesRepository } from './sqliteInvoiceNumberingSeriesRepository.js';
 import { SqliteInvoiceDraftRepository } from './sqliteInvoiceDraftRepository.js';
 import { SqliteInvoiceApprovalRepository } from './sqliteInvoiceApprovalRepository.js';
 
@@ -66,6 +72,9 @@ const migrationNames = [
   '037_add_invoice_payment_tracking.sql',
   '038_create_invoice_numbering_series_transitions.sql',
   '039_add_invoice_content_revisions.sql',
+  '040_create_work_reports.sql',
+  '041_work_report_receipt_retention_clock.sql',
+  '042_add_invoice_fiscal_year_label.sql',
 ];
 
 const migrationSql = migrationNames.map((migrationName) =>
@@ -704,6 +713,63 @@ describe('SqliteInvoiceApprovalRepository', () => {
       });
     },
   );
+
+  it('keeps cancelled numbers reserved when switching December to the fiscal end year', async () => {
+    database.exec("UPDATE invoice_numbering_settings SET mode = 'fiscalYearSequence', " +
+      "fiscal_year_start_month = 12, sequence_padding = 5, first_sequence_number = 127");
+    const approval = new SqliteInvoiceApprovalRepository(database);
+    const repository = new SqliteInvoiceNumberingSeriesRepository(database);
+    const actorContext = createActorContext({
+      actorId: 'user-1', companyId: 'dev-company', authenticationMode: 'local',
+      permissions: ['manageInvoiceNumberingSeries'],
+    });
+    async function approve(id: string, invoiceDate: string) {
+      await saveDraft(database, createDraft({
+        id, invoiceDate, dueDate: invoiceDate, paymentTermDays: 0,
+      }, [createLine('line-' + id, 1)]));
+      return approval.approveDraft(createApprovalInput({
+        draftId: id, invoiceId: 'invoice-' + id, auditEventId: 'audit-' + id,
+        approvedAt: invoiceDate + 'T09:00:00.000Z',
+      }));
+    }
+
+    await expect(approve('old', '2026-12-01')).resolves.toMatchObject({
+      invoiceNumber: '202600127', sequenceScope: 'fiscal-year:2026',
+    });
+    await expect(new SqliteInvoiceCorrectionRepository(database).cancelApprovedInvoice({
+      actorUserId: 'user-1', auditEventId: 'cancel-old', companyId: 'dev-company',
+      invoiceId: 'invoice-old', confirmationInvoiceNumber: '202600127',
+      cancelledAt: '2026-12-01T10:00:00.000Z', cancellationReason: 'Test',
+    })).resolves.toMatchObject({ outcome: 'cancelled' });
+    const target = {
+      actorContext, mode: 'fiscalYearSequence' as const, fiscalYearStartMonth: 12,
+      fiscalYearLabel: 'end' as const, sequencePadding: 5,
+    };
+    await expect(previewInvoiceNumberingSeriesActivation({
+      ...target, previewDate: '2026-12-01',
+    }, repository)).resolves.toMatchObject({
+      minimumFirstSequenceNumber: 128, previewInvoiceNumber: '202700128',
+    });
+    const result = await activateInvoiceNumberingSeries({
+      ...target, confirmation: activateInvoiceNumberingSeriesConfirmation,
+      currentRevision: 1, firstSequenceNumber: 128, now: '2026-12-01T11:00:00.000Z',
+      reasonCode: 'accountingRequirement',
+    }, { repository, createEventId: () => 'transition', createSeriesKey: () => 'ending' });
+    expect(result.activeSeries).toMatchObject({ fiscalYearStartMonth: 12, fiscalYearLabel: 'end' });
+    expect(result.history[0]?.previousSeries).not.toHaveProperty('fiscalYearLabel');
+    await expect(approve('dec', '2026-12-02')).resolves.toMatchObject({
+      invoiceNumber: '202700128', sequenceScope: 'fiscal-year:2027', referenceNumber: '2027001284',
+    });
+    await expect(approve('jan', '2027-01-01')).resolves.toMatchObject({
+      invoiceNumber: '202700129', sequenceScope: 'fiscal-year:2027',
+    });
+    await expect(approve('next', '2027-12-01')).resolves.toMatchObject({
+      invoiceNumber: '202800128', sequenceScope: 'fiscal-year:2028',
+    });
+    expect(getInvoice(database, 'invoice-old')).toMatchObject({
+      status: 'cancelled', invoice_number: '202600127', series_key: 'default',
+    });
+  });
 
   it('uses the active numbering series for a new approval', async () => {
     insertNumberingSettings(database, {
@@ -1598,6 +1664,8 @@ describe('SqliteInvoiceApprovalRepository', () => {
       firstSequenceNumber: 100,
       seriesKey: 'series-2',
     });
+    database.exec("UPDATE invoice_numbering_settings SET mode = 'fiscalYearSequence', " +
+      "fiscal_year_start_month = 12, fiscal_year_label = 'end' WHERE series_key = 'series-2'");
     activateNumberingSeries(database, 'series-2');
 
     const updatedDraft = createDraft(

@@ -1,3 +1,4 @@
+import { readFiscalYearLabel } from './invoiceNumberingFiscalYearLabel.js';
 import type {
   ActivateInvoiceNumberingSeriesRequest,
   InvoiceNumberingSeriesActivationPreviewQuery,
@@ -10,6 +11,7 @@ export function serializeInvoiceNumberingSettingsInput(
   return {
     mode: input.mode,
     fiscalYearStartMonth: input.fiscalYearStartMonth,
+    ...readFiscalYearLabel(input.mode, input.fiscalYearLabel),
     sequencePadding: input.sequencePadding,
     firstSequenceNumber: input.firstSequenceNumber,
   };
@@ -21,6 +23,7 @@ export function serializeInvoiceNumberingSeriesActivationPreviewQuery(
   return new URLSearchParams({
     mode: query.mode,
     fiscalYearStartMonth: String(query.fiscalYearStartMonth),
+    ...readFiscalYearLabel(query.mode, query.fiscalYearLabel),
     sequencePadding: String(query.sequencePadding),
     previewDate: query.previewDate,
   }).toString();
@@ -32,11 +35,8 @@ export function serializeActivateInvoiceNumberingSeriesInput(
   const serialized: ActivateInvoiceNumberingSeriesRequest = {
     confirmation: input.confirmation,
     currentRevision: input.currentRevision,
-    firstSequenceNumber: input.firstSequenceNumber,
-    fiscalYearStartMonth: input.fiscalYearStartMonth,
-    mode: input.mode,
+    ...serializeInvoiceNumberingSettingsInput(input),
     reasonCode: input.reasonCode,
-    sequencePadding: input.sequencePadding,
   };
 
   if (input.reasonNote !== undefined) {

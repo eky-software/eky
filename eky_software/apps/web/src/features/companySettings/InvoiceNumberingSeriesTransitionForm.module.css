@@ -29,7 +29,7 @@
 }
 
 .overviewGrid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
 }
 
 .overviewGrid div,
@@ -72,6 +72,25 @@
   display: block;
   color: var(--color-text-muted);
   font-size: 0.86rem;
+}
+
+.historyDetails {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 4px 0;
+  font-size: 0.86rem;
+}
+
+.historyDetails div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.historyDetails dd {
+  margin: 0;
+  font-weight: 700;
 }
 
 .transition label {

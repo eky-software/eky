@@ -3,20 +3,23 @@ export type InvoiceNumberingSettingsMode =
   | 'fiscalYearSequence'
   | 'plainSequence';
 
-export interface InvoiceNumberingSettingsView {
-  seriesKey: string;
+export type FiscalYearLabel = 'start' | 'end';
+
+interface InvoiceNumberingFormat {
   mode: InvoiceNumberingSettingsMode;
   fiscalYearStartMonth: number;
+  fiscalYearLabel?: FiscalYearLabel;
   sequencePadding: number;
+}
+
+export interface InvoiceNumberingSettingsView extends InvoiceNumberingFormat {
+  seriesKey: string;
   firstSequenceNumber: number;
   hasUsedNumbering: boolean;
   isPersisted: boolean;
 }
 
-export interface UpdateInvoiceNumberingSettingsRequest {
-  mode: InvoiceNumberingSettingsMode;
-  fiscalYearStartMonth: number;
-  sequencePadding: number;
+export interface UpdateInvoiceNumberingSettingsRequest extends InvoiceNumberingFormat {
   firstSequenceNumber: number;
 }
 
@@ -26,10 +29,7 @@ export type InvoiceNumberingSeriesReasonCode =
   | 'organizationalChange'
   | 'other';
 
-export interface InvoiceNumberingSeriesSettingsView {
-  mode: InvoiceNumberingSettingsMode;
-  fiscalYearStartMonth: number;
-  sequencePadding: number;
+export interface InvoiceNumberingSeriesSettingsView extends InvoiceNumberingFormat {
   firstSequenceNumber: number;
   createdAt: string;
 }
@@ -48,10 +48,7 @@ export interface InvoiceNumberingSeriesOverviewView {
   revision: number;
 }
 
-export interface InvoiceNumberingSeriesActivationPreviewQuery {
-  mode: InvoiceNumberingSettingsMode;
-  fiscalYearStartMonth: number;
-  sequencePadding: number;
+export interface InvoiceNumberingSeriesActivationPreviewQuery extends InvoiceNumberingFormat {
   previewDate: string;
 }
 
@@ -63,15 +60,12 @@ export interface InvoiceNumberingSeriesActivationPreviewView {
   previewInvoiceNumber: string | null;
 }
 
-export interface ActivateInvoiceNumberingSeriesRequest {
+export interface ActivateInvoiceNumberingSeriesRequest extends InvoiceNumberingFormat {
   confirmation: string;
   currentRevision: number;
   firstSequenceNumber: number;
-  fiscalYearStartMonth: number;
-  mode: InvoiceNumberingSettingsMode;
   reasonCode: InvoiceNumberingSeriesReasonCode;
   reasonNote?: string | null;
-  sequencePadding: number;
 }
 
 export interface InvoiceNumberingSettingsApi {

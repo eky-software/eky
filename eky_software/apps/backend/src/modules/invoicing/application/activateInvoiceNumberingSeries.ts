@@ -11,6 +11,7 @@ import {
 import {
   validateInvoiceNumberSeriesKey,
   validateInvoiceNumberingSettings,
+  type FiscalYearLabel,
   type InvoiceNumberingMode,
 } from '../domain/invoiceNumbering.js';
 import type { InvoiceNumberingSeriesRepository } from '../ports/invoiceNumberingSeriesRepository.js';
@@ -26,6 +27,7 @@ export interface ActivateInvoiceNumberingSeriesInput {
   currentRevision: number;
   firstSequenceNumber: number;
   fiscalYearStartMonth: number;
+  fiscalYearLabel?: FiscalYearLabel;
   mode: InvoiceNumberingMode;
   now: string;
   reasonCode: InvoiceNumberingSeriesReasonCode;
@@ -86,12 +88,6 @@ export async function activateInvoiceNumberingSeries(
 
   validateInvoiceNumberSeriesKey(currentActiveSeriesKey);
   validateInvoiceNumberSeriesKey(nextSeriesKey);
-  validateInvoiceNumberingSettings({
-    mode: input.mode,
-    fiscalYearStartMonth: input.fiscalYearStartMonth,
-    sequencePadding: input.sequencePadding,
-    firstSequenceNumber: input.firstSequenceNumber,
-  });
 
   const activeSeries = {
     companyId,
@@ -115,12 +111,14 @@ export async function activateInvoiceNumberingSeries(
     seriesKey: nextSeriesKey,
     mode: input.mode,
     fiscalYearStartMonth: input.fiscalYearStartMonth,
+    ...(input.fiscalYearLabel === undefined ? {} : { fiscalYearLabel: input.fiscalYearLabel }),
     sequencePadding: input.sequencePadding,
     firstSequenceNumber: input.firstSequenceNumber,
     createdAt: now,
     updatedAt: now,
   };
 
+  validateInvoiceNumberingSettings(nextSettings);
   validateInvoiceNumberingActiveSeries(activeSeries);
   validateInvoiceNumberingSeriesEvent(event);
 

@@ -2410,8 +2410,16 @@ todistaa sen objektien vastaavuuden myös 041-schemassa. Kohteen ledgerin
 039-, 040- ja 041-riveillä on varmennetun kohdepaketin metadata. Uusien
 työraporttitaulujen lähtötila on tyhjä, ja 041:n elapsed clock -taulussa on
 yksinomainen alustusrivi `(1, 0)`. Todisteen `migration038To041`-muoto
-sitoo molempien sopimustiedostojen tiivisteet. Erikseen sallittuja ketjuja
-ovat 038, 039 ja 041.
+sitoo molempien sopimustiedostojen tiivisteet.
+
+Todiste `migration038To042` sitoo edellisen sopimuksen tiivisteen ja
+`legacyUpgradeDatabase042.extension.json`-tiedoston tiivisteen. Laajennus
+kiinnittää migraation 042 SQL-tavut, ketjun ja `invoice_numbering_settings`-
+taulun uuden määrittelyn. Ainoa lisäys 041:n skeemaan on taulun viimeinen
+sarake `fiscal_year_label`. Lukija vertaa jokaista vanhaa asetusriviä
+alkuperäiseen riviin, johon se lisää odotetuksi arvoksi tekstin `start`.
+Myös migraation 042 metadatan pitää vastata varmennettua kohdepakettia.
+Sallitut kohdeketjut ovat 038, 039, 041 ja 042.
 
 Sopimuksen testifixture käyttää myös nykyistä migration-metadatan omistajaa
 suoraan lähteestä. Noden suora TypeScript-luku ei muuta sen `.js`-tuontia
@@ -2450,7 +2458,7 @@ Lukija ei käynnistä sovellusta, migroi, checkpointtaa tai korjaa kantaa.
 Integrity-, foreign-key- ja suljetun katalogin tarkistukset sekä ennen/jälkeen-
 inventaario ovat pakollisia. Ensimmäisen kohdekäynnistyksen ainoa semanttinen
 tavupoikkeus koskee täsmällistä `eky.sqlite`-tiedostoa ja vain todistettua
-038–039- tai 038–041-siirtymää. Historiallinen lähde, muu data/storage ja
+038–039-, 038–041- tai 038–042-siirtymää. Historiallinen lähde, muu data/storage ja
 PDF:t säilyvät tarkassa tavuehdossa.
 
 Runtime-buildin tunnistetiedot luetaan todellisen paketoijan tuottaman

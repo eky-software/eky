@@ -242,6 +242,78 @@ describe('invoiceNumberingSettingsRoutes', () => {
     });
   });
 
+  it('keeps the end-year label when saving and reading a December fiscal year', async () => {
+    const { app, getUpdateInput } = createTestApp(
+      new FakeInvoiceNumberingSettingsRepository(),
+    );
+    const input = createValidBody({
+      mode: 'fiscalYearSequence',
+      fiscalYearStartMonth: 12,
+      fiscalYearLabel: 'end',
+    });
+
+    const saved = await putJson(app, input);
+    const loaded = await app.request('/invoice-numbering-settings');
+
+    expect(getUpdateInput()).toMatchObject(input);
+    for (const response of [saved, loaded]) {
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toMatchObject({
+        invoiceNumberingSettings: input,
+      });
+    }
+  });
+
+  it('accepts explicit start and retains the legacy response shape', async () => {
+    const { app, getUpdateInput } = createTestApp(
+      new FakeInvoiceNumberingSettingsRepository(),
+    );
+    const response = await putJson(app, createValidBody({ fiscalYearLabel: 'start' }));
+
+    expect(response.status).toBe(200);
+    expect(getUpdateInput()?.fiscalYearLabel).toBe('start');
+    expect(await response.json()).not.toHaveProperty(
+      'invoiceNumberingSettings.fiscalYearLabel',
+    );
+  });
+
+  it.each([
+    { mode: 'fiscalYearSequence', fiscalYearLabel: null },
+    { mode: 'fiscalYearSequence', fiscalYearLabel: ['end'] },
+    { mode: 'fiscalYearSequence', fiscalYearLabel: 2027 },
+    { mode: 'fiscalYearSequence', fiscalYearLabel: 'END' },
+    { mode: 'calendarYearSequence', fiscalYearLabel: 'end' },
+    { mode: 'plainSequence', fiscalYearLabel: 'end' },
+  ])('rejects invalid label or mode $mode / $fiscalYearLabel before saving', async (input) => {
+    const { app, getUpdateInput } = createTestApp(
+      new FakeInvoiceNumberingSettingsRepository(),
+    );
+    const response = await putJson(app, createValidBody(input));
+
+    expect(response.status).toBe(400);
+    expect(getUpdateInput()).toBeUndefined();
+  });
+
+  it('does not change just the year label of a used series', async () => {
+    const mode = 'fiscalYearSequence';
+    const { app } = createTestApp(
+      new FakeInvoiceNumberingSettingsRepository([
+        createSettings({ mode, fiscalYearStartMonth: 12 }),
+      ], true),
+    );
+
+    const response = await putJson(app, createValidBody({
+      mode,
+      fiscalYearStartMonth: 12,
+      fiscalYearLabel: 'end',
+    }));
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({
+      error: 'Invoice numbering settings cannot be changed after numbering has been used.',
+    });
+  });
+
   it('rejects server-owned request fields', async () => {
     const serverOwnedFields = [
       'companyId',

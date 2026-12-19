@@ -144,6 +144,7 @@ export interface InvoiceNumberingSettingsTable {
   series_key: string;
   mode: string;
   fiscal_year_start_month: number;
+  fiscal_year_label: string;
   sequence_padding: number;
   first_sequence_number: number;
   created_at: string;

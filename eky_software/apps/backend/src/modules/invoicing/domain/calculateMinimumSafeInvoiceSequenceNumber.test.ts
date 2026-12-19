@@ -14,6 +14,16 @@ const calendarTarget: InvoiceNumberingSeriesCandidate = {
 };
 
 describe('calculateMinimumSafeInvoiceSequenceNumber', () => {
+  it('checks all producible end years and keeps existing suffixes reserved', () => {
+    expect(calculateMinimumSafeInvoiceSequenceNumber({
+      existingInvoiceNumbers: ['000000999', '202600127', '202700042'],
+      target: {
+        mode: 'fiscalYearSequence', fiscalYearStartMonth: 12, fiscalYearLabel: 'end',
+        sequencePadding: 5,
+      },
+    }).minimumSafeFirstSequenceNumber).toBe(128);
+  });
+
   it.each([
     ['fiscal to calendar', calendarTarget],
     [

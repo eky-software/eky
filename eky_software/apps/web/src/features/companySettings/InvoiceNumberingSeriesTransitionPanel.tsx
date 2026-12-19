@@ -1,7 +1,9 @@
 import type { EkyApiClient } from '@eky/api-client';
 import { useEffect, useState } from 'react';
 
+import { InvoiceNumberingFiscalYearDetails } from './InvoiceNumberingFiscalYear.js';
 import { InvoiceNumberingSeriesTransitionForm } from './InvoiceNumberingSeriesTransitionForm.js';
+import { changeInvoiceNumberingField } from './invoiceNumberingSettingsFormModel.js';
 import styles from './InvoiceNumberingSeriesTransitionForm.module.css';
 import {
   createInvoiceNumberingSeriesTransitionForm,
@@ -32,8 +34,7 @@ export function InvoiceNumberingSeriesTransitionPanel({
 }): React.JSX.Element {
   const state = useInvoiceNumberingSeriesTransition(apiClient);
   const [form, setForm] = useState<TransitionForm | null>(null);
-  const [preview, setPreview] =
-    useState<Awaited<ReturnType<typeof state.preview>>>(null);
+  const preview = state.previewResult;
   const [step, setStep] = useState<'configure' | 'confirm'>('configure');
   const [validationErrors, setValidationErrors] =
     useState<InvoiceNumberingSeriesTransitionValidationErrors>({});
@@ -60,7 +61,7 @@ export function InvoiceNumberingSeriesTransitionPanel({
         getBusinessCalendarDate(new Date()),
       ),
     );
-    setPreview(null);
+    state.invalidatePreview();
     setStep('configure');
     setValidationErrors({});
   }
@@ -70,12 +71,7 @@ export function InvoiceNumberingSeriesTransitionPanel({
     value: string,
   ): void {
     setForm((current) =>
-      current
-        ? {
-            ...current,
-            [fieldName]: value,
-          }
-        : current,
+      current ? changeInvoiceNumberingField(current, fieldName, value) : current,
     );
     setValidationErrors((current) => ({
       ...current,
@@ -85,9 +81,11 @@ export function InvoiceNumberingSeriesTransitionPanel({
     if (
       fieldName === 'mode' ||
       fieldName === 'fiscalYearStartMonth' ||
+      fieldName === 'fiscalYearLabel' ||
+      fieldName === 'previewDate' ||
       fieldName === 'sequencePadding'
     ) {
-      setPreview(null);
+      state.invalidatePreview();
     }
   }
 
@@ -100,8 +98,7 @@ export function InvoiceNumberingSeriesTransitionPanel({
       toInvoiceNumberingSeriesActivationPreviewQuery(form),
     );
 
-    setPreview(result);
-    if (result?.minimumFirstSequenceNumber !== null && result !== null) {
+    if (result?.minimumFirstSequenceNumber != null) {
       setForm((current) =>
         current
           ? {
@@ -131,7 +128,13 @@ export function InvoiceNumberingSeriesTransitionPanel({
   }
 
   async function handleActivate(): Promise<void> {
-    if (!form || !state.overview) {
+    if (
+      !form ||
+      !state.overview ||
+      preview?.capacity !== 'available' ||
+      step !== 'confirm' ||
+      form.confirmation !== state.overview.activationConfirmationText
+    ) {
       return;
     }
 
@@ -146,7 +149,7 @@ export function InvoiceNumberingSeriesTransitionPanel({
           getBusinessCalendarDate(new Date()),
         ),
       );
-      setPreview(null);
+      state.invalidatePreview();
       setStep('configure');
     }
   }
@@ -181,7 +184,7 @@ export function InvoiceNumberingSeriesTransitionPanel({
       <p className="panel-description">
         {uiText.companySettings.invoiceNumberingSeriesDescription}
       </p>
-      <SeriesOverview overview={state.overview} />
+      <InvoiceNumberingSeriesOverview overview={state.overview} />
       {state.successMessage ? (
         <p className="message success-message">{state.successMessage}</p>
       ) : null}
@@ -205,7 +208,7 @@ export function InvoiceNumberingSeriesTransitionPanel({
   );
 }
 
-function SeriesOverview({
+export function InvoiceNumberingSeriesOverview({
   overview,
 }: {
   overview: NonNullable<
@@ -226,6 +229,7 @@ function SeriesOverview({
             }
           </dd>
         </div>
+        <InvoiceNumberingFiscalYearDetails series={overview.activeSeries} />
         <div>
           <dt>{uiText.companySettings.invoiceNumberingFirstSequenceNumber}</dt>
           <dd>{overview.activeSeries.firstSequenceNumber}</dd>
@@ -251,6 +255,9 @@ function SeriesOverview({
                     ]
                   }
                 </strong>
+                <dl className={styles.historyDetails}>
+                  <InvoiceNumberingFiscalYearDetails series={entry.previousSeries} />
+                </dl>
                 <span>
                   {uiText.companySettings.invoiceNumberingSeriesReplacedAt}{' '}
                   {formatTimestamp(entry.replacedAt)}

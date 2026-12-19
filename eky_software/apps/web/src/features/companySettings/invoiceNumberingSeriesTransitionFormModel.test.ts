@@ -8,6 +8,7 @@ import {
   toInvoiceNumberingSeriesActivationPreviewQuery,
   validateInvoiceNumberingSeriesTransitionForm,
 } from './invoiceNumberingSeriesTransitionFormModel.js';
+import { changeInvoiceNumberingField } from './invoiceNumberingSettingsFormModel.js';
 import { uiText } from '../../i18n/fi.js';
 
 describe('invoiceNumberingSeriesTransitionFormModel', () => {
@@ -26,6 +27,28 @@ describe('invoiceNumberingSeriesTransitionFormModel', () => {
       reasonCode: 'accountingRequirement',
       sequencePadding: '4',
     });
+  });
+
+  it('keeps the active year choice in sync across preview and activation', () => {
+    const overview = createOverview();
+    overview.activeSeries.mode = 'fiscalYearSequence';
+    overview.activeSeries.fiscalYearStartMonth = 12;
+    overview.activeSeries.fiscalYearLabel = 'end';
+    const form = createInvoiceNumberingSeriesTransitionForm(overview, '2026-12-01');
+
+    expect(form.fiscalYearLabel).toBe('end');
+    for (const label of ['start', 'end']) {
+      const edited = changeInvoiceNumberingField(form, 'fiscalYearLabel', label);
+      const expected = { fiscalYearStartMonth: 12, fiscalYearLabel: label };
+      expect(toInvoiceNumberingSeriesActivationPreviewQuery(edited)).toMatchObject(expected);
+      expect(toActivateInvoiceNumberingSeriesRequest(edited, 1)).toMatchObject(expected);
+    }
+
+    const plain = changeInvoiceNumberingField(form, 'mode', 'plainSequence');
+    expect(toInvoiceNumberingSeriesActivationPreviewQuery(plain))
+      .not.toHaveProperty('fiscalYearLabel');
+    expect(toActivateInvoiceNumberingSeriesRequest(plain, 1))
+      .not.toHaveProperty('fiscalYearLabel');
   });
 
   it('requires the backend minimum or a larger safe integer', () => {

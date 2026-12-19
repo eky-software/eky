@@ -1,4 +1,5 @@
 import { EkyApiError, isRecord } from '../../http.js';
+import { readFiscalYearLabel } from './invoiceNumberingFiscalYearLabel.js';
 import type {
   InvoiceNumberingSettingsMode,
   InvoiceNumberingSettingsView,
@@ -95,6 +96,7 @@ function parseInvoiceNumberingSettingsView(
   return {
     seriesKey: readString(value, 'seriesKey'),
     mode: parseInvoiceNumberingSettingsMode(value.mode),
+    ...readFiscalYearLabel(value.mode, value.fiscalYearLabel),
     fiscalYearStartMonth: readSafeInteger(value, 'fiscalYearStartMonth'),
     sequencePadding: readSafeInteger(value, 'sequencePadding'),
     firstSequenceNumber: readSafeInteger(value, 'firstSequenceNumber'),
@@ -169,6 +171,7 @@ function parseInvoiceNumberingSeriesSettings(
   const keys = [
     'mode',
     'fiscalYearStartMonth',
+    'fiscalYearLabel',
     'sequencePadding',
     'firstSequenceNumber',
     'createdAt',
@@ -207,6 +210,7 @@ function parseInvoiceNumberingSeriesSettings(
   return {
     settings: {
       mode: parseInvoiceNumberingSettingsMode(value.mode),
+      ...readFiscalYearLabel(value.mode, value.fiscalYearLabel),
       fiscalYearStartMonth,
       sequencePadding,
       firstSequenceNumber,

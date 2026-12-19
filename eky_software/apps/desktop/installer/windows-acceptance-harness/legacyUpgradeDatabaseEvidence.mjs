@@ -20,6 +20,14 @@ export const LEGACY_DATABASE_ERROR_CODES = Object.freeze({
 });
 const contractPath = new URL('./legacyUpgradeDatabase038To039.contract.json', import.meta.url);
 const workReportsExtensionPath = new URL('./legacyUpgradeDatabase040To041.extension.json', import.meta.url);
+const fiscalYearExtensionPath = new URL('./legacyUpgradeDatabase042.extension.json', import.meta.url);
+const NUMBERING_SETTINGS_TABLE = 'invoice_numbering_settings';
+const FISCAL_YEAR_LABEL = 'fiscal_year_label';
+const migrationProofModes = new Map([
+  [39, 'migration038To039'],
+  [41, 'migration038To041'],
+  [42, 'migration038To042'],
+]);
 const CONTRACT_MAXIMUM_BYTES = 256 * 1024;
 const WORK_REPORT_MIGRATIONS = ['040_create_work_reports.sql', '041_work_report_receipt_retention_clock.sql'];
 const WORK_REPORT_CLOCK_TABLE = 'work_report_receipt_elapsed_clock';
@@ -82,7 +90,7 @@ function validSchemaContract(value) {
 export async function readLegacyDatabaseTargetContract(migrationCount) {
   const historical = await readLegacyDatabaseContract();
   if ([38, 39].includes(migrationCount)) return historical;
-  if (migrationCount !== 41) fail('legacyDatabasePackageBindingInvalid');
+  if (![41, 42].includes(migrationCount)) fail('legacyDatabasePackageBindingInvalid');
 
   const bytes = await readFile(workReportsExtensionPath);
   const extension = parseStrictJsonObjectBytes(bytes, {
@@ -103,7 +111,7 @@ export async function readLegacyDatabaseTargetContract(migrationCount) {
   }
   const addedTables = extension.addedSchema.filter(entry => entry.type === 'table');
   if (!addedTables.some(entry => entry.name === WORK_REPORT_CLOCK_TABLE)) fail('legacyDatabasePackageBindingInvalid');
-  return {
+  const workReports = {
     contract: {
       ...historical.contract,
       migrations: [...historical.contract.migrations, ...extension.migrations],
@@ -112,12 +120,44 @@ export async function readLegacyDatabaseTargetContract(migrationCount) {
     contractSha256: hash(`${historical.contractSha256}:${hash(bytes)}`),
     addedTables,
   };
+  return migrationCount === 41 ? workReports : addFiscalYearLabel(workReports);
+}
+
+async function addFiscalYearLabel(previous) {
+  const bytes = await readFile(fiscalYearExtensionPath);
+  const extension = parseStrictJsonObjectBytes(bytes, {
+    errorCode: 'legacyDatabasePackageBindingInvalid', maximumBytes: CONTRACT_MAXIMUM_BYTES,
+  });
+  const { migration, settingsSqlSha256 } = extension;
+  const settings = previous.contract.targetSchema.find(entry =>
+    entry.type === 'table' && entry.name === NUMBERING_SETTINGS_TABLE);
+  if (!hasKeys(extension, ['schemaVersion', 'migration', 'settingsSqlSha256']) ||
+      extension.schemaVersion !== 1 || !settings ||
+      !hasKeys(migration, ['fileName', 'sourceSha256', 'chainSha256']) ||
+      migration.fileName !== '042_add_invoice_fiscal_year_label.sql' ||
+      ![migration.sourceSha256, migration.chainSha256, settingsSqlSha256].every(isSha256)) {
+    fail('legacyDatabasePackageBindingInvalid');
+  }
+  // Only this table's DDL and one appended column may differ from the 041 contract.
+  const column = { cid: settings.columns.length, name: FISCAL_YEAR_LABEL, type: 'TEXT',
+    notnull: 1, dflt_value: "'start'", pk: 0, hidden: 0 };
+  const targetSchema = previous.contract.targetSchema.map(entry => entry === settings
+    ? { ...settings, sqlSha256: settingsSqlSha256, columns: [...settings.columns, column] } : entry);
+  return {
+    contract: { ...previous.contract, migrations: [...previous.contract.migrations, migration], targetSchema },
+    contractSha256: hash(`${previous.contractSha256}:${hash(bytes)}`),
+    addedTables: previous.addedTables,
+  };
+}
+
+export function isLegacyDatabaseMigration(migrationCount) {
+  return migrationProofModes.has(migrationCount);
 }
 
 export function isLegacyDatabaseProof(value) {
   if (!value || Object.getPrototypeOf(value) !== Object.prototype ||
       Object.keys(value).sort().join(',') !== 'appVersion,buildRevision,contractSha256,mode,schemaVersion,sourceChainSha256,targetChainSha256') return false;
-  return value.schemaVersion === 1 && ['sameChain', 'migration038To039', 'migration038To041'].includes(value.mode) &&
+  return value.schemaVersion === 1 && ['sameChain', ...migrationProofModes.values()].includes(value.mode) &&
     typeof value.appVersion === 'string' && /^\d+\.\d+\.\d+$/.test(value.appVersion) &&
     typeof value.buildRevision === 'string' && /^[0-9a-f]{7,40}$/.test(value.buildRevision) &&
     [value.contractSha256, value.sourceChainSha256, value.targetChainSha256].every(isSha256);
@@ -214,7 +254,12 @@ function validateOriginalContent(source, target, contract, binding) {
     const ledgerColumn = table.name === 'schema_migrations' ? 'name' : table.name === 'schema_migration_metadata' ? 'migration_name' : null;
     const filter = ledgerColumn ? `WHERE ${quoted(ledgerColumn)} <= ?` : '';
     const parameters = ledgerColumn ? [sourceMigrations.at(-1).fileName] : [];
-    requireRows(rows(target, table.name, columns, filter, parameters), rows(source, table.name, columns),
+    const expected = rows(source, table.name, columns);
+    if (binding.migrationCount === 42 && table.name === NUMBERING_SETTINGS_TABLE) {
+      columns.push(FISCAL_YEAR_LABEL);
+      for (const row of expected) row.push(['text', 'start']);
+    }
+    requireRows(rows(target, table.name, columns, filter, parameters), expected,
       ledgerColumn ? 'legacyDatabaseLedgerInvalid' : 'legacyDatabaseOriginalContentChanged');
   }
 }
@@ -350,7 +395,7 @@ export async function verifyLegacyUpgradeDatabaseEvidence({ sourceDataRoot, sour
     if (addedTables) validateWorkReportBaseline(target, addedTables);
     validateCatalog(source, before.inventories[1], sourceStorageRoot);
     validateCatalog(target, before.inventories[3], targetStorageRoot);
-    const mode = addedTables ? 'migration038To041' : packageBinding.migrationCount === 39 ? 'migration038To039' : 'sameChain';
+    const mode = packageBinding.migrationCount === 38 ? 'sameChain' : migrationProofModes.get(packageBinding.migrationCount);
     result = Object.freeze({ schemaVersion: 1, contractSha256, mode,
       sourceChainSha256: contract.migrations[37].chainSha256, targetChainSha256: packageBinding.migrationChainSha256,
       appVersion: packageBinding.appVersion, buildRevision: packageBinding.buildRevision });

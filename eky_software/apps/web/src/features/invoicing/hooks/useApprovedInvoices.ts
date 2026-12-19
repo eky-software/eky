@@ -9,6 +9,7 @@ import {
 type ApprovedInvoiceListClient = Pick<
   EkyApiClient,
   | 'getInvoiceNumberingSettings'
+  | 'getInvoiceNumberingSeriesOverview'
   | 'listApprovedInvoices'
   | 'listSentInvoiceGroups'
 >;
@@ -22,6 +23,18 @@ export interface ApprovedInvoiceListState {
   refreshApprovedInvoices(): Promise<void>;
 }
 
+export async function loadFiscalYearStartMonth(
+  client: Pick<ApprovedInvoiceListClient, 'getInvoiceNumberingSettings' | 'getInvoiceNumberingSeriesOverview'>,
+): Promise<number> {
+  const settings = await client.getInvoiceNumberingSettings();
+  if (!settings.hasUsedNumbering) {
+    return settings.fiscalYearStartMonth;
+  }
+  // The editable settings endpoint always refers to the original default series.
+  const overview = await client.getInvoiceNumberingSeriesOverview();
+  return overview.activeSeries.fiscalYearStartMonth;
+}
+
 export function useApprovedInvoices(
   apiClient: ApprovedInvoiceListClient,
 ): ApprovedInvoiceListState {
@@ -32,11 +45,10 @@ export function useApprovedInvoices(
   useEffect(() => {
     let isCurrent = true;
 
-    void apiClient
-      .getInvoiceNumberingSettings()
-      .then((settings) => {
+    void loadFiscalYearStartMonth(apiClient)
+      .then((month) => {
         if (isCurrent) {
-          setFiscalYearStartMonth(settings.fiscalYearStartMonth);
+          setFiscalYearStartMonth(month);
         }
       })
       .catch(() => {

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { InvoiceNumberingSettingsForm } from './InvoiceNumberingSettingsForm.js';
 import { InvoiceNumberingSeriesTransitionPanel } from './InvoiceNumberingSeriesTransitionPanel.js';
 import {
+  changeInvoiceNumberingField,
   hasInvoiceNumberingSettingsValidationErrors,
   initialInvoiceNumberingSettingsForm,
   toInvoiceNumberingSettingsForm,
@@ -48,10 +49,7 @@ export function InvoiceNumberingSettingsPanel({
     fieldName: keyof InvoiceNumberingSettingsFormModel,
     value: string,
   ): void {
-    setForm((currentForm) => ({
-      ...currentForm,
-      [fieldName]: value,
-    }));
+    setForm((currentForm) => changeInvoiceNumberingField(currentForm, fieldName, value));
     setValidationErrors((currentErrors) => ({
       ...currentErrors,
       [fieldName]: undefined,

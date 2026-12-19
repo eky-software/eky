@@ -716,10 +716,12 @@ myöhemmässä hyväksyntätransaktiossa.
 
 Ensimmäisessä asetusten API-polussa käytetään vain oletussarjaa `default`.
 Jos kyseistä sarjaa on jo käytetty, tavallinen asetustallennus ei saa muuttaa
-numerointimallia, tilikauden aloituskuukautta, numeron pituutta tai ensimmäistä
-sarjanumeroa. Sama-arvoinen tallennus saa onnistua idempotentisti.
-Käytön jälkeinen hallittu numerointimuutos suunnitellaan myöhemmin erillisenä
-toimintona.
+numerointimallia, tilikauden aloituskuukautta, laskunumeron vuosivalintaa,
+numeron pituutta tai ensimmäistä sarjanumeroa. Sama-arvoinen pyyntö palauttaa
+käytetyn oletussarjan tiedot kirjoittamatta niitä uudelleen. Käytön jälkeen
+numerointia muutetaan ottamalla hallitusti käyttöön uusi sarja.
+Tilikausittaisessa mallissa valitaan kauden alkamisvuosi tai päättymisvuosi.
+Valinta koskee sekä uusia tavallisia laskuja että uusia hyvityslaskuja.
 
 Numerointisarjojen, tilikausipohjaisen numeroinnin, kalenterivuosipohjaisen numeroinnin, numerointiasetusten muuttamisen ja local/cloud-numeroinnin tarkemmat periaatteet on kuvattu dokumentissa `docs/architecture/invoice-approval-numbering-plan.md`.
 

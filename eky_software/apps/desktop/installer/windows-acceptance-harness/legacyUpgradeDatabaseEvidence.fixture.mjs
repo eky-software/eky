@@ -30,6 +30,7 @@ const { prepareMigrationHistoryForRun, recordAppliedMigrationMetadata } = metada
 export const SOURCE_DATABASE_IDENTITY = Object.freeze({ appVersion: '0.2.6', buildRevision: 'a'.repeat(12) });
 export const TARGET_DATABASE_IDENTITY = Object.freeze({ appVersion: '0.2.7', buildRevision: 'b'.repeat(12) });
 export const WORK_REPORTS_TARGET_DATABASE_IDENTITY = Object.freeze({ appVersion: '0.4.0', buildRevision: 'b'.repeat(12) });
+export const FISCAL_YEAR_TARGET_DATABASE_IDENTITY = Object.freeze({ appVersion: '0.4.4', buildRevision: 'b'.repeat(12) });
 export const LEGACY_FIXTURE_DOCUMENT_STORAGE_PATH = 'id-synthetic-company/id-invoice-one/id-document-one/approved-invoice.pdf';
 const migrationRoot = fileURLToPath(new URL('../../../backend/src/database/migrations/', import.meta.url));
 const timestamp = '2026-09-04T08:00:00.000Z';
@@ -111,14 +112,33 @@ export function generateLegacyWorkReportsExtension() {
   } finally { database.close(); }
 }
 
+export function generateLegacyFiscalYearTarget() {
+  const manifest = readMigrationManifest(migrationRoot).slice(0, 42);
+  assert.equal(manifest.length, 42);
+  const database = new DatabaseSync(':memory:');
+  try {
+    database.exec('PRAGMA foreign_keys = ON');
+    applyLegacyFixtureMigrations(database, manifest, FISCAL_YEAR_TARGET_DATABASE_IDENTITY);
+    const targetSchema = snapshotLegacyDatabaseSchema(database);
+    const settings = targetSchema.find(entry => entry.type === 'table' && entry.name === 'invoice_numbering_settings');
+    const migrations = migrationIdentities(manifest);
+    return {
+      extension: { schemaVersion: 1, migration: migrations.at(-1), settingsSqlSha256: settings.sqlSha256 },
+      migrations,
+      targetSchema,
+    };
+  } finally { database.close(); }
+}
+
 async function fixtureTargetManifest(targetCount) {
   const historical = await readVerifiedLegacyFixtureMigrationPrefix();
-  if (targetCount === 41) return readMigrationManifest(migrationRoot).slice(0, targetCount);
+  if ([41, 42].includes(targetCount)) return readMigrationManifest(migrationRoot).slice(0, targetCount);
   assert.ok([38, 39].includes(targetCount));
   return historical.slice(0, targetCount);
 }
 
-function fixtureTargetIdentity(targetCount) {
+export function fixtureTargetIdentity(targetCount) {
+  if (targetCount === 42) return FISCAL_YEAR_TARGET_DATABASE_IDENTITY;
   return targetCount === 41 ? WORK_REPORTS_TARGET_DATABASE_IDENTITY : TARGET_DATABASE_IDENTITY;
 }
 
@@ -205,6 +225,16 @@ export async function createLegacyDatabaseFixture(root, { longPath = false, targ
     database.exec('PRAGMA foreign_keys = ON');
     applyLegacyFixtureMigrations(database, manifest.slice(0, 38), SOURCE_DATABASE_IDENTITY);
     seedLegacyFixture(database, pdf);
+    if (targetCount === 42) {
+      const settings = { company_id: 'synthetic-company', fiscal_year_start_month: 1, sequence_padding: 4,
+        first_sequence_number: 1, created_at: timestamp, updated_at: timestamp };
+      insertFixtureRow(database, 'invoice_numbering_settings', {
+        ...settings, series_key: 'default', mode: 'calendarYearSequence',
+      });
+      insertFixtureRow(database, 'invoice_numbering_settings', {
+        ...settings, series_key: 'december', mode: 'fiscalYearSequence', fiscal_year_start_month: 12,
+      });
+    }
   } finally { database.close(); }
   await copyFile(resolve(paths.sourceDataRoot, 'eky.sqlite'), resolve(paths.targetDataRoot, 'eky.sqlite'));
   if (targetCount > 38) {
@@ -224,4 +254,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === '-
 if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === '--write-work-reports-extension') {
   await writeFile(new URL('./legacyUpgradeDatabase040To041.extension.json', import.meta.url),
     `${JSON.stringify(generateLegacyWorkReportsExtension(), null, 2)}\n`, { flag: 'wx' });
+}
+if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === '--write-fiscal-year-extension') {
+  await writeFile(new URL('./legacyUpgradeDatabase042.extension.json', import.meta.url),
+    `${JSON.stringify(generateLegacyFiscalYearTarget().extension, null, 2)}\n`, { flag: 'wx' });
 }

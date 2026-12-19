@@ -11,8 +11,36 @@ import {
   loadApprovedInvoicePage,
   loadSentInvoiceGroupPage,
 } from './useApprovedInvoicePage.js';
-import { createDefaultApprovedInvoiceListControls } from '../approved/approvedInvoiceListFilters.js';
+import { loadFiscalYearStartMonth } from './useApprovedInvoices.js';
+import { createDefaultApprovedInvoiceListControls, getFiscalYearDateRange } from '../approved/approvedInvoiceListFilters.js';
 import { uiText } from '../../../i18n/fi.js';
+
+describe('invoice list fiscal year', () => {
+  it('uses the active month for date ranges even when the displayed year is the end year', async () => {
+    const client = {
+      getInvoiceNumberingSettings: vi.fn().mockResolvedValue({
+        hasUsedNumbering: true, fiscalYearStartMonth: 1,
+      }),
+      getInvoiceNumberingSeriesOverview: vi.fn().mockResolvedValue({
+        activeSeries: { fiscalYearStartMonth: 12, fiscalYearLabel: 'end' },
+      }),
+    };
+    expect(getFiscalYearDateRange(2026, await loadFiscalYearStartMonth(client))).toEqual({
+      dateFrom: '2026-12-01', dateTo: '2027-11-30',
+    });
+  });
+
+  it('needs no history for an unused initial series', async () => {
+    const client = {
+      getInvoiceNumberingSettings: vi.fn().mockResolvedValue({
+        hasUsedNumbering: false, fiscalYearStartMonth: 7,
+      }),
+      getInvoiceNumberingSeriesOverview: vi.fn(),
+    };
+    await expect(loadFiscalYearStartMonth(client)).resolves.toBe(7);
+    expect(client.getInvoiceNumberingSeriesOverview).not.toHaveBeenCalled();
+  });
+});
 
 describe('loadApprovedInvoicePage', () => {
   it('loads an explicitly scoped page with api-client', async () => {

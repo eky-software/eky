@@ -854,6 +854,13 @@ export const uiText = {
     invoiceNumberingDescription:
       'Määritä, miten viralliset laskunumerot muodostetaan hyväksynnässä. Varsinainen laskunumero annetaan vasta, kun lasku hyväksytään.',
     invoiceNumberingFirstSequenceNumber: 'Ensimmäinen numero',
+    invoiceNumberingFiscalYearLabel: 'Laskunumeron vuosi',
+    invoiceNumberingFiscalYearLabels: {
+      start: 'Tilikauden alkamisvuosi',
+      end: 'Tilikauden päättymisvuosi',
+    },
+    invoiceNumberingFiscalYearExample: (period: string, year: number) =>
+      `Esimerkiksi tilikausi ${period} → ${year}`,
     invoiceNumberingFiscalYearStartMonth: 'Tilikauden aloituskuukausi',
     invoiceNumberingHasUsedNumbering: 'Numerointia käytetty',
     invoiceNumberingHeading: 'Laskunumerointi',
@@ -923,7 +930,7 @@ export const uiText = {
     invoiceNumberingSeriesLoading: 'Ladataan laskunumerosarjoja...',
     invoiceNumberingSeriesMinimum: 'Pienin turvallinen aloitusnumero:',
     invoiceNumberingSeriesNew: 'Uusi sarja',
-    invoiceNumberingSeriesNumberPreview: 'Esimerkkilaskunumero:',
+    invoiceNumberingSeriesNumberPreview: 'Esimerkkilaskunumero pienimmällä aloitusnumerolla:',
     invoiceNumberingSeriesPreviewAction: 'Laske turvallinen aloitusnumero',
     invoiceNumberingSeriesPreviewDate: 'Esikatselun päivämäärä',
     invoiceNumberingSeriesPreviewError:

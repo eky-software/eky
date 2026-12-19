@@ -21,6 +21,7 @@ import {
   LEGACY_SECOND_START_EVIDENCE_FILENAME,
 } from './legacyUpgradeProfileEvidence.mjs';
 import { createLegacyDatabaseFixture, createLegacyDatabasePackageFixture, TARGET_DATABASE_IDENTITY,
+  FISCAL_YEAR_TARGET_DATABASE_IDENTITY,
   WORK_REPORTS_TARGET_DATABASE_IDENTITY, writeLegacyDatabaseBuildInfoFixture } from './legacyUpgradeDatabaseEvidence.fixture.mjs';
 import { readLegacyDatabaseTargetContract, verifyLegacyUpgradeDatabaseEvidence } from './legacyUpgradeDatabaseEvidence.mjs';
 import { inspectPackageArtifactInventory } from '../../scripts/package-artifact-inventory.mjs';
@@ -254,6 +255,7 @@ test('target evidence rejects changed adopted business bytes', async (t) => {
 for (const [targetCount, targetIdentity, expectedMode] of [
   [39, TARGET_DATABASE_IDENTITY, 'migration038To039'],
   [41, WORK_REPORTS_TARGET_DATABASE_IDENTITY, 'migration038To041'],
+  [42, FISCAL_YEAR_TARGET_DATABASE_IDENTITY, 'migration038To042'],
 ]) {
   test(`migration to ${targetCount} preserves business data and complete bytes on second startup`, async t => {
     await verifyMigratedProfile(t, targetCount, targetIdentity, expectedMode);

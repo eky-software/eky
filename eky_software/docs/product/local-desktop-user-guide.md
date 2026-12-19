@@ -31,6 +31,23 @@ on erillinen tästä ohjeesta. Selainkehitys ei sisällä kaikkia desktop-toimin
   ratkaise vanhan muutoksen tapahtumamerkintää. Toisen yrityksen salaisuutta
   ei siirretä yrityksen vaihdossa.
 
+### Tilikauden vuosi laskunumerossa
+
+Valitse **Oma yritys → Laskunumerointi → Tilikausittainen numerointi**.
+Valitse tilikauden aloituskuukausi ja kohdasta **Laskunumeron vuosi**
+joko **Tilikauden alkamisvuosi** tai **Tilikauden päättymisvuosi**.
+Esimerkiksi joulukuussa alkavalla kaudella 1.12.2026–30.11.2027
+päättymisvuosi antaa kaikille uusille laskuille alkuosan **2027**.
+Seuraava vuosiosa vaihtuu automaattisesti 1.12.2027.
+
+Jos sarjaa on jo käytetty, määritä uusi sarja. Tarkista esikatselun
+päivämäärä ja paina **Laske turvallinen aloitusnumero**. Varsinaisen
+laskun vuosiosa määräytyy sen oman laskupäivän mukaan.
+Tarkista vähimmäisnumero, valitse aloitusnumero ja vahvista sarjan vaihto.
+Aiemmat laskut ja viitteet säilyvät. Myös peruutetut laskut vaikuttavat
+aloitusnumeroon. Laskulistan tilikausisuodattimeen syötetään aina kauden
+alkamisvuosi, tässä esimerkissä **2026**.
+
 ## Asiakkaat ja laskut
 
 1. Perusta asiakas **Asiakkaat**-näkymässä. Pakollisen kentän puuttuminen,

@@ -47,6 +47,7 @@ type SettingsInsertParameters = [
   string,
   string,
   number,
+  string,
   number,
   number,
   string,
@@ -70,6 +71,7 @@ interface InvoiceNumberRow {
 interface NumberingHistoryRow extends InvoiceNumberingSeriesEventRow {
   mode: string;
   fiscal_year_start_month: number;
+  fiscal_year_label: string;
   sequence_padding: number;
   first_sequence_number: number;
   settings_created_at: string;
@@ -79,6 +81,7 @@ interface NumberingHistoryRow extends InvoiceNumberingSeriesEventRow {
 interface ActiveSettingsRow extends InvoiceNumberingActiveSeriesRow {
   mode: string;
   fiscal_year_start_month: number;
+  fiscal_year_label: string;
   sequence_padding: number;
   first_sequence_number: number;
   settings_created_at: string;
@@ -152,11 +155,7 @@ export class SqliteInvoiceNumberingSeriesRepository
           existingInvoiceNumbers: this.readExistingInvoiceNumbers(
             input.nextSettings.companyId,
           ),
-          target: {
-            mode: input.nextSettings.mode,
-            fiscalYearStartMonth: input.nextSettings.fiscalYearStartMonth,
-            sequencePadding: input.nextSettings.sequencePadding,
-          },
+          target: input.nextSettings,
         });
 
         try {
@@ -270,6 +269,7 @@ export class SqliteInvoiceNumberingSeriesRepository
             active.updated_by,
             settings.mode,
             settings.fiscal_year_start_month,
+            settings.fiscal_year_label,
             settings.sequence_padding,
             settings.first_sequence_number,
             settings.created_at AS settings_created_at,
@@ -301,6 +301,7 @@ export class SqliteInvoiceNumberingSeriesRepository
             events.occurred_at,
             settings.mode,
             settings.fiscal_year_start_month,
+            settings.fiscal_year_label,
             settings.sequence_padding,
             settings.first_sequence_number,
             settings.created_at AS settings_created_at,
@@ -348,12 +349,13 @@ export class SqliteInvoiceNumberingSeriesRepository
             series_key,
             mode,
             fiscal_year_start_month,
+            fiscal_year_label,
             sequence_padding,
             first_sequence_number,
             created_at,
             updated_at
           )
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         `,
       )
       .run(
@@ -361,6 +363,7 @@ export class SqliteInvoiceNumberingSeriesRepository
         settings.seriesKey,
         settings.mode,
         settings.fiscalYearStartMonth,
+        settings.fiscalYearLabel ?? 'start',
         settings.sequencePadding,
         settings.firstSequenceNumber,
         settings.createdAt,
@@ -430,6 +433,7 @@ function toSettingsRow(
   return {
     mode: row.mode,
     fiscal_year_start_month: row.fiscal_year_start_month,
+    fiscal_year_label: row.fiscal_year_label,
     sequence_padding: row.sequence_padding,
     first_sequence_number: row.first_sequence_number,
     created_at: row.settings_created_at,

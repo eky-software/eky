@@ -89,7 +89,7 @@ describe('profile inspection schema trust boundary', () => {
     }
     const after = inspectSqliteProfileDatabase(path, migrationsDirectory);
     expect(after.profileId).toBe(before.profileId);
-    expect(after.appliedMigrationNames).toHaveLength(41);
+    expect(after.appliedMigrationNames).toHaveLength(42);
   });
 });
 

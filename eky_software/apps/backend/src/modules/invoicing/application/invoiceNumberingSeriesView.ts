@@ -1,4 +1,4 @@
-import type { InvoiceNumberingMode } from '../domain/invoiceNumbering.js';
+import type { FiscalYearLabel, InvoiceNumberingMode } from '../domain/invoiceNumbering.js';
 import {
   activateInvoiceNumberingSeriesConfirmation,
   type InvoiceNumberingSeriesOverview,
@@ -7,6 +7,7 @@ import {
 export interface InvoiceNumberingSeriesSettingsView {
   mode: InvoiceNumberingMode;
   fiscalYearStartMonth: number;
+  fiscalYearLabel?: FiscalYearLabel;
   sequencePadding: number;
   firstSequenceNumber: number;
   createdAt: string;
@@ -49,6 +50,7 @@ function toSettingsView(
   return {
     mode: settings.mode,
     fiscalYearStartMonth: settings.fiscalYearStartMonth,
+    ...(settings.fiscalYearLabel === 'end' ? { fiscalYearLabel: settings.fiscalYearLabel } : {}),
     sequencePadding: settings.sequencePadding,
     firstSequenceNumber: settings.firstSequenceNumber,
     createdAt: settings.createdAt,

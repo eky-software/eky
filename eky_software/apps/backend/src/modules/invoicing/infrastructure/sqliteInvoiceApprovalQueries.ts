@@ -178,6 +178,7 @@ export class SqliteInvoiceApprovalQueries {
           SELECT
             mode,
             fiscal_year_start_month,
+            fiscal_year_label,
             sequence_padding,
             first_sequence_number,
             created_at,
@@ -203,6 +204,7 @@ export class SqliteInvoiceApprovalQueries {
             settings.series_key,
             settings.mode,
             settings.fiscal_year_start_month,
+            settings.fiscal_year_label,
             settings.sequence_padding,
             settings.first_sequence_number,
             settings.created_at,

@@ -17,7 +17,7 @@ describe('invoice numbering settings api client', () => {
 
     const result = await client.getInvoiceNumberingSettings();
 
-    expect(result).toEqual(invoiceNumberingSettings);
+    expect(result).toStrictEqual(invoiceNumberingSettings);
     expect(requests).toEqual([
       {
         input: '/invoice-numbering-settings',
@@ -54,6 +54,24 @@ describe('invoice numbering settings api client', () => {
     expect(requests[0]?.input).toBe('/invoice-numbering-settings');
     expect(requests[0]?.init?.method).toBe('PUT');
     expect(readRequestBody(requests[0])).toEqual(input);
+  });
+
+  it.each(['start', 'end'] as const)('round trips the %s label on fiscal settings', async (fiscalYearLabel) => {
+    const requests = createRequestLog();
+    const input: UpdateInvoiceNumberingSettingsRequest = {
+      mode: 'fiscalYearSequence',
+      fiscalYearStartMonth: 12,
+      fiscalYearLabel,
+      sequencePadding: 4,
+      firstSequenceNumber: 1,
+    };
+    const invoiceNumberingSettings = createTestSettings(input);
+    const client = createTestClient(requests, { invoiceNumberingSettings });
+
+    await expect(client.updateInvoiceNumberingSettings(input)).resolves.toStrictEqual(
+      invoiceNumberingSettings,
+    );
+    expect(readRequestBody(requests[0])).toStrictEqual(input);
   });
 
   it('strips server-owned fields from update bodies', async () => {
@@ -167,6 +185,106 @@ describe('invoice numbering settings api client', () => {
     expect(requests[0]?.input).toBe(
       '/invoice-numbering-series/activation-preview?mode=calendarYearSequence&fiscalYearStartMonth=1&sequencePadding=4&previewDate=2026-08-02',
     );
+  });
+
+  it('uses the same end-year label for preview, activation and the active series', async () => {
+    const requests = createRequestLog();
+    const format = {
+      mode: 'fiscalYearSequence',
+      fiscalYearStartMonth: 12,
+      fiscalYearLabel: 'end',
+      sequencePadding: 4,
+    } as const;
+    const previewDate = '2026-12-01';
+    const preview = createTestClient(requests, {
+      invoiceNumberingSeriesActivationPreview: {
+        capacity: 'available',
+        maximumSequenceNumber: 9999,
+        minimumFirstSequenceNumber: 100,
+        previewDate,
+        previewInvoiceNumber: '20270100',
+      },
+    });
+
+    await expect(
+      preview.previewInvoiceNumberingSeriesActivation({ ...format, previewDate }),
+    ).resolves.toMatchObject({ previewInvoiceNumber: '20270100' });
+    expect(requests[0]?.input).toBe(
+      '/invoice-numbering-series/activation-preview?mode=fiscalYearSequence&fiscalYearStartMonth=12&fiscalYearLabel=end&sequencePadding=4&previewDate=2026-12-01',
+    );
+
+    const overview = createTestSeriesOverview({ revision: 2 });
+    overview.activeSeries = { ...overview.activeSeries, ...format, firstSequenceNumber: 100 };
+    const activation = createTestClient(requests, { invoiceNumberingSeriesOverview: overview }, 201);
+    const input: ActivateInvoiceNumberingSeriesRequest = {
+      ...format,
+      confirmation: overview.activationConfirmationText,
+      currentRevision: 1,
+      firstSequenceNumber: 100,
+      reasonCode: 'accountingRequirement',
+    };
+
+    await expect(activation.activateInvoiceNumberingSeries(input)).resolves.toStrictEqual(overview);
+    expect(readRequestBody(requests[1])).toStrictEqual(input);
+  });
+
+  it('preserves an earlier fiscal series label independently of the active series', async () => {
+    const overview = createTestSeriesOverview();
+    overview.history = [{
+      previousSeries: {
+        mode: 'fiscalYearSequence',
+        fiscalYearStartMonth: 12,
+        fiscalYearLabel: 'end',
+        sequencePadding: 4,
+        firstSequenceNumber: 1,
+        createdAt: '2025-01-01T00:00:00.000Z',
+      },
+      replacedAt: overview.activeSeries.activatedAt,
+    }];
+    const client = createTestClient([], { invoiceNumberingSeriesOverview: overview });
+
+    await expect(client.getInvoiceNumberingSeriesOverview()).resolves.toStrictEqual(overview);
+  });
+
+  it.each([
+    { mode: 'fiscalYearSequence', fiscalYearLabel: null },
+    { mode: 'fiscalYearSequence', fiscalYearLabel: ['end'] },
+    { mode: 'fiscalYearSequence', fiscalYearLabel: '2027' },
+    { mode: 'calendarYearSequence', fiscalYearLabel: 'end' },
+    { mode: 'plainSequence', fiscalYearLabel: 'end' },
+  ])('rejects invalid labels in settings and history for $mode / $fiscalYearLabel', async (fields) => {
+    const settings = createTestClient([], {
+      invoiceNumberingSettings: { ...createTestSettings(), ...fields },
+    });
+    const overview = createTestSeriesOverview();
+    const series = createTestClient([], {
+      invoiceNumberingSeriesOverview: {
+        ...overview,
+        history: overview.history.map((entry) => ({
+          ...entry,
+          previousSeries: { ...entry.previousSeries, ...fields },
+        })),
+      },
+    });
+
+    await expect(settings.getInvoiceNumberingSettings()).rejects.toBeInstanceOf(EkyApiError);
+    await expect(series.getInvoiceNumberingSeriesOverview()).rejects.toBeInstanceOf(EkyApiError);
+  });
+
+  it('rejects an array label before URLSearchParams can coerce it to end', async () => {
+    const requests = createRequestLog();
+    const client = createTestClient(requests, {});
+
+    await expect(
+      client.previewInvoiceNumberingSeriesActivation({
+        mode: 'fiscalYearSequence',
+        fiscalYearStartMonth: 12,
+        fiscalYearLabel: ['end'] as unknown as 'end',
+        sequencePadding: 4,
+        previewDate: '2026-12-01',
+      }),
+    ).rejects.toBeInstanceOf(EkyApiError);
+    expect(requests).toHaveLength(0);
   });
 
   it('activates a series through a whitelisted POST body', async () => {

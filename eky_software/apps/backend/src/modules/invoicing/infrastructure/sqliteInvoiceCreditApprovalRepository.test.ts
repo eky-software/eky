@@ -267,6 +267,19 @@ describe('SqliteInvoiceCreditApprovalRepository', () => {
     });
   });
 
+  it('uses the fiscal ending year and its counter for a credit invoice', async () => {
+    const repository = await createCreditApprovalRepository(database);
+    database.exec("INSERT INTO invoice_numbering_settings (company_id, series_key, mode, fiscal_year_start_month, " +
+      "fiscal_year_label, sequence_padding, first_sequence_number, created_at, updated_at) " +
+      "VALUES ('company-1', 'ending', 'fiscalYearSequence', 7, 'end', 5, 4, 'created', 'updated')");
+    database.exec("UPDATE invoice_numbering_active_series SET active_series_key = 'ending', " +
+      "revision = revision + 1 WHERE company_id = 'company-1'");
+    await expect(repository.approveCreditDraft(createInput())).resolves.toMatchObject({
+      outcome: 'approved',
+      invoice: { invoiceNumber: '202700004', sequenceScope: 'fiscal-year:2027', sequenceNumber: 4 },
+    });
+  });
+
   it('uses the active numbering series for a credit approval', async () => {
     database
       .prepare(
@@ -489,7 +502,7 @@ async function createSentRoundingSnapshot(
   vatRates: readonly number[] = [2550, 2550],
   quantityHundredths = 100,
 ): Promise<ApprovedInvoiceView> {
-  await runMigrations(database, { migrationsDirectory: migrationDirectories().after });
+  await runMigrations(database);
   const lines = vatRates.map((vatRateBasisPoints, index) => ({
     ...calculateInvoiceLine({
       quantityHundredths,
@@ -685,7 +698,7 @@ function readRoundingApprovalState(database: DatabaseConnection, draftId: string
 
 async function createCreditApprovalRepository(database: DatabaseConnection) {
   // Legacy customizations, including reverse charge, precede the real backfill.
-  await runMigrations(database, { migrationsDirectory: migrationDirectories().after });
+  await runMigrations(database);
   return new SqliteInvoiceCreditApprovalRepository(database);
 }
 
