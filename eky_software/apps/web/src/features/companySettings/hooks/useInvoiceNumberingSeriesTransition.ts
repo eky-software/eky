@@ -6,7 +6,7 @@ import {
   type InvoiceNumberingSeriesActivationPreviewView,
   type InvoiceNumberingSeriesOverviewView,
 } from '@eky/api-client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { getFinnishApiErrorMessage, uiText } from '../../../i18n/fi.js';
 
@@ -23,6 +23,7 @@ export interface InvoiceNumberingSeriesTransitionState {
   ): Promise<InvoiceNumberingSeriesOverviewView | null>;
   activationErrorMessage: string | null;
   errorMessage: string | null;
+  invalidatePreview(): void;
   isActivating: boolean;
   isLoading: boolean;
   isPreviewLoading: boolean;
@@ -31,6 +32,7 @@ export interface InvoiceNumberingSeriesTransitionState {
     query: InvoiceNumberingSeriesActivationPreviewQuery,
   ): Promise<InvoiceNumberingSeriesActivationPreviewView | null>;
   previewErrorMessage: string | null;
+  previewResult: InvoiceNumberingSeriesActivationPreviewView | null;
   successMessage: string | null;
 }
 
@@ -42,6 +44,9 @@ export function useInvoiceNumberingSeriesTransition(
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [previewErrorMessage, setPreviewErrorMessage] =
     useState<string | null>(null);
+  const [previewResult, setPreviewResult] =
+    useState<InvoiceNumberingSeriesActivationPreviewView | null>(null);
+  const previewGeneration = useRef(0);
   const [activationErrorMessage, setActivationErrorMessage] =
     useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -49,8 +54,16 @@ export function useInvoiceNumberingSeriesTransition(
   const [isPreviewLoading, setIsPreviewLoading] = useState(false);
   const [isActivating, setIsActivating] = useState(false);
 
+  const invalidatePreview = useCallback(() => {
+    previewGeneration.current += 1;
+    setPreviewResult(null);
+    setPreviewErrorMessage(null);
+    setIsPreviewLoading(false);
+  }, []);
+
   useEffect(() => {
     let isActive = true;
+    invalidatePreview();
 
     async function loadOverview(): Promise<void> {
       setIsLoading(true);
@@ -78,8 +91,9 @@ export function useInvoiceNumberingSeriesTransition(
 
     return () => {
       isActive = false;
+      previewGeneration.current += 1;
     };
-  }, [apiClient]);
+  }, [apiClient, invalidatePreview]);
 
   const preview = useCallback(
     async (
@@ -89,18 +103,30 @@ export function useInvoiceNumberingSeriesTransition(
         return null;
       }
 
+      const generation = ++previewGeneration.current;
       setIsPreviewLoading(true);
+      setPreviewResult(null);
       setPreviewErrorMessage(null);
       setActivationErrorMessage(null);
       setSuccessMessage(null);
 
       try {
-        return await apiClient.previewInvoiceNumberingSeriesActivation(query);
+        const result = await apiClient.previewInvoiceNumberingSeriesActivation(query);
+        if (generation !== previewGeneration.current) {
+          return null;
+        }
+
+        setPreviewResult(result);
+        return result;
       } catch (error) {
-        setPreviewErrorMessage(toSafeSeriesErrorMessage(error, 'preview'));
+        if (generation === previewGeneration.current) {
+          setPreviewErrorMessage(toSafeSeriesErrorMessage(error, 'preview'));
+        }
         return null;
       } finally {
-        setIsPreviewLoading(false);
+        if (generation === previewGeneration.current) {
+          setIsPreviewLoading(false);
+        }
       }
     },
     [apiClient, isActivating, isPreviewLoading],
@@ -142,12 +168,14 @@ export function useInvoiceNumberingSeriesTransition(
     activate,
     activationErrorMessage,
     errorMessage,
+    invalidatePreview,
     isActivating,
     isLoading,
     isPreviewLoading,
     overview,
     preview,
     previewErrorMessage,
+    previewResult,
     successMessage,
   };
 }

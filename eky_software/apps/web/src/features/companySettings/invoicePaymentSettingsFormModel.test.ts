@@ -47,12 +47,30 @@ describe('invoice payment settings form model', () => {
     ['9,50', 950],
     ['10.5', 1050],
     ['0', 0],
+    ['100,00', 10_000],
   ])('converts percent input %s to basis points', (input, expected) => {
     expect(percentInputToBasisPoints(input)).toBe(expected);
   });
 
   it('converts basis points to Finnish percent input', () => {
     expect(basisPointsToPercentInput(950)).toBe('9,50');
+  });
+
+  it('displays a historical rate over 100 percent but blocks saving it as a new default', () => {
+    const form = toInvoicePaymentSettingsForm({
+      defaultLatePaymentInterestBasisPoints: 10_001,
+      defaultReminderPeriodDays: 8,
+      isPersisted: true,
+    });
+    expect(form.defaultLatePaymentInterestPercent).toBe('100,01');
+    expect(validateInvoicePaymentSettingsForm(form, validationMessages)).toEqual({
+      defaultLatePaymentInterestPercent: validationMessages.latePaymentInterestInvalid,
+    });
+    expect(() => toUpdateInvoicePaymentSettingsRequest(form)).toThrow();
+    const corrected = { ...form, defaultLatePaymentInterestPercent: '9,50' };
+    expect(validateInvoicePaymentSettingsForm(corrected, validationMessages)).toEqual({});
+    expect(toUpdateInvoicePaymentSettingsRequest(corrected).defaultLatePaymentInterestBasisPoints)
+      .toBe(950);
   });
 
   it('validates invalid percent and reminder values', () => {

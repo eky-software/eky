@@ -19,6 +19,7 @@ const allowedFields = new Set([
 ]);
 const sentGroupAllowedFields = new Set([
   ...allowedFields,
+  'hidden',
   'creditState',
   'paymentState',
 ]);
@@ -85,7 +86,13 @@ export function parseSentInvoiceGroupListRequest(
     }
   }
 
-  const { creditState, paymentState, ...listQuery } = query;
+  const { creditState, paymentState, hidden, ...listQuery } = query;
+  if (hidden !== undefined && hidden !== 'true') {
+    throw new InvoiceDraftValidationError(
+      'Sent invoice group visibility is invalid.',
+    );
+  }
+
   const { status: _status, ...input } = parseApprovedInvoiceListRequest(
     companyId,
     { ...listQuery, status: 'sent' },
@@ -93,6 +100,7 @@ export function parseSentInvoiceGroupListRequest(
 
   return {
     ...input,
+    ...(hidden === 'true' ? { hidden: true } : {}),
     creditState: parseSentInvoiceCreditState(creditState),
     paymentState: parseSentInvoicePaymentState(paymentState),
   };

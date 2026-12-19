@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { DatabaseConnection } from '../../../database/connection/createDatabaseConnection.js';
 import type { ActivateInvoiceNumberingSeriesPersistenceInput } from '../ports/invoiceNumberingSeriesRepository.js';
+import { SqliteInvoiceNumberingRepository } from './sqliteInvoiceNumberingRepository.js';
 import { SqliteInvoiceNumberingSeriesRepository } from './sqliteInvoiceNumberingSeriesRepository.js';
 
 const numberingMigrationSql = readMigration(
@@ -42,6 +43,7 @@ describe('SqliteInvoiceNumberingSeriesRepository', () => {
         ('other-company', 'default', 'plainSequence', 1, 4, 1, 'created', 'updated');
     `);
     database.exec(seriesMigrationSql);
+    database.exec(readMigration('042_add_invoice_fiscal_year_label.sql'));
     repository = new SqliteInvoiceNumberingSeriesRepository(database);
   });
 
@@ -51,6 +53,10 @@ describe('SqliteInvoiceNumberingSeriesRepository', () => {
 
   it('activates a new immutable series without consuming a number', async () => {
     const result = await repository.activate(createActivation());
+    const numbering = new SqliteInvoiceNumberingRepository(database);
+    await expect(numbering.hasUsedNumbering('dev-company', 'default')).resolves.toBe(true);
+    await expect(numbering.hasUsedNumbering('dev-company', 'series-2')).resolves.toBe(true);
+    await expect(numbering.hasUsedNumbering('other-company', 'default')).resolves.toBe(false);
 
     expect(result).toMatchObject({
       outcome: 'activated',

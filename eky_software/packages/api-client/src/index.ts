@@ -141,6 +141,7 @@ export type {
 } from './invoicing/invoiceDrafts/index.js';
 export type {
   ActivateInvoiceNumberingSeriesRequest,
+  FiscalYearLabel,
   InvoiceNumberingSettingsMode,
   InvoiceNumberingSettingsView,
   InvoiceNumberingSeriesActivationPreviewQuery,

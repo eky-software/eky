@@ -6,6 +6,7 @@ import {
   insert,
   migrate,
 } from '../../../database/migration/invoiceContentRevisionMigration.fixture.js';
+import { runMigrations } from '../../../database/migration/runMigrations.js';
 import type {
   InvoiceContentRevisionRow,
   InvoiceLineRow,
@@ -196,5 +197,7 @@ export async function createLegacyCreditRevisionSource() {
     status: 'outcomeUnknown', subject: 'Synthetic historical event', created_at: draft.createdAt,
   });
   await migrate(database);
+  // Preserve the legacy 039 snapshot, then open it with the current approval schema.
+  await runMigrations(database);
   return { database, source: await readCreditSourceView(database, 'dev-company', 'invoice-1') };
 }

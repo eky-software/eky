@@ -239,10 +239,22 @@ describe('invoice numbering settings application services', () => {
       hasUsedNumbering: true,
       isPersisted: true,
     });
-    expect(repository.savedSettings[0]).toMatchObject({
-      createdAt: '2026-06-25T10:00:00.000Z',
-      updatedAt: '2026-06-26T10:00:00.000Z',
-    });
+    expect(repository.savedSettings).toEqual([]);
+  });
+
+  it('rejects changing the year label alone on a used fiscal series', async () => {
+    const fiscal = { mode: 'fiscalYearSequence' as const, fiscalYearStartMonth: 12 };
+    const repository = new FakeInvoiceNumberingSettingsRepository(
+      [createSettings(fiscal)],
+      true,
+    );
+    await expect(
+      updateInvoiceNumberingSettings(
+        createUpdateInput({ ...fiscal, fiscalYearLabel: 'end' }),
+        repository,
+      ),
+    ).rejects.toThrow(InvoiceNumberingSettingsError);
+    expect(repository.savedSettings).toEqual([]);
   });
 
   it('denies updates without invoice settings permission', async () => {

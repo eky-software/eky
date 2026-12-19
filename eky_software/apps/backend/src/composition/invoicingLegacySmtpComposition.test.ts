@@ -3,6 +3,7 @@ import { readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
+import { runMigrations } from '../database/migration/runMigrations.js';
 import { removeDirectories, temporaryDirectory } from '../database/migration/invoiceContentRevisionMigration.fixture.js';
 import { FileSystemDiagnosticEventReader } from '../modules/diagnostics/infrastructure/diagnosticEventRead.fixture.js';
 import { FileSystemSupportBundleDiagnosticEventReader } from '../modules/diagnostics/infrastructure/fileSystemSupportBundleDiagnosticEventReader.js';
@@ -13,6 +14,7 @@ import { readReservedEvent } from '../modules/invoicing/infrastructure/invoiceEm
 import { syntheticPdf } from '../modules/invoicing/infrastructure/invoicePdfRead.fixture.js';
 import { closePublicationDatabases, publicationState, setInvoiceStatus } from '../modules/invoicing/infrastructure/sqliteInvoiceDocumentPublication.fixture.js';
 import { SqliteInvoiceDeliveryEventRepository } from '../modules/invoicing/infrastructure/sqliteInvoiceDeliveryEventRepository.js';
+import { SqliteInvoiceListVisibilityRepository } from '../modules/invoicing/infrastructure/sqliteInvoiceListVisibilityRepository.js';
 import { SqliteInvoiceLegacyResendReader } from '../modules/invoicing/infrastructure/sqliteInvoiceLegacyResendReader.js';
 import { InvoiceSmtpDeliveryError, type InvoiceSmtpDeliveryProvider } from '../modules/invoicing/ports/invoiceSmtpDeliveryProvider.js';
 import { createBackendOperationalLogger } from '../observability/infrastructure/createBackendOperationalLogger.js';
@@ -24,6 +26,8 @@ const message = { body: 'Synthetic preserved invoice', cc: 'copy@example.invalid
 
 async function fixture(preflight = true) {
   const f = await createLegacyReviewCompositionFixture();
+  // The historical fixture stops at 039. Resending runs against the current schema.
+  await runMigrations(f.database);
   setInvoiceStatus(f.database, f.scope, 'sent');
   const sendEmail = vi.fn<InvoiceSmtpDeliveryProvider['sendEmail']>(async input => ({
     provider: 'smtp', testMode: false, deliveredTo: input.to, deliveredCc: input.cc, providerMessageId: 'synthetic-message',
@@ -184,6 +188,21 @@ describe('customer SMTP preserved legacy production composition', () => {
     expect(await response.json()).toEqual({ error: new InvoiceDocumentIntegrityError().message });
     expect(publicationState(f.database)).toEqual(before);
     expect(f.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('blocks a preserved resend if the sent invoice was hidden after confirmation', async () => {
+    const f = await fixture();
+    const preparation = await f.prepare();
+    await new SqliteInvoiceListVisibilityRepository(f.database).setVisibility({
+      ...f.scope, hidden: true, confirmationInvoiceNumber: '20260001', actorUserId: 'synthetic-review-actor',
+      createdAt: '2026-07-02T00:00:00Z', eventId: 'hide-before-resend',
+    });
+    const before = publicationState(f.database);
+    expect((await f.post('send', f.sendFields(preparation))).status).toBe(409);
+    expect(readReservedEvent(f.database, preparation.attemptId)).toBeUndefined();
+    expect(publicationState(f.database)).toEqual(before);
+    expect(f.sendEmail).not.toHaveBeenCalled();
+    expect(f.archive).not.toHaveBeenCalled();
   });
 
   it('lets the atomic reservation reject an unresolved delivery inserted after the exact reread', async () => {

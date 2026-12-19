@@ -33,6 +33,31 @@ type ApprovedInvoiceListParameters = [
   number,
 ];
 
+const invoiceListFilter = `
+  FROM invoices
+  WHERE
+    company_id = ?
+    AND status = ?
+    AND (
+      invoices.status <> 'sent'
+      OR NOT EXISTS (
+        SELECT 1 FROM invoice_list_hidden AS hidden
+        WHERE hidden.company_id = invoices.company_id
+          AND hidden.invoice_id = COALESCE(invoices.credited_invoice_id, invoices.id)
+      )
+    )
+    AND (? IS NULL OR customer_id = ?)
+    AND (
+      ? IS NULL
+      OR (
+        billing_recipient_customer_id = ?
+        AND customer_id <> billing_recipient_customer_id
+      )
+    )
+    AND (? IS NULL OR invoice_date >= ?)
+    AND (? IS NULL OR invoice_date <= ?)
+`;
+
 export class SqliteApprovedInvoiceReader implements ApprovedInvoiceReader {
   constructor(private readonly database: DatabaseConnection) {}
 
@@ -75,20 +100,7 @@ export class SqliteApprovedInvoiceReader implements ApprovedInvoiceReader {
       .prepare<ApprovedInvoiceListParameters, InvoiceRow>(
         `
           SELECT *
-          FROM invoices
-          WHERE
-            company_id = ?
-            AND status = ?
-            AND (? IS NULL OR customer_id = ?)
-            AND (
-              ? IS NULL
-              OR (
-                billing_recipient_customer_id = ?
-                AND customer_id <> billing_recipient_customer_id
-              )
-            )
-            AND (? IS NULL OR invoice_date >= ?)
-            AND (? IS NULL OR invoice_date <= ?)
+          ${invoiceListFilter}
           ORDER BY ${orderBy}
           LIMIT ? OFFSET ?
         `,
@@ -97,23 +109,7 @@ export class SqliteApprovedInvoiceReader implements ApprovedInvoiceReader {
       .map(toApprovedInvoiceSummary);
     const countRow = this.database
       .prepare<ApprovedInvoiceListFilterParameters, { total_count: number }>(
-        `
-          SELECT COUNT(*) AS total_count
-          FROM invoices
-          WHERE
-            company_id = ?
-            AND status = ?
-            AND (? IS NULL OR customer_id = ?)
-            AND (
-              ? IS NULL
-              OR (
-                billing_recipient_customer_id = ?
-                AND customer_id <> billing_recipient_customer_id
-              )
-            )
-            AND (? IS NULL OR invoice_date >= ?)
-            AND (? IS NULL OR invoice_date <= ?)
-        `,
+        `SELECT COUNT(*) AS total_count ${invoiceListFilter}`,
       )
       .get(...filterParameters);
 

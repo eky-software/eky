@@ -188,10 +188,10 @@ R0-observability rakentaa nämä rajat ilman globaalia business audit
 -kirjoitustaulua. Moduulit omistavat write-auditinsa; Activity on vain
 read-only composition.
 
-Auditissa löytynyt erillinen pilotin release-blocker on viivästyskoron
-`100000` basis pointin eli 1000 % tekninen yläraja. Se korjataan omana
-laskutuksen domain-, UI- ja migraatiomuutoksenaan ennen oikeaa dataa eikä
-observability-työn sivuvaikutuksena.
+Auditissa havaittuun viivästyskoron 1000 % tekniseen ylärajaan on tehty
+[erillinen korjaus ja migraatio 044](invoicing-tax-and-correction-roadmap.md#viivästyskorko).
+Uusien syötteiden raja on 0–100 %. Päivityskokeen ja toimituksen hyväksyntä
+varmistetaan erikseen.
 
 ## R0 Observability -toteutuksen tila
 

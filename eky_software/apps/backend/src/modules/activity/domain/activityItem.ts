@@ -8,6 +8,8 @@ export type ActivityItemType =
   | 'customer.updated'
   | 'invoice.approved'
   | 'invoice.cancelled'
+  | 'invoice.listHidden'
+  | 'invoice.listRestored'
   | 'invoice.creditApproved'
   | 'invoice.creditDraftCreated'
   | 'invoice.creditReapproved'

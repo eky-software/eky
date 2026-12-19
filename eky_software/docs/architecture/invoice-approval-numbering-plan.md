@@ -307,7 +307,7 @@ Esimerkkejä:
 Mahdollisia asetuksia:
 
 - `fiscalYearStartMonth`
-- `yearSource = fiscalYear`
+- `fiscalYearLabel` valitsee tilikauden alkamisvuoden (`start`) tai päättymisvuoden (`end`)
 - `sequencePadding`
 - `firstSequenceNumber`
 - mahdollinen `prefix` tai `separator` myöhemmin
@@ -323,7 +323,14 @@ firstSequenceNumber = 1
 2027-01-02 -> 20270002
 ```
 
-Jos tilikausi alkaa helmikuussa:
+Tilikausittaisessa numeroinnissa laskupäivä määrää kauden. Sama vuosiluku
+tulee laskunumeron alkuun ja juoksevan numeron avaimen vuosiosaan. Oletus
+on alkamisvuosi. Kun aloituskuukausi on joulukuu ja valinta on
+päättymisvuosi, koko jakso 1.12.2026–30.11.2027 käyttää vuotta 2027.
+Tammikuussa alkavan kauden molemmat valinnat antavat saman vuoden.
+Nelimerkkisen vuosiosan ylitys hylätään ennen varausta.
+
+Seuraavat helmikuun esimerkit käyttävät alkamisvuotta.
 
 ```text
 fiscalYearStartMonth = 2

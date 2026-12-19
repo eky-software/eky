@@ -106,6 +106,15 @@ describe('invoice draft form mapping', () => {
     });
   });
 
+  it('allows 100 percent but never submits a higher rate in a draft', () => {
+    expect(toInvoiceDraftInput(createValidForm({
+      latePaymentInterestPercent: '100,00',
+    })).latePaymentInterestBasisPoints).toBe(10_000);
+    expect(() => toInvoiceDraftInput(createValidForm({
+      latePaymentInterestPercent: '100,01',
+    }))).toThrow();
+  });
+
   it('omits late payment interest when the field is empty', () => {
     const input = toInvoiceDraftInput(
       createValidForm({ latePaymentInterestPercent: '' }),

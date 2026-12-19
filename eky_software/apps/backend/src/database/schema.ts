@@ -144,6 +144,7 @@ export interface InvoiceNumberingSettingsTable {
   series_key: string;
   mode: string;
   fiscal_year_start_month: number;
+  fiscal_year_label: string;
   sequence_padding: number;
   first_sequence_number: number;
   created_at: string;
@@ -486,6 +487,29 @@ export interface InvoicePaymentEventTable {
   occurred_at: string;
 }
 
+export interface InvoiceListHiddenTable {
+  company_id: string;
+  invoice_id: string;
+  hidden_at: string;
+  hidden_by: string;
+}
+
+export interface InvoiceListPreferencesTable {
+  company_id: string;
+  show_hidden_sent_invoices: 0 | 1;
+  updated_at: string;
+  updated_by: string;
+}
+
+export interface InvoiceListVisibilityEventTable {
+  id: string;
+  company_id: string;
+  invoice_id: string;
+  actor_user_id: string;
+  created_at: string;
+  hidden: 0 | 1;
+}
+
 export interface SchemaMigrationTable {
   name: string;
   run_at: string;
@@ -565,3 +589,9 @@ export type InvoiceDeliveryEventRow = InvoiceDeliveryEventTable;
 export type NewInvoiceDeliveryEventRow = InvoiceDeliveryEventTable;
 export type InvoicePaymentEventRow = InvoicePaymentEventTable;
 export type NewInvoicePaymentEventRow = InvoicePaymentEventTable;
+export type InvoiceListHiddenRow = InvoiceListHiddenTable;
+export type NewInvoiceListHiddenRow = InvoiceListHiddenTable;
+export type InvoiceListPreferencesRow = InvoiceListPreferencesTable;
+export type NewInvoiceListPreferencesRow = InvoiceListPreferencesTable;
+export type InvoiceListVisibilityEventRow = InvoiceListVisibilityEventTable;
+export type NewInvoiceListVisibilityEventRow = InvoiceListVisibilityEventTable;

@@ -50,10 +50,10 @@ describe('readMigrationManifest', () => {
     );
   });
 
-  it('keeps the 41-migration chain continuous after the published prefix', () => {
+  it('keeps the 44-migration chain continuous after the published prefix', () => {
     const manifest = readMigrationManifest(publishedMigrationsDirectory);
 
-    expect(manifest).toHaveLength(41);
+    expect(manifest).toHaveLength(44);
     expect(manifest.at(0)?.fileName).toBe('001_create_customers.sql');
     expect(manifest.at(37)?.fileName).toBe(
       '038_create_invoice_numbering_series_transitions.sql',
@@ -62,7 +62,10 @@ describe('readMigrationManifest', () => {
       '039_add_invoice_content_revisions.sql',
     );
     expect(manifest.at(39)?.fileName).toBe('040_create_work_reports.sql');
-    expect(manifest.at(-1)?.fileName).toBe('041_work_report_receipt_retention_clock.sql');
+    expect(manifest.at(40)?.fileName).toBe('041_work_report_receipt_retention_clock.sql');
+    expect(manifest.at(41)?.fileName).toBe('042_add_invoice_fiscal_year_label.sql');
+    expect(manifest.at(42)?.fileName).toBe('043_add_invoice_list_visibility.sql');
+    expect(manifest.at(-1)?.fileName).toBe('044_limit_new_late_payment_interest.sql');
   });
 });
 

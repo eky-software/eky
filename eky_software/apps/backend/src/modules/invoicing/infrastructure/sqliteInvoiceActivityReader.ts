@@ -33,6 +33,7 @@ export class SqliteInvoiceActivityReader implements InvoiceActivityReader {
           string,
           string,
           string,
+          string,
           number,
           number,
           number,
@@ -118,6 +119,23 @@ export class SqliteInvoiceActivityReader implements InvoiceActivityReader {
             UNION ALL
 
             SELECT
+              visibility.id,
+              CASE visibility.hidden
+                WHEN 1 THEN 'invoice.list_hidden'
+                ELSE 'invoice.list_restored'
+              END AS action,
+              invoices.invoice_number,
+              visibility.created_at AS occurred_at,
+              'success' AS outcome
+            FROM invoice_list_visibility_events AS visibility
+            INNER JOIN invoices
+              ON invoices.id = visibility.invoice_id
+              AND invoices.company_id = visibility.company_id
+            WHERE visibility.company_id = ?
+
+            UNION ALL
+
+            SELECT
               payment.id,
               CASE payment.action
                 WHEN 'paymentMarkedPaid' THEN 'invoice.payment_marked_paid'
@@ -145,6 +163,7 @@ export class SqliteInvoiceActivityReader implements InvoiceActivityReader {
         `,
       )
       .all(
+        criteria.companyId,
         criteria.companyId,
         criteria.companyId,
         criteria.companyId,

@@ -11,10 +11,12 @@ import type { InvoiceAuditAction } from '../domain/approvedInvoice.js';
 import { calculateInvoiceTotals } from '../domain/calculateInvoiceTotals.js';
 import { calculateReverseChargeInvoice } from '../domain/calculateReverseChargeInvoice.js';
 import type { InvoiceTotals, PriceInputMode } from '../domain/invoiceCalculation.js';
-import type {
-  InvoiceNumberingMode,
-  StoredInvoiceNumberingSettings,
+import {
+  isFiscalYearLabel,
+  type InvoiceNumberingMode,
+  type StoredInvoiceNumberingSettings,
 } from '../domain/invoiceNumbering.js';
+import { InvoiceNumberingError } from '../domain/invoiceNumberingError.js';
 import type { ReferenceNumberType } from '../domain/invoiceReferenceNumber.js';
 import {
   fromInvoicePerformancePeriodColumns,
@@ -45,6 +47,7 @@ interface InvoiceAuditEventSource {
 export interface InvoiceNumberingSettingsRow {
   mode: string;
   fiscal_year_start_month: number;
+  fiscal_year_label: string;
   sequence_padding: number;
   first_sequence_number: number;
   created_at: string;
@@ -88,11 +91,15 @@ export function toNumberingSettings(
   seriesKey: string,
   row: InvoiceNumberingSettingsRow,
 ): StoredInvoiceNumberingSettings {
+  if (!isFiscalYearLabel(row.fiscal_year_label)) {
+    throw new InvoiceNumberingError('Invalid stored fiscal year label.');
+  }
   return {
     companyId,
     seriesKey,
     mode: row.mode as InvoiceNumberingMode,
     fiscalYearStartMonth: row.fiscal_year_start_month,
+    ...(row.fiscal_year_label === 'end' ? { fiscalYearLabel: row.fiscal_year_label } : {}),
     sequencePadding: row.sequence_padding,
     firstSequenceNumber: row.first_sequence_number,
     createdAt: row.created_at,

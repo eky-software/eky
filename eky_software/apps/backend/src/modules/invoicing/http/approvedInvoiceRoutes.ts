@@ -21,19 +21,25 @@ import {
   createApprovedInvoiceQueryRoutes,
   type ApprovedInvoiceQueryRouteDependencies,
 } from './approvedInvoiceQueryRoutes.js';
+import {
+  createInvoiceListVisibilityRoutes,
+  type InvoiceListVisibilityRouteDependencies,
+} from './invoiceListVisibilityRoutes.js';
 
 interface ApprovedInvoiceRouteDependencies
   extends ApprovedInvoiceDeliveryRouteDependencies,
     ApprovedInvoiceDocumentRouteDependencies,
     ApprovedInvoiceLifecycleRouteDependencies,
     ApprovedInvoicePaymentRouteDependencies,
-    ApprovedInvoiceQueryRouteDependencies {}
+    ApprovedInvoiceQueryRouteDependencies,
+    InvoiceListVisibilityRouteDependencies {}
 
 export function createApprovedInvoiceRoutes(
   dependencies: ApprovedInvoiceRouteDependencies,
 ): Hono<BackendEnvironment> {
   const routes = new Hono<BackendEnvironment>();
   routes.route('/', createApprovedInvoiceQueryRoutes(dependencies));
+  routes.route('/', createInvoiceListVisibilityRoutes(dependencies));
   routes.route('/', createApprovedInvoiceDocumentRoutes(dependencies));
   routes.route('/', createApprovedInvoiceLifecycleRoutes(dependencies));
   routes.route('/', createApprovedInvoicePaymentRoutes(dependencies));

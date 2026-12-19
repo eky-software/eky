@@ -1,15 +1,16 @@
 import {
   validateInvoiceNumberingSettings,
+  maximumSupportedInvoiceYear,
   type InvoiceNumberingMode,
+  type InvoiceNumberingSettings,
 } from './invoiceNumbering.js';
 import { InvoiceNumberingError } from './invoiceNumberingError.js';
 import { maximumFinnishDomesticReferenceBaseLength } from './invoiceReferenceNumber.js';
 
-export interface InvoiceNumberingSeriesCandidate {
-  mode: InvoiceNumberingMode;
-  fiscalYearStartMonth: number;
-  sequencePadding: number;
-}
+export type InvoiceNumberingSeriesCandidate = Omit<
+  InvoiceNumberingSettings,
+  'firstSequenceNumber'
+>;
 
 export interface MinimumSafeInvoiceSequenceNumberInput {
   existingInvoiceNumbers: readonly string[];
@@ -22,7 +23,6 @@ export interface MinimumSafeInvoiceSequenceNumberResult {
   minimumSafeFirstSequenceNumber: number | null;
 }
 
-const maximumSupportedInvoiceYear = 9999;
 const maximumYearPrefixLength = String(maximumSupportedInvoiceYear).length;
 const maximumYearBasedSequenceDigits =
   maximumFinnishDomesticReferenceBaseLength - maximumYearPrefixLength;
@@ -96,6 +96,7 @@ function isSupportedYearPrefix(
 
   const minimumPrefix =
     target.mode === 'fiscalYearSequence' &&
+    target.fiscalYearLabel !== 'end' &&
     target.fiscalYearStartMonth > 1
       ? 0
       : 1;

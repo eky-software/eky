@@ -43,6 +43,11 @@ import { getInvoiceNumberingSeriesOverview } from '../modules/invoicing/applicat
 import { getInvoicePaymentSettings } from '../modules/invoicing/application/getInvoicePaymentSettings.js';
 import { getInvoiceVatRates } from '../modules/invoicing/application/getInvoiceVatRates.js';
 import { listApprovedInvoices } from '../modules/invoicing/application/listApprovedInvoices.js';
+import {
+  getInvoiceListPreferences,
+  setInvoiceListPreferences,
+  setInvoiceListVisibility,
+} from '../modules/invoicing/application/invoiceListVisibility.js';
 import { listSentInvoiceGroups } from '../modules/invoicing/application/listSentInvoiceGroups.js';
 import { listInvoiceDeliveryEvents } from '../modules/invoicing/application/listInvoiceDeliveryEvents.js';
 import { getInvoiceDeliveryEventPdf } from '../modules/invoicing/application/getInvoiceDeliveryEventPdf.js';
@@ -104,6 +109,7 @@ import type { InvoiceBackupArtifactCatalogSchema } from '../modules/invoicing/in
 import { SqliteInvoiceNumberingRepository } from '../modules/invoicing/infrastructure/sqliteInvoiceNumberingRepository.js';
 import { SqliteInvoiceNumberingSeriesRepository } from '../modules/invoicing/infrastructure/sqliteInvoiceNumberingSeriesRepository.js';
 import { SqliteInvoicePaymentSettingsRepository } from '../modules/invoicing/infrastructure/sqliteInvoicePaymentSettingsRepository.js';
+import { SqliteInvoiceListVisibilityRepository } from '../modules/invoicing/infrastructure/sqliteInvoiceListVisibilityRepository.js';
 import { SqliteInvoicePaymentRepository } from '../modules/invoicing/infrastructure/sqliteInvoicePaymentRepository.js';
 import { SqliteInvoiceVatRateRepository } from '../modules/invoicing/infrastructure/sqliteInvoiceVatRateRepository.js';
 import { SqliteSentInvoiceGroupReader } from '../modules/invoicing/infrastructure/sqliteSentInvoiceGroupReader.js';
@@ -200,6 +206,9 @@ export function createInvoicingComposition(
     new SqliteInvoiceNumberingSeriesRepository(options.database);
   const invoicePaymentSettingsRepository =
     new SqliteInvoicePaymentSettingsRepository(options.database);
+  const visibilityRepository = new SqliteInvoiceListVisibilityRepository(
+    options.database,
+  );
   const invoicePaymentRepository = new SqliteInvoicePaymentRepository(
     options.database,
   );
@@ -452,6 +461,12 @@ export function createInvoicingComposition(
   routes.route(
     '/',
     createApprovedInvoiceRoutes({
+      getInvoiceListPreferences: (input) =>
+        getInvoiceListPreferences(input, visibilityRepository),
+      setInvoiceListPreferences: (input) =>
+        setInvoiceListPreferences(input, visibilityRepository),
+      setInvoiceListVisibility: (input) =>
+        setInvoiceListVisibility(input, visibilityRepository),
       cancelApprovedInvoice: (input) =>
         cancelApprovedInvoice(input, { invoiceCorrectionRepository }),
       copyApprovedInvoiceToDraft: (input) =>

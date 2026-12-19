@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "migration": {
+    "fileName": "042_add_invoice_fiscal_year_label.sql",
+    "sourceSha256": "a222fc0abe667fec9334c05f4aa19deb1be90ce76033cc3d7ac51d75bd7f30bb",
+    "chainSha256": "c7813ea31e92899e36281cfd7937300f4a1eabaa890309ea0fa660b9aef6d7d3"
+  },
+  "settingsSqlSha256": "3984a2cc1da432fb1e7777a6ad4e04154a8c7456a5c3ff4bcd54299bfdac0aa4"
+}

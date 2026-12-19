@@ -11,8 +11,36 @@ import {
   loadApprovedInvoicePage,
   loadSentInvoiceGroupPage,
 } from './useApprovedInvoicePage.js';
-import { createDefaultApprovedInvoiceListControls } from '../approved/approvedInvoiceListFilters.js';
+import { loadFiscalYearStartMonth } from './useApprovedInvoices.js';
+import { createDefaultApprovedInvoiceListControls, getFiscalYearDateRange } from '../approved/approvedInvoiceListFilters.js';
 import { uiText } from '../../../i18n/fi.js';
+
+describe('invoice list fiscal year', () => {
+  it('uses the active month for date ranges even when the displayed year is the end year', async () => {
+    const client = {
+      getInvoiceNumberingSettings: vi.fn().mockResolvedValue({
+        hasUsedNumbering: true, fiscalYearStartMonth: 1,
+      }),
+      getInvoiceNumberingSeriesOverview: vi.fn().mockResolvedValue({
+        activeSeries: { fiscalYearStartMonth: 12, fiscalYearLabel: 'end' },
+      }),
+    };
+    expect(getFiscalYearDateRange(2026, await loadFiscalYearStartMonth(client))).toEqual({
+      dateFrom: '2026-12-01', dateTo: '2027-11-30',
+    });
+  });
+
+  it('needs no history for an unused initial series', async () => {
+    const client = {
+      getInvoiceNumberingSettings: vi.fn().mockResolvedValue({
+        hasUsedNumbering: false, fiscalYearStartMonth: 7,
+      }),
+      getInvoiceNumberingSeriesOverview: vi.fn(),
+    };
+    await expect(loadFiscalYearStartMonth(client)).resolves.toBe(7);
+    expect(client.getInvoiceNumberingSeriesOverview).not.toHaveBeenCalled();
+  });
+});
 
 describe('loadApprovedInvoicePage', () => {
   it('loads an explicitly scoped page with api-client', async () => {
@@ -91,6 +119,22 @@ describe('loadApprovedInvoicePage', () => {
       paymentState: 'all',
       sort: 'invoiceDateDesc',
     });
+  });
+
+  it('requests hidden groups on their own page including all credit and payment states', async () => {
+    const client = {
+      listApprovedInvoices: vi.fn(),
+      listSentInvoiceGroups: vi.fn().mockResolvedValue({
+        groups: [], page: 2, pageSize: 5, totalCount: 5, totalPages: 1,
+      }),
+    };
+    const controls = { ...createDefaultApprovedInvoiceListControls(), page: 2, pageSize: 5 as const };
+    await loadSentInvoiceGroupPage(client, controls, 12, 'all', 'all', true);
+    expect(client.listSentInvoiceGroups).toHaveBeenCalledExactlyOnceWith({
+      creditState: 'all', hidden: true, paymentState: 'all', page: 2, pageSize: 5, sort: 'invoiceDateDesc',
+    });
+    expect(getApprovedInvoiceListErrorMessage(new Error('private'), 'sent', 'all', 'all', true))
+      .toEqual(uiText.invoicing.hiddenSentInvoiceListLoadError);
   });
 
   it('loads paid invoices with an explicit payment-state filter', async () => {

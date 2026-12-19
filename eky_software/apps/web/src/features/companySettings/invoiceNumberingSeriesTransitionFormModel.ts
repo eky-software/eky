@@ -3,10 +3,13 @@ import type {
   InvoiceNumberingSeriesActivationPreviewQuery,
   InvoiceNumberingSeriesOverviewView,
   InvoiceNumberingSeriesReasonCode,
+  UpdateInvoiceNumberingSettingsRequest,
 } from '@eky/api-client';
 
 import {
   invoiceNumberingModeOptions,
+  invoiceNumberingYearSelection,
+  toInvoiceNumberingSettingsForm,
   type InvoiceNumberingSettingsForm,
 } from './invoiceNumberingSettingsFormModel.js';
 
@@ -39,16 +42,11 @@ export function createInvoiceNumberingSeriesTransitionForm(
   previewDate: string,
 ): InvoiceNumberingSeriesTransitionForm {
   return {
+    ...toInvoiceNumberingSettingsForm(overview.activeSeries),
     confirmation: '',
-    firstSequenceNumber: String(overview.activeSeries.firstSequenceNumber),
-    fiscalYearStartMonth: String(
-      overview.activeSeries.fiscalYearStartMonth,
-    ),
-    mode: overview.activeSeries.mode,
     previewDate,
     reasonCode: 'accountingRequirement',
     reasonNote: '',
-    sequencePadding: String(overview.activeSeries.sequencePadding),
   };
 }
 
@@ -56,9 +54,27 @@ export function toInvoiceNumberingSeriesActivationPreviewQuery(
   form: InvoiceNumberingSeriesTransitionForm,
 ): InvoiceNumberingSeriesActivationPreviewQuery {
   return {
-    fiscalYearStartMonth: Number(form.fiscalYearStartMonth),
-    mode: form.mode,
+    ...toSeriesFormat(form),
     previewDate: form.previewDate,
+  };
+}
+
+export function toInvoiceNumberingSeriesSettings(
+  form: InvoiceNumberingSeriesTransitionForm,
+): UpdateInvoiceNumberingSettingsRequest {
+  return {
+    ...toSeriesFormat(form),
+    firstSequenceNumber: Number(form.firstSequenceNumber),
+  };
+}
+
+function toSeriesFormat(
+  form: InvoiceNumberingSeriesTransitionForm,
+): Omit<UpdateInvoiceNumberingSettingsRequest, 'firstSequenceNumber'> {
+  return {
+    fiscalYearStartMonth: Number(form.fiscalYearStartMonth),
+    ...invoiceNumberingYearSelection(form),
+    mode: form.mode,
     sequencePadding: Number(form.sequencePadding),
   };
 }
@@ -135,13 +151,10 @@ export function toActivateInvoiceNumberingSeriesRequest(
   const reasonNote = form.reasonNote.trim();
 
   return {
+    ...toInvoiceNumberingSeriesSettings(form),
     confirmation: form.confirmation,
     currentRevision,
-    firstSequenceNumber: Number(form.firstSequenceNumber),
-    fiscalYearStartMonth: Number(form.fiscalYearStartMonth),
-    mode: form.mode,
     reasonCode: form.reasonCode,
     reasonNote: reasonNote.length > 0 ? reasonNote : null,
-    sequencePadding: Number(form.sequencePadding),
   };
 }

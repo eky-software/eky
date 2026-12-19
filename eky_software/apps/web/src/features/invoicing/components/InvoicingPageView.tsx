@@ -192,6 +192,9 @@ export function InvoicingPageView({
           approvedInvoicePageState={approvedInvoiceListState.approved}
           cancelledInvoicePageState={approvedInvoiceListState.cancelled}
           creditedInvoicePageState={approvedInvoiceListState.credited}
+          hiddenInvoicePageState={approvedInvoiceListState.hidden}
+          hiddenPreference={approvedInvoiceListState.hiddenPreference}
+          visibility={approvedInvoiceListState.visibility}
           customers={customerListState.customers}
           customerErrorMessage={customerListState.errorMessage}
           deleteErrorMessage={deleteState.errorMessage}

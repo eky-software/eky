@@ -9,7 +9,7 @@ import {
   maximumInvoiceNumberingSeriesReasonNoteLength,
   type InvoiceNumberingSeriesReasonCode,
 } from '../domain/invoiceNumberingSeries.js';
-import type { InvoiceNumberingMode } from '../domain/invoiceNumbering.js';
+import { readInvoiceNumberingMode } from './invoiceNumberingSettingsRequest.js';
 
 export type ActivateInvoiceNumberingSeriesRequest = Omit<
   ActivateInvoiceNumberingSeriesInput,
@@ -26,12 +26,13 @@ const activationFields = new Set([
   'currentRevision',
   'firstSequenceNumber',
   'fiscalYearStartMonth',
+  'fiscalYearLabel',
   'mode',
   'reasonCode',
   'reasonNote',
   'sequencePadding',
 ]);
-const previewQueryFields = new Set([
+const requiredPreviewQueryFields = new Set([
   'fiscalYearStartMonth',
   'mode',
   'previewDate',
@@ -51,13 +52,17 @@ export function parseActivateInvoiceNumberingSeriesRequest(
   if (!isRecord(body) || !hasOnlyAllowedFields(body, activationFields)) {
     throw new InvoiceNumberingSeriesRequestValidationError();
   }
+  const numberingMode = readInvoiceNumberingMode(body.mode, body.fiscalYearLabel);
+  if (numberingMode === undefined) {
+    throw new InvoiceNumberingSeriesRequestValidationError();
+  }
 
   const request: ActivateInvoiceNumberingSeriesRequest = {
     confirmation: readBoundedString(body.confirmation, 1, 100),
     currentRevision: readSafeInteger(body.currentRevision),
     firstSequenceNumber: readSafeInteger(body.firstSequenceNumber),
     fiscalYearStartMonth: readSafeInteger(body.fiscalYearStartMonth),
-    mode: readMode(body.mode),
+    ...numberingMode,
     reasonCode: readReasonCode(body.reasonCode),
     sequencePadding: readSafeInteger(body.sequencePadding),
   };
@@ -73,11 +78,16 @@ export function parseActivateInvoiceNumberingSeriesRequest(
 export function parseInvoiceNumberingSeriesActivationPreviewQuery(
   searchParams: URLSearchParams,
 ): InvoiceNumberingSeriesActivationPreviewQuery {
+  const labels = searchParams.getAll('fiscalYearLabel');
+  const numberingMode = readInvoiceNumberingMode(searchParams.get('mode'), labels[0]);
   if (
+    labels.length > 1 ||
+    numberingMode === undefined ||
     [...searchParams.keys()].some(
-      (fieldName) => !previewQueryFields.has(fieldName),
+      (fieldName) =>
+        fieldName !== 'fiscalYearLabel' && !requiredPreviewQueryFields.has(fieldName),
     ) ||
-    [...previewQueryFields].some(
+    [...requiredPreviewQueryFields].some(
       (fieldName) => searchParams.getAll(fieldName).length !== 1,
     )
   ) {
@@ -90,22 +100,10 @@ export function parseInvoiceNumberingSeriesActivationPreviewQuery(
     fiscalYearStartMonth: readIntegerText(
       searchParams.get('fiscalYearStartMonth'),
     ),
-    mode: readMode(searchParams.get('mode')),
+    ...numberingMode,
     previewDate: readIsoCalendarDate(searchParams.get('previewDate')),
     sequencePadding: readIntegerText(searchParams.get('sequencePadding')),
   };
-}
-
-function readMode(value: unknown): InvoiceNumberingMode {
-  if (
-    value === 'calendarYearSequence' ||
-    value === 'fiscalYearSequence' ||
-    value === 'plainSequence'
-  ) {
-    return value;
-  }
-
-  throw new InvoiceNumberingSeriesRequestValidationError();
 }
 
 function readReasonCode(value: unknown): InvoiceNumberingSeriesReasonCode {

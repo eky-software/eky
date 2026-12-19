@@ -104,7 +104,7 @@ export function percentInputToBasisPoints(value: string): number {
   );
   const basisPoints = wholePercent * 100 + decimalPart;
 
-  if (!Number.isSafeInteger(basisPoints) || basisPoints > 100000) {
+  if (!Number.isSafeInteger(basisPoints) || basisPoints > 10_000) {
     throw new Error('Invalid invoice payment settings form.');
   }
 

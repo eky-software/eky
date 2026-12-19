@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  changeInvoiceNumberingField,
   hasInvoiceNumberingSettingsValidationErrors,
   initialInvoiceNumberingSettingsForm,
   toInvoiceNumberingSettingsForm,
@@ -29,6 +30,7 @@ describe('invoiceNumberingSettingsFormModel', () => {
       }),
     ).toEqual({
       firstSequenceNumber: '1001',
+      fiscalYearLabel: 'start',
       fiscalYearStartMonth: '4',
       mode: 'fiscalYearSequence',
       sequencePadding: '5',
@@ -39,6 +41,7 @@ describe('invoiceNumberingSettingsFormModel', () => {
     const request = toUpdateInvoiceNumberingSettingsRequest({
       firstSequenceNumber: '2026001',
       fiscalYearStartMonth: '1',
+      fiscalYearLabel: 'start',
       mode: 'calendarYearSequence',
       sequencePadding: '3',
     });
@@ -54,6 +57,44 @@ describe('invoiceNumberingSettingsFormModel', () => {
     expect(request).not.toHaveProperty('hasUsedNumbering');
     expect(request).not.toHaveProperty('isPersisted');
   });
+
+  it('loads the saved end year and lets an unused series return to start', () => {
+    const form = toInvoiceNumberingSettingsForm({
+      mode: 'fiscalYearSequence',
+      fiscalYearStartMonth: 12,
+      fiscalYearLabel: 'end',
+      firstSequenceNumber: 1,
+      sequencePadding: 4,
+      hasUsedNumbering: false,
+      isPersisted: true,
+      seriesKey: 'default',
+    });
+
+    expect(toUpdateInvoiceNumberingSettingsRequest(form)).toMatchObject({
+      fiscalYearStartMonth: 12,
+      fiscalYearLabel: 'end',
+    });
+    expect(changeInvoiceNumberingField(form, 'fiscalYearLabel', '2027')).toBe(form);
+    const edited = changeInvoiceNumberingField(form, 'fiscalYearLabel', 'start');
+    expect(toUpdateInvoiceNumberingSettingsRequest(edited).fiscalYearLabel).toBe('start');
+  });
+
+  it.each(['calendarYearSequence', 'plainSequence'] as const)(
+    'remembers but omits the hidden end year in %s mode',
+    (mode) => {
+      const form = {
+        ...initialInvoiceNumberingSettingsForm,
+        mode: 'fiscalYearSequence' as const,
+        fiscalYearLabel: 'end' as const,
+      };
+      const changed = changeInvoiceNumberingField(form, 'mode', mode);
+
+      const restored = changeInvoiceNumberingField(changed, 'mode', 'fiscalYearSequence');
+      expect(toUpdateInvoiceNumberingSettingsRequest(restored).fiscalYearLabel).toBe('end');
+      expect(toUpdateInvoiceNumberingSettingsRequest(changed))
+        .not.toHaveProperty('fiscalYearLabel');
+    },
+  );
 
   it('accepts the boundary values used by the UI', () => {
     const errors = validateInvoiceNumberingSettingsForm(

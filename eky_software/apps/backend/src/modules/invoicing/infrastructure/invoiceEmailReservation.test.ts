@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { runMigrations } from '../../../database/migration/runMigrations.js';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 
 import { insert, removeDirectories, temporaryDirectory } from '../../../database/migration/invoiceContentRevisionMigration.fixture.js';
@@ -9,11 +10,39 @@ import type { ReserveEmailDeliveryInput } from '../ports/invoiceDeliveryEventRep
 import { createEmailReservationFixture, invoiceDeliveryState, readReservedEvent, reservationFields } from './invoiceEmailReservation.fixture.js';
 import { closePublicationDatabases, createLegacyPublicationFixture, nextPublicationRevision, openPublicationDatabase, publicationState, setInvoiceStatus } from './sqliteInvoiceDocumentPublication.fixture.js';
 import { SqliteInvoiceDeliveryEventRepository } from './sqliteInvoiceDeliveryEventRepository.js';
+import { SqliteInvoiceListVisibilityRepository } from './sqliteInvoiceListVisibilityRepository.js';
 
 afterEach(closePublicationDatabases);
 afterAll(removeDirectories);
 
 describe('persistent exact SMTP reservation', () => {
+  it('keeps the invoice on the list if a resend was reserved first', async () => {
+    const f = await createEmailReservationFixture();
+    setInvoiceStatus(f.database, f.key, 'sent');
+    await expect(f.delivery.reserveEmailDelivery(f.input)).resolves.toMatchObject({ outcome: 'reserved' });
+    const row = f.database.prepare<[string], { invoice_number: string }>(
+      'SELECT invoice_number FROM invoices WHERE id = ?',
+    ).get(f.key.invoiceId);
+    if (!row) throw new Error('Missing fixture invoice.');
+    const lists = new SqliteInvoiceListVisibilityRepository(f.database);
+    await expect(lists.setVisibility({
+      companyId: f.key.companyId, invoiceId: f.key.invoiceId,
+      confirmationInvoiceNumber: row.invoice_number, hidden: true, actorUserId: 'owner',
+      createdAt: '2027-01-15T13:05:00.000Z', eventId: 'hide-during-delivery',
+    })).rejects.toMatchObject({ code: 'conflict' });
+    expect(f.database.prepare('SELECT * FROM invoice_list_hidden').all()).toEqual([]);
+  });
+
+  it('requires restoring a hidden invoice before making a new SMTP reservation', async () => {
+    const f = await createEmailReservationFixture();
+    setInvoiceStatus(f.database, f.key, 'sent');
+    f.database.prepare(
+      "INSERT INTO invoice_list_hidden VALUES (?, ?, '2027-01-15', 'owner')",
+    ).run(f.key.companyId, f.key.invoiceId);
+    await expect(f.delivery.reserveEmailDelivery(f.input)).resolves.toEqual({ outcome: 'conflict' });
+    expect(readReservedEvent(f.database)).toBeUndefined();
+  });
+
   it.each(['customer', 'smtpTest'] as const)('reserves %s before network without changing the invoice', async (mode) => {
     const f = await createEmailReservationFixture();
     const before = invoiceDeliveryState(f.database);
@@ -102,6 +131,7 @@ describe('persistent exact SMTP reservation', () => {
 
   it.each([true, false])('requires an unambiguous original event reference (present=%s)', async (present) => {
     const f = await createLegacyPublicationFixture({ status: 'succeeded', ...(present ? {} : { documentId: null }) });
+    await runMigrations(f.database);
     const published = await f.repository.publishPreservedLegacyDocument({ scope: f.scope, source: f.source, candidate: f.candidate });
     expect(published.outcome).toBe(present ? 'published' : 'conflict');
     const input: ReserveEmailDeliveryInput = { ...reservationFields, eventId: 'new', mode: 'customer', target: {

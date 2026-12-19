@@ -17,6 +17,7 @@ import {
 
 type SentInvoiceRootFilterParameters = [
   string,
+  number,
   string | null,
   string | null,
   string | null,
@@ -51,6 +52,7 @@ export class SqliteSentInvoiceGroupReader implements SentInvoiceGroupReader {
   ): Promise<SentInvoiceGroupResult> {
     const filterParameters: SentInvoiceRootFilterParameters = [
       query.companyId,
+      query.hidden === true ? 1 : 0,
       query.customerId,
       query.customerId,
       query.billingRecipientCustomerId,
@@ -63,10 +65,13 @@ export class SqliteSentInvoiceGroupReader implements SentInvoiceGroupReader {
       query.paymentState,
     ];
     const orderBy = getApprovedInvoiceListOrderBy(query.sort);
-    const rootInvoiceQuery = createSentInvoiceRootQuery(
-      orderBy,
-      query.creditState,
-    );
+    const rootFilter = createSentInvoiceRootFilter(query.creditState);
+    const rootInvoiceQuery = `
+      SELECT root_invoices.*
+      ${rootFilter}
+      ORDER BY ${orderBy}
+      LIMIT ? OFFSET ?
+    `;
     const rootParameters: SentInvoiceRootListParameters = [
       ...filterParameters,
       query.limit,
@@ -78,27 +83,7 @@ export class SqliteSentInvoiceGroupReader implements SentInvoiceGroupReader {
       .map(toApprovedInvoiceSummary);
     const countRow = this.database
       .prepare<SentInvoiceRootFilterParameters, { total_count: number }>(
-        `
-          SELECT COUNT(*) AS total_count
-          FROM invoices AS root_invoices
-          WHERE
-            root_invoices.company_id = ?
-            AND root_invoices.status = 'sent'
-            AND root_invoices.invoice_kind = 'standard'
-            AND (? IS NULL OR root_invoices.customer_id = ?)
-            AND (
-              ? IS NULL
-              OR (
-                root_invoices.billing_recipient_customer_id = ?
-                AND root_invoices.customer_id
-                  <> root_invoices.billing_recipient_customer_id
-              )
-            )
-            AND (? IS NULL OR root_invoices.invoice_date >= ?)
-            AND (? IS NULL OR root_invoices.invoice_date <= ?)
-            AND (? = 'all' OR root_invoices.payment_state = ?)
-            ${getSentInvoiceCreditStateWhereClause(query.creditState)}
-        `,
+        `SELECT COUNT(*) AS total_count ${rootFilter}`,
       )
       .get(...filterParameters);
 
@@ -171,17 +156,20 @@ export class SqliteSentInvoiceGroupReader implements SentInvoiceGroupReader {
   }
 }
 
-function createSentInvoiceRootQuery(
-  orderBy: string,
+function createSentInvoiceRootFilter(
   creditState: SentInvoiceCreditStateFilter,
 ): string {
   return `
-    SELECT root_invoices.*
     FROM invoices AS root_invoices
     WHERE
       root_invoices.company_id = ?
       AND root_invoices.status = 'sent'
       AND root_invoices.invoice_kind = 'standard'
+      AND EXISTS (
+        SELECT 1 FROM invoice_list_hidden AS hidden
+        WHERE hidden.company_id = root_invoices.company_id
+          AND hidden.invoice_id = root_invoices.id
+      ) = ?
       AND (? IS NULL OR root_invoices.customer_id = ?)
       AND (
         ? IS NULL
@@ -195,8 +183,6 @@ function createSentInvoiceRootQuery(
       AND (? IS NULL OR root_invoices.invoice_date <= ?)
       AND (? = 'all' OR root_invoices.payment_state = ?)
       ${getSentInvoiceCreditStateWhereClause(creditState)}
-    ORDER BY ${orderBy}
-    LIMIT ? OFFSET ?
   `;
 }
 

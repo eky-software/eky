@@ -84,10 +84,24 @@ describe('SqliteInvoiceNumberingRepository', () => {
       );
     `);
     database.exec(seriesMigrationSql);
+    database.exec(readFileSync(
+      new URL('../../../database/migrations/042_add_invoice_fiscal_year_label.sql', import.meta.url),
+      'utf8',
+    ));
   });
 
   afterEach(() => {
     database.close();
+  });
+
+  it('persists and edits the fiscal year label before the first reservation', async () => {
+    const repository = new SqliteInvoiceNumberingRepository(database);
+    const settings = createSettings({ mode: 'fiscalYearSequence', fiscalYearStartMonth: 12 });
+    await saveSettings(repository, settings);
+    const ending = { ...settings, fiscalYearLabel: 'end' as const };
+    await expect(saveSettings(repository, ending)).resolves.toEqual(ending);
+    await expect(repository.getSettings('dev-company', 'default')).resolves.toEqual(ending);
+    await expect(saveSettings(repository, settings)).resolves.toEqual(settings);
   });
 
   it('creates numbering settings and sequence tables with scoped unique keys', () => {

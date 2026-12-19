@@ -272,7 +272,7 @@ Aktiivisen sarjan tekninen avain luetaan repositoryssa luotetulla
 ## Törmäyksettömän Aloitusnumeron Todistus
 
 Puhdas Invoicing-domainin laskenta saa syötteenä uuden sarjan numerointimallin,
-tilikauden aloituskuukauden, paddingin sekä yrityksen kaikki olemassa olevat
+tilikauden aloituskuukauden, vuosivalinnan, paddingin sekä yrityksen kaikki olemassa olevat
 näkyvät laskunumerot. Vertailu tehdään sisäisesti `BigInt`-arvoilla.
 
 Laskenta tarkistaa:
@@ -369,6 +369,15 @@ Read model palauttaa aktiivisen sarjan julkiset asetukset, revisionin,
 vahvistustekstin ja read-only-historian. Se ei palauta teknisiä
 `seriesKey`-arvoja, actoria tai vapaamuotoista muutossyytä.
 
+Asetuksissa, esikatselussa ja aktivoinnissa valinnainen `fiscalYearLabel`
+saa arvon `start` tai tilikausittaisessa numeroinnissa myös `end`.
+Puuttuva kenttä tarkoittaa alkamisvuotta. Migraatio 042 lisää vanhoille
+sarjoille saman oletuksen muuttamatta aiempia numeroita tai laskureita.
+Aktiivinen sarja ja historia ilmoittavat päättymisvuosivalinnan erikseen.
+Vuosivalinnan muutos mitätöi myös vielä kesken olevan esikatselun.
+Laskulistan kausirajaus käyttää aktiivisen sarjan aloituskuukautta ja
+kauden alkamisvuotta riippumatta laskunumeron vuosiosasta.
+
 Esikatselu laskee backendissä pienimmän turvallisen aloitusnumeron eikä varaa
 numeroa. Aktivointikomento luo uuden teknisen sarjan ja vaihtaa pointerin
 atomisesti.
@@ -414,7 +423,7 @@ Käyttäjä antaa:
 
 UI näyttää:
 
-- seuraavan laskunumeron esikatselun
+- esimerkkilaskunumeron pienimmällä turvallisella aloitusnumerolla
 - varoituksen siitä, että vanha sarja ja laskut säilyvät
 - varoituksen siitä, ettei aktivointia peruta poistamalla historiaa
 

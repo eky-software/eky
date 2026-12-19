@@ -11,7 +11,7 @@ import {
   type SentInvoiceGroupListPage,
   type SentInvoicePaymentStateFilter,
 } from '@eky/api-client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import {
   createApprovedInvoiceListQuery,
@@ -51,6 +51,7 @@ export function useApprovedInvoicePage(
   fiscalYearStartMonth: number | null,
   creditState: SentInvoiceCreditStateFilter = 'all',
   paymentState: SentInvoicePaymentStateFilter = 'all',
+  visibility: 'visible' | 'hidden' | 'disabled' = 'visible',
 ): ApprovedInvoicePageState {
   const [controls, setControls] = useState(
     createDefaultApprovedInvoiceListControls,
@@ -62,6 +63,21 @@ export function useApprovedInvoicePage(
   const [totalCount, setTotalCount] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const requestSequence = useRef(0);
+  const owner = useRef<ApprovedInvoicePageClient | null>(apiClient);
+
+  useLayoutEffect(() => {
+    owner.current = apiClient;
+    setInvoices([]);
+    setInvoiceGroups([]);
+    setTotalCount(0);
+    setTotalPages(0);
+    setIsLoading(true);
+    setErrorMessage(null);
+    return () => {
+      owner.current = null;
+      requestSequence.current += 1;
+    };
+  }, [apiClient, visibility]);
 
   useEffect(() => {
     if (fiscalYearStartMonth === null) {
@@ -84,6 +100,9 @@ export function useApprovedInvoicePage(
   }, [fiscalYearStartMonth]);
 
   const refresh = useCallback(async (): Promise<void> => {
+    if (visibility === 'disabled' || owner.current !== apiClient) {
+      return;
+    }
     const requestId = requestSequence.current + 1;
     requestSequence.current = requestId;
     setIsLoading(true);
@@ -98,6 +117,7 @@ export function useApprovedInvoicePage(
               fiscalYearStartMonth,
               creditState,
               paymentState,
+              visibility === 'hidden',
             )
           : null;
       const page =
@@ -123,6 +143,8 @@ export function useApprovedInvoicePage(
       const lastAvailablePage = Math.max(1, page.totalPages);
 
       if (controls.page > lastAvailablePage) {
+        // Keep the previous rows inaccessible while reloading the last nonempty page.
+        requestSequence.current += 1;
         setControls((current) => ({
           ...current,
           page: lastAvailablePage,
@@ -149,6 +171,7 @@ export function useApprovedInvoicePage(
           status,
           creditState,
           paymentState,
+          visibility === 'hidden',
         ),
       );
     } finally {
@@ -163,6 +186,7 @@ export function useApprovedInvoicePage(
     fiscalYearStartMonth,
     paymentState,
     status,
+    visibility,
   ]);
 
   useEffect(() => {
@@ -219,6 +243,7 @@ export async function loadSentInvoiceGroupPage(
   fiscalYearStartMonth: number | null,
   creditState: SentInvoiceCreditStateFilter = 'all',
   paymentState: SentInvoicePaymentStateFilter = 'all',
+  hidden = false,
 ): Promise<SentInvoiceGroupListPage> {
   const { status: _status, ...query } = createApprovedInvoiceListQuery(
     'sent',
@@ -228,6 +253,7 @@ export async function loadSentInvoiceGroupPage(
   const page = await apiClient.listSentInvoiceGroups({
     ...query,
     creditState,
+    ...(hidden ? { hidden: true } : {}),
     paymentState,
   });
 
@@ -282,7 +308,12 @@ export function getApprovedInvoiceListErrorMessage(
   status: ApprovedInvoiceViewStatus,
   creditState: SentInvoiceCreditStateFilter = 'all',
   paymentState: SentInvoicePaymentStateFilter = 'all',
+  hidden = false,
 ): string {
+  if (hidden) {
+    return uiText.invoicing.hiddenSentInvoiceListLoadError;
+  }
+
   const fallbackMessage =
     status === 'sent'
       ? creditState === 'credited'

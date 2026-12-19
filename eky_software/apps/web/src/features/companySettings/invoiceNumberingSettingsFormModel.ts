@@ -1,12 +1,15 @@
 import type {
+  FiscalYearLabel,
   InvoiceNumberingSettingsMode,
   InvoiceNumberingSettingsView,
+  InvoiceNumberingSeriesSettingsView,
   UpdateInvoiceNumberingSettingsRequest,
 } from '@eky/api-client';
 
 export interface InvoiceNumberingSettingsForm {
   mode: InvoiceNumberingSettingsMode;
   fiscalYearStartMonth: string;
+  fiscalYearLabel: FiscalYearLabel;
   sequencePadding: string;
   firstSequenceNumber: string;
 }
@@ -42,19 +45,41 @@ export const monthOptions = [
 export const initialInvoiceNumberingSettingsForm: InvoiceNumberingSettingsForm = {
   mode: 'calendarYearSequence',
   fiscalYearStartMonth: '1',
+  fiscalYearLabel: 'start',
   sequencePadding: '4',
   firstSequenceNumber: '1',
 };
 
 export function toInvoiceNumberingSettingsForm(
-  settings: InvoiceNumberingSettingsView,
+  settings: InvoiceNumberingSettingsView | InvoiceNumberingSeriesSettingsView,
 ): InvoiceNumberingSettingsForm {
   return {
     mode: settings.mode,
     fiscalYearStartMonth: String(settings.fiscalYearStartMonth),
+    fiscalYearLabel: settings.fiscalYearLabel ?? 'start',
     sequencePadding: String(settings.sequencePadding),
     firstSequenceNumber: String(settings.firstSequenceNumber),
   };
+}
+
+export function changeInvoiceNumberingField<T extends InvoiceNumberingSettingsForm>(
+  form: T,
+  fieldName: keyof T,
+  value: string,
+): T {
+  if (fieldName === 'fiscalYearLabel' && value !== 'start' && value !== 'end') {
+    return form;
+  }
+
+  return { ...form, [fieldName]: value };
+}
+
+export function invoiceNumberingYearSelection(
+  form: InvoiceNumberingSettingsForm,
+): Pick<UpdateInvoiceNumberingSettingsRequest, 'fiscalYearLabel'> {
+  return form.mode === 'fiscalYearSequence'
+    ? { fiscalYearLabel: form.fiscalYearLabel }
+    : {};
 }
 
 export function validateInvoiceNumberingSettingsForm(
@@ -118,6 +143,7 @@ export function toUpdateInvoiceNumberingSettingsRequest(
   return {
     mode: form.mode,
     fiscalYearStartMonth,
+    ...invoiceNumberingYearSelection(form),
     sequencePadding,
     firstSequenceNumber,
   };

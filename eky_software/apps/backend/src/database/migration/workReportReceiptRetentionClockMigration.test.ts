@@ -53,8 +53,12 @@ describe('Work Reports receipt clock migration', () => {
       const before = inspectSqliteProfileDatabase(path, migrationsDirectory, 'restoreCompatible');
       expect(before.appliedMigrationNames.at(-1)).toBe('040_create_work_reports.sql');
 
-      await runMigrations(database);
-      const after = inspectSqliteProfileDatabase(path, migrationsDirectory);
+      copyFileSync(
+        join(migrationsDirectory, workReportReceiptRetentionClockMigrationName),
+        join(prefix, workReportReceiptRetentionClockMigrationName),
+      );
+      await runMigrations(database, { migrationsDirectory: prefix });
+      const after = inspectSqliteProfileDatabase(path, migrationsDirectory, 'restoreCompatible');
       expect(after.profileId).toBe(before.profileId);
       expect(after.appliedMigrationNames).toEqual([...before.appliedMigrationNames, workReportReceiptRetentionClockMigrationName]);
       expect(businessRows()).toEqual(beforeRows);

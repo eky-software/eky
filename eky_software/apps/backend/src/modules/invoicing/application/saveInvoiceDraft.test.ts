@@ -424,6 +424,26 @@ describe('saveInvoiceDraft', () => {
     expect(draft.lines.map((line) => line.unit)).toEqual(['pak', 'ltk']);
   });
 
+  it('rejects excessive manual and legacy defaults until explicitly corrected', async () => {
+    const dependencies = createDependencies(true, {
+      companyId: 'dev-company',
+      createdAt: '2026-06-13T10:00:00.000Z',
+      defaultLatePaymentInterestBasisPoints: 100_000,
+      defaultReminderPeriodDays: 8,
+      updatedAt: '2026-06-13T10:00:00.000Z',
+    });
+
+    await expect(saveInvoiceDraft(createInput(), dependencies))
+      .rejects.toBeInstanceOf(InvoiceDraftValidationError);
+    await expect(
+      saveInvoiceDraft(createInput({ latePaymentInterestBasisPoints: 10_001 }), dependencies),
+    ).rejects.toBeInstanceOf(InvoiceDraftValidationError);
+    expect(dependencies.invoiceDraftRepository.savedDraft).toBeUndefined();
+    await expect(
+      saveInvoiceDraft(createInput({ latePaymentInterestBasisPoints: 10_000 }), dependencies),
+    ).resolves.toMatchObject({ latePaymentInterestBasisPoints: 10_000 });
+  });
+
   it('uses invoice payment settings as the late payment interest default', async () => {
     const draft = await saveInvoiceDraft(
       createInput(),

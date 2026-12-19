@@ -217,6 +217,27 @@ Hyväksyntä ei saa ohittaa backend-validointia, numerointia, snapshotin muodost
 
 Virallinen laskunumero annetaan vasta hyväksynnässä. Luonnoksella on tekninen tunniste, mutta ei virallista laskunumeroa.
 
+### Lähetetyn laskuryhmän näkyvyys
+
+Migraation 043 yrityskohtainen `invoice_list_hidden` viittaa vain lähetettyyn
+tavalliseen päälaskuun. Pää- ja hyvityslaskut suodatetaan ennen laskentaa ja
+sivutusta myös omistaja- ja laskutettavasuodatuksissa. Maksu, hyvitys,
+numerointi, PDF, toimitushistoria ja alkuperäiset laskutiedot säilyvät.
+Näkyvyys ei ole laskun tila eikä rajaa oikeutta lukea laskun tietoja.
+
+- `manageInvoiceCorrections` vaaditaan piilotukseen, palautukseen ja
+  `GET /sent-invoice-groups?hidden=true` -lukuun. `POST /invoices/:invoiceId/list-visibility`
+  vaatii tavoitetilan ja alkuperäisen numeron täsmällisen vahvistuksen.
+  Näkyvyyden muutos ja yksi muuttumaton tapahtuma tallennetaan samassa
+  transaktiossa. Saman tavoitetilan toisto ei tuota uutta tapahtumaa.
+- Keskeneräinen hyvitys tai selvittämätön toimitus estää piilottamisen.
+  Piilotettu ryhmä palautetaan ennen maksumerkinnän muutosta, uutta hyvitystä
+  tai uutta sähköpostilähetystä. Jo tehdyn lähetyksen lopputulos käsitellään
+  tavalliseen tapaan.
+- `manageInvoiceSettings` vaaditaan yrityksen `GET /invoice-list-preferences`
+  ja `PUT /invoice-list-preferences` -toimintoihin. `showHiddenSentInvoices`
+  on oletuksena pois päältä. Valinta vaikuttaa vain listan näyttämiseen.
+
 ## Perinteinen laskutus
 
 Ensimmäinen MVP voi sisältää perinteisen laskunkirjoituksen:
@@ -691,7 +712,9 @@ oletusviivästyskoron ja oletushuomautusajan:
 - `defaultLatePaymentInterestBasisPoints`
 - `defaultReminderPeriodDays`
 
-Viivästyskorko tallennetaan basis pointseina:
+Uuden viivästyskoron tekninen raja on 0–100 % eli 0–10 000 korkopistettä.
+[Syöttö ja historialliset arvot](../architecture/invoicing-tax-and-correction-roadmap.md#viivästyskorko)
+kuvaa migraation 044 rajat. Esimerkkejä korkopisteistä
 
 ```text
 9,50 % -> 950
@@ -716,10 +739,12 @@ myöhemmässä hyväksyntätransaktiossa.
 
 Ensimmäisessä asetusten API-polussa käytetään vain oletussarjaa `default`.
 Jos kyseistä sarjaa on jo käytetty, tavallinen asetustallennus ei saa muuttaa
-numerointimallia, tilikauden aloituskuukautta, numeron pituutta tai ensimmäistä
-sarjanumeroa. Sama-arvoinen tallennus saa onnistua idempotentisti.
-Käytön jälkeinen hallittu numerointimuutos suunnitellaan myöhemmin erillisenä
-toimintona.
+numerointimallia, tilikauden aloituskuukautta, laskunumeron vuosivalintaa,
+numeron pituutta tai ensimmäistä sarjanumeroa. Sama-arvoinen pyyntö palauttaa
+käytetyn oletussarjan tiedot kirjoittamatta niitä uudelleen. Käytön jälkeen
+numerointia muutetaan ottamalla hallitusti käyttöön uusi sarja.
+Tilikausittaisessa mallissa valitaan kauden alkamisvuosi tai päättymisvuosi.
+Valinta koskee sekä uusia tavallisia laskuja että uusia hyvityslaskuja.
 
 Numerointisarjojen, tilikausipohjaisen numeroinnin, kalenterivuosipohjaisen numeroinnin, numerointiasetusten muuttamisen ja local/cloud-numeroinnin tarkemmat periaatteet on kuvattu dokumentissa `docs/architecture/invoice-approval-numbering-plan.md`.
 
@@ -773,7 +798,10 @@ Observabilityn yhteiset rajat ovat dokumentissa
 Invoicing omistaa lasku-PDF:ien auktoritatiivisen backup-catalog-portin.
 Portti luetteloi kaikki snapshotin `invoice_documents`-rivit riippumatta
 siitä, onko lasku hyväksytty, lähetetty, hyvitetty, peruttu tai
-uudelleenhyväksytty. Backup-infrastruktuuri ei selaa storagea arvaamalla.
+uudelleenhyväksytty. Listalta piilotettujen laskujen ja hyvitysten PDF:t
+kuuluvat samaan luetteloon. Yrityksen näyttöasetus, piilotusmerkinnät ja
+näkyvyyden muutoshistoria säilyvät tietokannan mukana.
+Backup-infrastruktuuri ei selaa storagea arvaamalla.
 
 B3-B5:n revisiohistoriassa mukaan kuuluvat myös aikaisempien revisioiden
 PDF:t, alkuperäiset legacy-dokumentit ja erikseen säilytetyt legacy-kopiot.

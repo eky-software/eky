@@ -4,6 +4,7 @@ import { requirePermission } from '@eky/permissions';
 import {
   defaultInvoiceNumberSeriesKey,
   validateInvoiceNumberingSettings,
+  type FiscalYearLabel,
   type InvoiceNumberingMode,
   type InvoiceNumberingSettings,
   type StoredInvoiceNumberingSettings,
@@ -20,6 +21,7 @@ export interface UpdateInvoiceNumberingSettingsInput {
   actorContext: ActorContext;
   mode: InvoiceNumberingMode;
   fiscalYearStartMonth: number;
+  fiscalYearLabel?: FiscalYearLabel;
   sequencePadding: number;
   firstSequenceNumber: number;
   now: string;
@@ -41,6 +43,7 @@ function toNumberingSettings(
   return {
     mode: input.mode,
     fiscalYearStartMonth: input.fiscalYearStartMonth,
+    ...(input.fiscalYearLabel === undefined ? {} : { fiscalYearLabel: input.fiscalYearLabel }),
     sequencePadding: input.sequencePadding,
     firstSequenceNumber: input.firstSequenceNumber,
   };
@@ -53,6 +56,7 @@ function settingsAreEqual(
   return (
     currentSettings.mode === nextSettings.mode &&
     currentSettings.fiscalYearStartMonth === nextSettings.fiscalYearStartMonth &&
+    (currentSettings.fiscalYearLabel ?? 'start') === (nextSettings.fiscalYearLabel ?? 'start') &&
     currentSettings.sequencePadding === nextSettings.sequencePadding &&
     currentSettings.firstSequenceNumber === nextSettings.firstSequenceNumber
   );
@@ -102,14 +106,13 @@ export async function updateInvoiceNumberingSettings(
     validateInvoiceNumberingSettings(currentSettings);
   }
 
-  if (
-    hasUsedNumbering &&
-    currentSettings !== undefined &&
-    !settingsAreEqual(currentSettings, nextSettings)
-  ) {
-    throw new InvoiceNumberingSettingsError(
-      'Invoice numbering settings cannot be changed after numbering has been used.',
-    );
+  if (hasUsedNumbering && currentSettings !== undefined) {
+    if (!settingsAreEqual(currentSettings, nextSettings)) {
+      throw new InvoiceNumberingSettingsError(
+        'Invoice numbering settings cannot be changed after numbering has been used.',
+      );
+    }
+    return toInvoiceNumberingSettingsView(currentSettings, true);
   }
 
   const savedSettings = await invoiceNumberingSettingsRepository.saveSettings(

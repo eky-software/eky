@@ -149,7 +149,7 @@ test('one cadence entry calls existing owners and always aggregates without repl
       continue;
     }
     assert.ok(['actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
-      'actions/setup-node@820762786026740c76f36085b0efc47a31fe5020',
+      'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce',
       './.github/actions/collect-ci-failure-evidence'].includes(action));
   }
 });

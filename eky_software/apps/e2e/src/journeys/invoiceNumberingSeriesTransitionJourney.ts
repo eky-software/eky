@@ -120,6 +120,14 @@ export async function activateInvoiceNumberingSeriesThroughUi(
     ),
   ).toHaveCount(0);
 
+  await harness.page.getByLabel('Numerointitapa').selectOption('fiscalYearSequence');
+  await harness.page.getByLabel('Tilikauden aloituskuukausi').selectOption('12');
+  const label = harness.page.getByLabel('Laskunumeron vuosi');
+  await expect(label).toHaveValue('start');
+  await label.selectOption('end');
+  const previewDate = await harness.page.getByLabel('Esikatselun päivämäärä').inputValue();
+  const endYear = Number(previewDate.slice(0, 4)) + (previewDate.slice(5, 7) === '12' ? 1 : 0);
+
   const previewResponse = harness.page.waitForResponse(
     (response) =>
       response.request().method() === 'GET' &&
@@ -134,7 +142,11 @@ export async function activateInvoiceNumberingSeriesThroughUi(
   const firstSequenceNumber = harness.page.getByLabel(
     'Uuden sarjan ensimmäinen numero',
   );
-  await expect(firstSequenceNumber).not.toHaveValue('');
+  await expect(firstSequenceNumber).toHaveValue('2');
+  await expect(harness.page.getByText(
+    'Esimerkkilaskunumero pienimmällä aloitusnumerolla: ' + endYear + '0002',
+    { exact: true },
+  )).toBeVisible();
   await harness.page
     .getByLabel('Muutoksen syy')
     .selectOption('accountingRequirement');
@@ -180,11 +192,13 @@ export async function activateInvoiceNumberingSeriesThroughUi(
     readE2eSqliteRows(
       harness.databaseFilePath,
       `
-        SELECT revision
-        FROM invoice_numbering_active_series
+        SELECT active.revision, settings.fiscal_year_label, settings.fiscal_year_start_month
+        FROM invoice_numbering_active_series AS active
+        JOIN invoice_numbering_settings AS settings
+          ON settings.company_id = active.company_id AND settings.series_key = active.active_series_key
       `,
     ),
-  ).toEqual([{ revision: 2 }]);
+  ).toEqual([{ revision: 2, fiscal_year_label: 'end', fiscal_year_start_month: 12 }]);
   expect(await harness.page.locator('body').innerText()).not.toContain(
     readActiveSeriesKey(harness.databaseFilePath),
   );

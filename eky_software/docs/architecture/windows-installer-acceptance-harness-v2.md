@@ -1785,12 +1785,12 @@ release-ehdokas ajavat koko matriisin.
 
 ### Hyväksytyt artifact-actionit
 
-GitHub API:sta 3.9.2026 varmennetut viralliset upstream-versiot ovat:
+GitHubin julkaisutunnisteista 19.12.2026 tarkistetut versiot ovat seuraavat.
 
-- `actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a`
-  (`v7.0.1`, MIT)
-- `actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c`
-  (`v8.0.1`, MIT)
+- `actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9`
+  (`v7.0.2`, MIT)
+- `actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333`
+  (`v8.0.2`, MIT)
 
 V2.1-feasibility ei vielä käytä näitä actioneita. Kun artifact fan-out
 myöhemmin toteutetaan, SHA-lukitus, rajattu retention, yksiselitteinen
@@ -2382,7 +2382,7 @@ verifier tarkistaa ennen semanttista cleanupia:
 - source- ja target-artifactien tavut ovat edelleen muuttumattomat.
 
 Legacy-tarkistuksessa ensimmäisen rekisterin on oltava v1 myös
-kohdeversioissa 0.3.1, 0.3.2, 0.4.0, 0.4.1, 0.4.2, 0.4.3 ja 0.4.4.
+kohdeversioissa 0.3.1, 0.3.2, 0.4.0, 0.4.1, 0.4.2, 0.4.3, 0.4.4 ja 0.4.5.
 Ainoa sallittu tavumuutos kahden käynnistyksen välillä on hyväksytyn
 buildin v1 → v2 -muunnos.
 Lukija johtaa odotetun v2-tiivisteen ensimmäisen rekisterin samoista
@@ -2410,8 +2410,29 @@ todistaa sen objektien vastaavuuden myös 041-schemassa. Kohteen ledgerin
 039-, 040- ja 041-riveillä on varmennetun kohdepaketin metadata. Uusien
 työraporttitaulujen lähtötila on tyhjä, ja 041:n elapsed clock -taulussa on
 yksinomainen alustusrivi `(1, 0)`. Todisteen `migration038To041`-muoto
-sitoo molempien sopimustiedostojen tiivisteet. Erikseen sallittuja ketjuja
-ovat 038, 039 ja 041.
+sitoo molempien sopimustiedostojen tiivisteet.
+
+Todiste `migration038To042` sitoo edellisen sopimuksen tiivisteen ja
+`legacyUpgradeDatabase042.extension.json`-tiedoston tiivisteen. Laajennus
+kiinnittää migraation 042 SQL-tavut, ketjun ja `invoice_numbering_settings`-
+taulun uuden määrittelyn. Ainoa lisäys 041:n skeemaan on taulun viimeinen
+sarake `fiscal_year_label`. Lukija vertaa jokaista vanhaa asetusriviä
+alkuperäiseen riviin, johon se lisää odotetuksi arvoksi tekstin `start`.
+Myös migraation 042 metadatan pitää vastata varmennettua kohdepakettia.
+
+Todiste `migration038To043` sitoo 042-sopimuksen tiivisteen ja
+`legacyUpgradeDatabase043.extension.json`-tiedoston tiivisteen. Laajennus
+kiinnittää migraation 043 SQL-tavut, ketjun ja lisätyt skeemaobjektit.
+Kaikki 042-tarkistukset säilyvät. Kohdepaketin metadata kattaa myös 043:n.
+Ensimmäisen käynnistyksen jälkeen taulut `invoice_list_hidden`,
+`invoice_list_preferences` ja `invoice_list_visibility_events` ovat tyhjiä.
+
+Todiste `migration038To044` sitoo 043-sopimuksen tiivisteen ja
+`legacyUpgradeDatabase044.extension.json`-tiedoston tiivisteen. Migraation
+044 tarkat SQL-tavut ja ketju lisäävät skeemaan ainoastaan neljä
+viivästyskoron syöttöä rajaavaa triggeriä. Myös aiemmat yli 100 prosentin
+korot säilyvät sellaisinaan asetuksissa, luonnoksissa ja laskuilla.
+Sallitut kohdeketjut ovat 038, 039, 041, 042, 043 ja 044.
 
 Sopimuksen testifixture käyttää myös nykyistä migration-metadatan omistajaa
 suoraan lähteestä. Noden suora TypeScript-luku ei muuta sen `.js`-tuontia
@@ -2450,7 +2471,7 @@ Lukija ei käynnistä sovellusta, migroi, checkpointtaa tai korjaa kantaa.
 Integrity-, foreign-key- ja suljetun katalogin tarkistukset sekä ennen/jälkeen-
 inventaario ovat pakollisia. Ensimmäisen kohdekäynnistyksen ainoa semanttinen
 tavupoikkeus koskee täsmällistä `eky.sqlite`-tiedostoa ja vain todistettua
-038–039- tai 038–041-siirtymää. Historiallinen lähde, muu data/storage ja
+038–039-, 038–041-, 038–042-, 038–043- tai 038–044-siirtymää. Historiallinen lähde, muu data/storage ja
 PDF:t säilyvät tarkassa tavuehdossa.
 
 Runtime-buildin tunnistetiedot luetaan todellisen paketoijan tuottaman

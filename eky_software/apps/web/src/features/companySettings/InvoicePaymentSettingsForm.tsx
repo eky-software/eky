@@ -30,6 +30,7 @@ export function InvoicePaymentSettingsForm({
   onSubmit,
 }: InvoicePaymentSettingsFormProps): React.JSX.Element {
   const isDefaultPreview = settings ? !settings.isPersisted : false;
+  const hasLegacyInterest = settings !== null && settings.defaultLatePaymentInterestBasisPoints > 10_000;
 
   return (
     <section className={`panel ${styles.panel}`}>
@@ -46,6 +47,9 @@ export function InvoicePaymentSettingsForm({
 
       {isDefaultPreview ? (
         <p className="message">{uiText.companySettings.invoicePaymentDefaultInfo}</p>
+      ) : null}
+      {hasLegacyInterest ? (
+        <p className="message" role="status">{uiText.companySettings.invoicePaymentLegacyInterest}</p>
       ) : null}
       {successMessage ? <p className="message success-message">{successMessage}</p> : null}
       {errorMessage ? <p className="message error-message">{errorMessage}</p> : null}

@@ -99,16 +99,18 @@ ulkopuolisuus toteutetaan myöhemmin omina käsittelyinään.
 
 ## Viivästyskorko
 
-Nykyinen todellinen tekninen maksimi on `100000` basis pointia eli 1000 %.
-Sama raja on domain-validoinnissa, web-lomakkeessa ja nykyisten SQLite-
-rakenteiden CHECK-rajoissa. Raja on epärealistinen yhden koneen pilotille ja
-muodostaa release-blockerin ennen oikeaa laskutusdataa.
+Omistaja valitsi uusien syötteiden tekniseksi rajaksi 0–100 % eli
+0–10 000 korkopistettä. Raja koskee yrityksen maksuehtojen tallennusta,
+tavallisen laskuluonnoksen tallennusta, kopiointia ja hyväksyntää. Tarkistus
+tehdään myös uudelleenhyväksynnässä ennen numerointia. Rajat ovat sallittuja.
+Oletusarvo ilman tallennettua asetusta on 0 %. Ohjelma ei valitse korkolain
+mukaista korkoa eikä muuta tallennettua prosenttia automaattisesti.
 
-Tuleva rajattu korjaus määrittelee realistisen ylärajan yhdessä projektin
-omistajan ja tarvittaessa kirjanpitäjän kanssa, päivittää backend- ja
-frontend-validoinnin sekä tekee julkaistuihin skeemoihin uuden migraation.
-Nykyisiä migraatioita ei muokata jälkikäteen. Tätä arvoa ei muuteta
-observability-dokumentaatiocommitissa.
+Migraatio 044 tarkistaa asetuksen ja luonnoksen uudet tai muuttuneet arvot.
+Aiemmat migraatiot sekä vanhojen arvojen lukuraja 100 000 korkopistettä
+säilyvät. Aiempi ylitys näytetään sellaisenaan ja käyttäjä korjaa sen ennen
+uutta tallennusta. Aiempi hyväksyntä, hyvityksen lähde ja revisiohistoria
+eivät muutu. Uuden version toimitus edellyttää tavallista päivityskoetta.
 
 Lopullista automaattista korkolain mukaista mallia ei päätetä tässä vaiheessa.
 Jos Eky myöhemmin ehdottaa viivästyskorkoa lain perusteella, ehdotuksen lähde,

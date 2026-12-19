@@ -1,5 +1,6 @@
 import {
   defaultInvoiceNumberSeriesKey,
+  type FiscalYearLabel,
   type InvoiceNumberingMode,
   type InvoiceNumberingSettings,
   type StoredInvoiceNumberingSettings,
@@ -9,6 +10,7 @@ export interface InvoiceNumberingSettingsView {
   seriesKey: string;
   mode: InvoiceNumberingMode;
   fiscalYearStartMonth: number;
+  fiscalYearLabel?: FiscalYearLabel;
   sequencePadding: number;
   firstSequenceNumber: number;
   hasUsedNumbering: boolean;
@@ -39,6 +41,7 @@ export function toInvoiceNumberingSettingsView(
     seriesKey: settings.seriesKey,
     mode: settings.mode,
     fiscalYearStartMonth: settings.fiscalYearStartMonth,
+    ...(settings.fiscalYearLabel === 'end' ? { fiscalYearLabel: settings.fiscalYearLabel } : {}),
     sequencePadding: settings.sequencePadding,
     firstSequenceNumber: settings.firstSequenceNumber,
     hasUsedNumbering,

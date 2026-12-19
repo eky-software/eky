@@ -1,3 +1,5 @@
+import { createActorContext } from '@eky/auth';
+import { AuthorizationError } from '@eky/permissions';
 import { describe, expect, it, vi } from 'vitest';
 
 import { InvoiceDraftValidationError } from '../domain/invoiceDraftValidationError.js';
@@ -5,6 +7,45 @@ import type { SentInvoiceGroupReader } from '../ports/sentInvoiceGroupReader.js'
 import { listSentInvoiceGroups } from './listSentInvoiceGroups.js';
 
 describe('listSentInvoiceGroups', () => {
+  it('requires a correction permission in the same company for hidden groups', async () => {
+    const reader = createReader();
+    const input = {
+      companyId: 'dev-company',
+      hidden: true,
+      page: 1,
+      pageSize: 20,
+      sort: 'invoiceDateDesc',
+    } as const;
+    const actorContext = createActorContext({
+      actorId: 'local-owner',
+      authenticationMode: 'local',
+      companyId: input.companyId,
+      permissions: ['manageInvoiceCorrections'],
+    });
+
+    await expect(listSentInvoiceGroups(input, reader)).rejects.toBeInstanceOf(
+      AuthorizationError,
+    );
+    await expect(
+      listSentInvoiceGroups({ ...input, actorContext, companyId: 'other' }, reader),
+    ).rejects.toBeInstanceOf(AuthorizationError);
+    await expect(
+      listSentInvoiceGroups({
+        ...input,
+        actorContext: createActorContext({ ...actorContext, permissions: [] }),
+      }, reader),
+    ).rejects.toBeInstanceOf(AuthorizationError);
+    await expect(
+      listSentInvoiceGroups({ ...input, hidden: 'true' as unknown as boolean }, reader),
+    ).rejects.toBeInstanceOf(InvoiceDraftValidationError);
+    expect(reader.listSentInvoiceGroups).not.toHaveBeenCalled();
+
+    await listSentInvoiceGroups({ ...input, actorContext }, reader);
+    expect(reader.listSentInvoiceGroups).toHaveBeenCalledWith(
+      expect.objectContaining({ companyId: input.companyId, hidden: true }),
+    );
+  });
+
   it('passes a company-scoped root pagination query to the reader', async () => {
     const reader = createReader();
     vi.mocked(reader.listSentInvoiceGroups).mockResolvedValue({

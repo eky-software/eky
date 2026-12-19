@@ -18,6 +18,7 @@ import { InvoiceNumberingError } from '../domain/invoiceNumberingError.js';
 import type { InvoiceSettingsAuditEvent } from '../domain/invoiceSettingsAuditEvent.js';
 import type { InvoiceNumberSequenceRepository } from '../ports/invoiceNumberSequenceRepository.js';
 import type { InvoiceNumberingSettingsRepository } from '../ports/invoiceNumberingSettingsRepository.js';
+import { toNumberingSettings } from './invoiceApprovalPersistenceRows.js';
 import { insertInvoiceSettingsAuditEvent } from './invoiceSettingsAuditPersistence.js';
 
 type InvoiceNumberingSettingsSaveParameters = [
@@ -25,6 +26,7 @@ type InvoiceNumberingSettingsSaveParameters = [
   string,
   string,
   number,
+  string,
   number,
   number,
   string,
@@ -81,25 +83,11 @@ function toInvoiceNumberingSettingsRow(
     series_key: settings.seriesKey,
     mode: settings.mode,
     fiscal_year_start_month: settings.fiscalYearStartMonth,
+    fiscal_year_label: settings.fiscalYearLabel ?? 'start',
     sequence_padding: settings.sequencePadding,
     first_sequence_number: settings.firstSequenceNumber,
     created_at: settings.createdAt,
     updated_at: settings.updatedAt,
-  };
-}
-
-function toStoredInvoiceNumberingSettings(
-  row: InvoiceNumberingSettingsRow,
-): StoredInvoiceNumberingSettings {
-  return {
-    companyId: row.company_id,
-    seriesKey: row.series_key,
-    mode: row.mode as StoredInvoiceNumberingSettings['mode'],
-    fiscalYearStartMonth: row.fiscal_year_start_month,
-    sequencePadding: row.sequence_padding,
-    firstSequenceNumber: row.first_sequence_number,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
   };
 }
 
@@ -148,6 +136,7 @@ export class SqliteInvoiceNumberingRepository
             series_key,
             mode,
             fiscal_year_start_month,
+            fiscal_year_label,
             sequence_padding,
             first_sequence_number,
             created_at,
@@ -160,7 +149,7 @@ export class SqliteInvoiceNumberingRepository
 
     return row === undefined
       ? undefined
-      : toStoredInvoiceNumberingSettings(row);
+      : toNumberingSettings(row.company_id, row.series_key, row);
   }
 
   async saveSettings(
@@ -180,15 +169,17 @@ export class SqliteInvoiceNumberingRepository
               series_key,
               mode,
               fiscal_year_start_month,
+              fiscal_year_label,
               sequence_padding,
               first_sequence_number,
               created_at,
               updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(company_id, series_key) DO UPDATE SET
               mode = excluded.mode,
               fiscal_year_start_month = excluded.fiscal_year_start_month,
+              fiscal_year_label = excluded.fiscal_year_label,
               sequence_padding = excluded.sequence_padding,
               first_sequence_number = excluded.first_sequence_number,
               updated_at = excluded.updated_at
@@ -199,6 +190,7 @@ export class SqliteInvoiceNumberingRepository
           row.series_key,
           row.mode,
           row.fiscal_year_start_month,
+          row.fiscal_year_label,
           row.sequence_padding,
           row.first_sequence_number,
           row.created_at,
@@ -253,16 +245,24 @@ export class SqliteInvoiceNumberingRepository
     seriesKey: string,
   ): Promise<boolean> {
     const row = this.database
-      .prepare<InvoiceNumberingKeyParameters, { count: number }>(
+      .prepare<{ companyId: string; seriesKey: string }, { used: number }>(
         `
-          SELECT COUNT(*) AS count
-          FROM invoice_number_sequences
-          WHERE company_id = ? AND series_key = ?
+          SELECT EXISTS (
+            SELECT 1 FROM invoice_number_sequences
+            WHERE company_id = @companyId AND series_key = @seriesKey
+          ) OR EXISTS (
+            SELECT 1 FROM invoices
+            WHERE company_id = @companyId AND series_key = @seriesKey
+          ) OR EXISTS (
+            SELECT 1 FROM invoice_numbering_series_events
+            WHERE company_id = @companyId
+              AND (previous_series_key = @seriesKey OR next_series_key = @seriesKey)
+          ) AS used
         `,
       )
-      .get(companyId, seriesKey);
+      .get({ companyId, seriesKey });
 
-    return (row?.count ?? 0) > 0;
+    return row?.used === 1;
   }
 
   async getSequence(

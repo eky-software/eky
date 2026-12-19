@@ -2,6 +2,11 @@
   background: var(--color-surface-muted);
 }
 
+.visibilityButton {
+  min-height: 34px;
+  padding: 4px 8px;
+}
+
 .creditLink {
   padding-left: 18px;
   font-weight: 700;

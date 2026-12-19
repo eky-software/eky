@@ -174,6 +174,63 @@ describe('invoiceNumberingSeriesRoutes', () => {
     expect(dependencies.activateInputs).toHaveLength(0);
   });
 
+  it.each(['start', 'end'])('forwards the %s label for both preview and activation', async (fiscalYearLabel) => {
+    const dependencies = createDependencies();
+    const app = createTestApp(dependencies);
+    const format = {
+      mode: 'fiscalYearSequence',
+      fiscalYearStartMonth: 12,
+      fiscalYearLabel,
+    };
+
+    const preview = await app.request(
+      `/invoice-numbering-series/activation-preview?mode=fiscalYearSequence&fiscalYearStartMonth=12&fiscalYearLabel=${fiscalYearLabel}&sequencePadding=4&previewDate=2026-12-01`,
+    );
+    expect(preview.status).toBe(200);
+    expect(dependencies.previewInputs[0]).toMatchObject(format);
+    expect(dependencies.activateInputs).toHaveLength(0);
+
+    const activation = await postActivation(app, createValidActivationBody(format));
+    expect(activation.status).toBe(201);
+    expect(dependencies.activateInputs[0]).toMatchObject(format);
+  });
+
+  it.each([
+    { mode: 'fiscalYearSequence', fiscalYearLabel: '' },
+    { mode: 'fiscalYearSequence', fiscalYearLabel: 'end ' },
+    { mode: 'fiscalYearSequence', fiscalYearLabel: false },
+    { mode: 'fiscalYearSequence', fiscalYearLabel: null },
+    { mode: 'fiscalYearSequence', fiscalYearLabel: ['end'] },
+    { mode: 'calendarYearSequence', fiscalYearLabel: 'end' },
+    { mode: 'plainSequence', fiscalYearLabel: 'end' },
+  ])('rejects invalid label or mode $mode / $fiscalYearLabel before activation', async (input) => {
+    const dependencies = createDependencies();
+    const app = createTestApp(dependencies);
+
+    const response = await postActivation(app, createValidActivationBody(input));
+    expect(response.status).toBe(400);
+    expect(dependencies.activateInputs).toHaveLength(0);
+  });
+
+  it.each([
+    'mode=fiscalYearSequence&fiscalYearLabel=end&fiscalYearLabel=start',
+    'mode=fiscalYearSequence&fiscalYearLabel=end&fiscalYearLabel=end',
+    'mode=fiscalYearSequence&fiscalYearLabel=',
+    'mode=fiscalYearSequence&fiscalYearLabel=2027',
+    'mode=plainSequence&fiscalYearLabel=end',
+    'mode=calendarYearSequence&fiscalYearLabel=end',
+    'fiscalYearLabel=end',
+  ])('rejects invalid preview mode and label query %s', async (query) => {
+    const dependencies = createDependencies();
+    const app = createTestApp(dependencies);
+    const response = await app.request(
+      `/invoice-numbering-series/activation-preview?${query}&fiscalYearStartMonth=12&sequencePadding=4&previewDate=2026-12-01`,
+    );
+
+    expect(response.status).toBe(400);
+    expect(dependencies.previewInputs).toHaveLength(0);
+  });
+
   it.each([
     ['unknown field', { unsupported: true }],
     ['company id', { companyId: 'other-company' }],

@@ -29,6 +29,42 @@ const calendarYearSequenceSettings: InvoiceNumberingSettings = {
   firstSequenceNumber: 1,
 };
 
+describe('fiscal year end labels', () => {
+  it.each([
+    ['2026-11-30', 12, 2026],
+    ['2026-12-01', 12, 2027],
+    ['2026-12-31', 12, 2027],
+    ['2027-01-01', 12, 2027],
+    ['2027-11-30', 12, 2027],
+    ['2027-12-01', 12, 2028],
+    ['2027-01-01', 1, 2027],
+    ['2027-12-31', 1, 2027],
+    ['2028-02-29', 3, 2028],
+    ['2028-03-01', 3, 2029],
+    ['9999-12-31', 1, 9999],
+  ] as const)('uses the same year for the number and counter on %s (month %i)', (date, month, year) => {
+    const settings: InvoiceNumberingSettings = {
+      ...fiscalYearSequenceSettings,
+      fiscalYearStartMonth: month,
+      fiscalYearLabel: 'end',
+      sequencePadding: 5,
+    };
+    expect(resolveInvoiceNumberSequenceScope(settings, date)).toBe('fiscal-year:' + year);
+    expect(formatInvoiceNumber(settings, date, 3)).toBe(year + '00003');
+  });
+
+  it('rejects unrepresentable or invalid years and non-fiscal end labels', () => {
+    expect(() => getFiscalYearForInvoiceDate('9999-12-01', 12, 'end')).toThrow(InvoiceNumberingError);
+    expect(() => getFiscalYearForInvoiceDate('2026-12-01', 12, '2027' as 'end'))
+      .toThrow(InvoiceNumberingError);
+    for (const mode of ['calendarYearSequence', 'plainSequence'] as const) {
+      expect(() => validateInvoiceNumberingSettings({
+        ...calendarYearSequenceSettings, mode, fiscalYearLabel: 'end',
+      })).toThrow(InvoiceNumberingError);
+    }
+  });
+});
+
 describe('getFiscalYearForInvoiceDate', () => {
   it('uses the calendar year when the fiscal year starts in January', () => {
     expect(getFiscalYearForInvoiceDate('2027-01-01', 1)).toBe(2027);
@@ -159,6 +195,20 @@ describe('formatSequenceNumber', () => {
 });
 
 describe('formatInvoiceNumber', () => {
+  it.each([
+    ['2026-12-01', 12, 4, '20270001'],
+    ['2027-03-01', 3, 6, '2028000001'],
+    ['2028-02-29', 3, 6, '2028000001'],
+    ['2028-03-01', 3, 6, '2029000001'],
+  ] as const)('uses the closing year and sequence width for %s', (date, month, width, expected) => {
+    expect(formatInvoiceNumber({
+      ...fiscalYearSequenceSettings,
+      fiscalYearStartMonth: month,
+      fiscalYearLabel: 'end',
+      sequencePadding: width,
+    }, date, 1)).toBe(expected);
+  });
+
   it('formats fiscal year sequence invoice numbers', () => {
     expect(
       formatInvoiceNumber(fiscalYearSequenceSettings, '2027-01-01', 1),

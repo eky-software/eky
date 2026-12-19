@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { InvoicePaymentSettingsForm } from './InvoicePaymentSettingsForm.js';
 import {
   initialInvoicePaymentSettingsForm,
+  toInvoicePaymentSettingsForm,
 } from './invoicePaymentSettingsFormModel.js';
 import { uiText } from '../../i18n/fi.js';
 
@@ -17,6 +18,14 @@ describe('InvoicePaymentSettingsForm', () => {
     expect(html).toContain(uiText.companySettings.invoicePaymentReminderPeriodDays);
     expect(html).toContain('noValidate=""');
     expect(html).not.toContain('required=""');
+  });
+
+  it('keeps a legacy rate visible and editable with correction guidance', () => {
+    const settings = createSettings({ defaultLatePaymentInterestBasisPoints: 10_001 });
+    const html = renderForm({ settings, form: toInvoicePaymentSettingsForm(settings) });
+    expect(html).toContain('value="100,01"');
+    expect(html).toContain(uiText.companySettings.invoicePaymentLegacyInterest);
+    expect(html).not.toContain('disabled=""');
   });
 
   it('renders default settings info', () => {

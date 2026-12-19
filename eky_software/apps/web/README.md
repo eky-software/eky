@@ -43,6 +43,7 @@ Webin Vite-dev-palvelin proxyaa paikalliseen backendiin osoitteeseen `http://127
 - `/invoices`
 - `/invoice-numbering-settings`
 - `/invoice-numbering-series`
+- `/invoice-list-preferences`
 - `/invoice-payment-settings`
 - `/invoice-vat-rates`
 - `/sent-invoice-groups`

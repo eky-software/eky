@@ -2,18 +2,17 @@ import {
   hasOnlyAllowedFields,
   isRecord,
 } from '../../../http/requestBody.js';
-import type { InvoiceNumberingMode } from '../domain/invoiceNumbering.js';
+import {
+  isFiscalYearLabel,
+  type InvoiceNumberingSettings,
+} from '../domain/invoiceNumbering.js';
 
-export interface UpdateInvoiceNumberingSettingsRequest {
-  firstSequenceNumber: number;
-  fiscalYearStartMonth: number;
-  mode: InvoiceNumberingMode;
-  sequencePadding: number;
-}
+export type UpdateInvoiceNumberingSettingsRequest = InvoiceNumberingSettings;
 
 const allowedInvoiceNumberingSettingsFields = new Set([
   'mode',
   'fiscalYearStartMonth',
+  'fiscalYearLabel',
   'sequencePadding',
   'firstSequenceNumber',
 ]);
@@ -31,20 +30,29 @@ function assertAllowedFields(value: Record<string, unknown>): void {
   }
 }
 
-function readInvoiceNumberingMode(
-  value: Record<string, unknown>,
-): InvoiceNumberingMode {
-  const mode = value.mode;
-
+export function readInvoiceNumberingMode(
+  mode: unknown,
+  fiscalYearLabel: unknown,
+): Pick<InvoiceNumberingSettings, 'mode' | 'fiscalYearLabel'> | undefined {
   if (
-    mode === 'calendarYearSequence' ||
-    mode === 'fiscalYearSequence' ||
-    mode === 'plainSequence'
+    mode !== 'calendarYearSequence' &&
+    mode !== 'fiscalYearSequence' &&
+    mode !== 'plainSequence'
   ) {
-    return mode;
+    return undefined;
   }
 
-  throw new InvoiceNumberingSettingsRequestValidationError();
+  if (fiscalYearLabel === undefined) {
+    return { mode };
+  }
+  if (
+    !isFiscalYearLabel(fiscalYearLabel) ||
+    (fiscalYearLabel === 'end' && mode !== 'fiscalYearSequence')
+  ) {
+    return undefined;
+  }
+
+  return { mode, fiscalYearLabel };
 }
 
 function readSafeInteger(
@@ -68,9 +76,13 @@ export function parseUpdateInvoiceNumberingSettingsRequest(
   }
 
   assertAllowedFields(body);
+  const numberingMode = readInvoiceNumberingMode(body.mode, body.fiscalYearLabel);
+  if (numberingMode === undefined) {
+    throw new InvoiceNumberingSettingsRequestValidationError();
+  }
 
   return {
-    mode: readInvoiceNumberingMode(body),
+    ...numberingMode,
     fiscalYearStartMonth: readSafeInteger(body, 'fiscalYearStartMonth'),
     sequencePadding: readSafeInteger(body, 'sequencePadding'),
     firstSequenceNumber: readSafeInteger(body, 'firstSequenceNumber'),

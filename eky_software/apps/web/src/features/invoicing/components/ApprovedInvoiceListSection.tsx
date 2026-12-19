@@ -4,7 +4,7 @@ import type {
 } from '@eky/api-client';
 
 import { ApprovedInvoiceList } from './ApprovedInvoiceList.js';
-import { SentInvoiceGroupList } from './SentInvoiceGroupList.js';
+import { SentInvoiceGroupList, type VisibilityAction } from './SentInvoiceGroupList.js';
 import styles from './ApprovedInvoiceListSection.module.css';
 import type { ApprovedInvoicePeriodMode } from '../approved/approvedInvoiceListFilters.js';
 import type { ApprovedInvoicePageState } from '../hooks/useApprovedInvoicePage.js';
@@ -24,6 +24,7 @@ interface ApprovedInvoiceListSectionProps {
   loadingMessage: string;
   pageState: ApprovedInvoicePageState;
   title: string;
+  visibilityAction?: VisibilityAction;
   onOpenApprovedInvoice(id: string): void;
 }
 
@@ -37,6 +38,7 @@ export function ApprovedInvoiceListSection({
   loadingMessage,
   pageState,
   title,
+  visibilityAction,
   onOpenApprovedInvoice,
 }: ApprovedInvoiceListSectionProps): React.JSX.Element {
   const visibleTotalPages = Math.max(1, pageState.totalPages);
@@ -132,6 +134,7 @@ export function ApprovedInvoiceListSection({
         <SentInvoiceGroupList
           groups={pageState.invoiceGroups}
           listLabel={listLabel}
+          visibilityAction={visibilityAction}
           onOpenApprovedInvoice={onOpenApprovedInvoice}
         />
       ) : (
@@ -145,6 +148,14 @@ export function ApprovedInvoiceListSection({
           onOpenApprovedInvoice={onOpenApprovedInvoice}
         />
       )}
+
+      {pageState.errorMessage !== null && visibilityAction !== undefined ? (
+        <div>
+          <button className="ghost-button" onClick={() => void pageState.refresh()} type="button">
+            {uiText.companySettings.reload}
+          </button>
+        </div>
+      ) : null}
 
       {pageState.totalCount > 0 ? (
         <InvoiceListPagination

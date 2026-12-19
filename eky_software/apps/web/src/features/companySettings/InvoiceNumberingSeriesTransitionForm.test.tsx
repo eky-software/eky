@@ -6,19 +6,44 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
 import { InvoiceNumberingSeriesTransitionForm } from './InvoiceNumberingSeriesTransitionForm.js';
+import { InvoiceNumberingSeriesOverview } from './InvoiceNumberingSeriesTransitionPanel.js';
 import { createInvoiceNumberingSeriesTransitionForm } from './invoiceNumberingSeriesTransitionFormModel.js';
 import { uiText } from '../../i18n/fi.js';
 
 describe('InvoiceNumberingSeriesTransitionForm', () => {
+  it('distinguishes the active fiscal year from a read-only legacy series', () => {
+    const overview = createOverview();
+    overview.activeSeries.mode = 'fiscalYearSequence';
+    overview.activeSeries.fiscalYearStartMonth = 12;
+    overview.activeSeries.fiscalYearLabel = 'end';
+    overview.history = [{
+      previousSeries: {
+        mode: 'fiscalYearSequence',
+        fiscalYearStartMonth: 2,
+        firstSequenceNumber: 1,
+        sequencePadding: 4,
+        createdAt: '2025-02-01T00:00:00.000Z',
+      },
+      replacedAt: overview.activeSeries.activatedAt,
+    }];
+
+    const html = renderToStaticMarkup(<InvoiceNumberingSeriesOverview overview={overview} />);
+    const [active, history] = html.split('<details>');
+    expect(active).toMatch(/Joulukuu.*Tilikauden päättymisvuosi/);
+    expect(history).toMatch(/Helmikuu.*Tilikauden alkamisvuosi/);
+    expect(html).not.toMatch(/<(select|input|button)/);
+  });
+
   it('shows backend preview data and keeps technical identifiers hidden', () => {
     const overview = createOverview();
+    overview.activeSeries.mode = 'fiscalYearSequence';
+    overview.activeSeries.fiscalYearStartMonth = 12;
+    const form = createInvoiceNumberingSeriesTransitionForm(overview, '2026-12-01');
+    form.fiscalYearLabel = 'end';
     const html = renderToStaticMarkup(
       <InvoiceNumberingSeriesTransitionForm
         activationErrorMessage={null}
-        form={createInvoiceNumberingSeriesTransitionForm(
-          overview,
-          '2026-08-02',
-        )}
+        form={form}
         isActivating={false}
         isPreviewLoading={false}
         onActivate={vi.fn()}
@@ -27,7 +52,11 @@ describe('InvoiceNumberingSeriesTransitionForm', () => {
         onFieldChange={vi.fn()}
         onPreview={vi.fn()}
         overview={overview}
-        preview={createPreview()}
+        preview={{
+          ...createPreview(),
+          previewDate: form.previewDate,
+          previewInvoiceNumber: '20270100',
+        }}
         previewErrorMessage={null}
         step="configure"
         validationErrors={{}}
@@ -38,7 +67,9 @@ describe('InvoiceNumberingSeriesTransitionForm', () => {
       uiText.companySettings.invoiceNumberingSeriesMinimum,
     );
     expect(html).toContain('100');
-    expect(html).toContain('20260100');
+    expect(html).toContain('20270100');
+    expect(html).toContain('1.12.2026–30.11.2027 → 2027');
+    expect(html).toContain('name="fiscalYearLabel"');
     expect(html).toContain(
       uiText.companySettings.invoiceNumberingSeriesPreviewWarning,
     );
@@ -48,13 +79,14 @@ describe('InvoiceNumberingSeriesTransitionForm', () => {
 
   it('renders the destructive confirmation empty and disabled by default', () => {
     const overview = createOverview();
+    overview.activeSeries.mode = 'fiscalYearSequence';
+    overview.activeSeries.fiscalYearStartMonth = 12;
+    const form = createInvoiceNumberingSeriesTransitionForm(overview, '2026-08-02');
+    form.fiscalYearLabel = 'end';
     const html = renderToStaticMarkup(
       <InvoiceNumberingSeriesTransitionForm
         activationErrorMessage={null}
-        form={createInvoiceNumberingSeriesTransitionForm(
-          overview,
-          '2026-08-02',
-        )}
+        form={form}
         isActivating={false}
         isPreviewLoading={false}
         onActivate={vi.fn()}
@@ -71,6 +103,9 @@ describe('InvoiceNumberingSeriesTransitionForm', () => {
     );
 
     expect(html).toContain(overview.activationConfirmationText);
+    expect(html).toMatch(/Nykyinen sarja.*Joulukuu.*Tilikauden alkamisvuosi/);
+    expect(html).toMatch(/Uusi sarja.*Joulukuu.*Tilikauden päättymisvuosi/);
+    expect(html).not.toContain('name="fiscalYearLabel"');
     expect(html).toContain('autofocus');
     expect(html).toMatch(
       /<input[^>]*id="invoice-numbering-series-confirmation"[^>]*value=""/,

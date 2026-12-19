@@ -8,7 +8,7 @@ import {
 } from './closedDirectoryInventory.mjs';
 import { writeJsonAtomicExclusive } from './cleanInstallUninstallContracts.mjs';
 import { parseStrictJsonObjectBytes } from './strictJsonObject.mjs';
-import { isLegacyDatabaseProof, verifyLegacyUpgradeDatabaseEvidence } from './legacyUpgradeDatabaseEvidence.mjs';
+import { isLegacyDatabaseMigration, isLegacyDatabaseProof, verifyLegacyUpgradeDatabaseEvidence } from './legacyUpgradeDatabaseEvidence.mjs';
 
 export const LEGACY_SOURCE_EVIDENCE_FILENAME = 'legacy-source-evidence.json';
 export const LEGACY_FIRST_START_EVIDENCE_FILENAME = 'legacy-first-start-evidence.json';
@@ -227,7 +227,7 @@ async function fileIdentity(path, errorCode, maximumBytes) {
   }
 }
 
-const legacyRegistryPromotionTargets = new Set(['0.3.1', '0.3.2', '0.4.0', '0.4.1', '0.4.2', '0.4.3', '0.4.4']);
+const legacyRegistryPromotionTargets = new Set(['0.3.1', '0.3.2', '0.4.0', '0.4.1', '0.4.2', '0.4.3', '0.4.4', '0.4.5']);
 
 export async function readLegacyWorkspaceRegistry(userDataRoot, targetAppVersion, afterFirstStartup = false) {
   const registryPath = resolve(userDataRoot, 'workspace-registry-v1.json');
@@ -453,8 +453,8 @@ export async function captureLegacyTargetEvidence({
   const storageInventory = await createClosedDirectoryInventory(
     resolve(workspaceRuntimeRoot, 'storage'),
   );
-  // The package-bound SQLite proof below verifies both supported migrations.
-  const schemaMigrated = packageBinding?.migrationCount === 39 || packageBinding?.migrationCount === 41;
+  // Only a supported transition with a package-bound SQLite proof can replace the initial byte check.
+  const schemaMigrated = isLegacyDatabaseMigration(packageBinding?.migrationCount);
   for (const [actual, expected, errorCode] of [
     [legacyData, sourceEvidence.dataInventory, 'legacySourceDataChanged'],
     [legacyStorage, sourceEvidence.storageInventory, 'legacySourceStorageChanged'],

@@ -1,5 +1,6 @@
 import type { InvoiceNumberingSettingsView } from '@eky/api-client';
 
+import { InvoiceNumberingFiscalYearField } from './InvoiceNumberingFiscalYear.js';
 import {
   invoiceNumberingModeOptions,
   monthOptions,
@@ -114,6 +115,8 @@ export function InvoiceNumberingSettingsForm({
                 </span>
               ) : null}
             </label>
+
+            <InvoiceNumberingFiscalYearField form={form} onFieldChange={onFieldChange} />
 
             <label htmlFor="invoice-numbering-sequence-padding">
               {uiText.companySettings.invoiceNumberingSequencePadding}

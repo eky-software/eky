@@ -100,7 +100,7 @@ const backendRoutes: ReadonlyArray<{
   {
     methods: new Set(['POST']),
     pathname: new RegExp(
-      `^/invoices/${resourceId}/(?:cancel|credit-draft|reopen-for-edit|mark-sent|copy-to-draft)$`,
+      `^/invoices/${resourceId}/(?:cancel|credit-draft|reopen-for-edit|mark-sent|copy-to-draft|list-visibility)$`,
     ),
   },
   {
@@ -132,6 +132,10 @@ const backendRoutes: ReadonlyArray<{
   {
     methods: new Set(['POST']),
     pathname: /^\/invoice-numbering-series\/activate$/,
+  },
+  {
+    methods: new Set(['GET', 'PUT']),
+    pathname: /^\/invoice-list-preferences$/,
   },
   {
     methods: new Set(['GET', 'PUT']),

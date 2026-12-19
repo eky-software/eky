@@ -1,3 +1,6 @@
+import type { ActorContext } from '@eky/auth';
+import { AuthorizationError, requirePermission } from '@eky/permissions';
+
 import type { ApprovedInvoiceListSort } from '../domain/approvedInvoiceSummary.js';
 import type {
   SentInvoiceCreditStateFilter,
@@ -11,6 +14,8 @@ import { validateApprovedInvoiceListInput } from './listApprovedInvoices.js';
 
 export interface ListSentInvoiceGroupsInput {
   companyId: string;
+  actorContext?: ActorContext;
+  hidden?: boolean;
   customerId?: string;
   billingRecipientCustomerId?: string;
   creditState?: SentInvoiceCreditStateFilter;
@@ -26,11 +31,24 @@ export async function listSentInvoiceGroups(
   input: ListSentInvoiceGroupsInput,
   reader: SentInvoiceGroupReader,
 ): Promise<SentInvoiceGroupListPage> {
+  if (input.hidden === true) {
+    if (!input.actorContext || input.actorContext.companyId !== input.companyId) {
+      throw new AuthorizationError();
+    }
+    requirePermission(input.actorContext, 'manageInvoiceCorrections');
+  }
+
   validateApprovedInvoiceListInput({ ...input, status: 'sent' });
   const { billingRecipientCustomerId, customerId } =
     normalizeInvoiceListCustomerFilters(input);
   const creditState = input.creditState ?? 'all';
   const paymentState = input.paymentState ?? 'all';
+
+  if (input.hidden !== undefined && typeof input.hidden !== 'boolean') {
+    throw new InvoiceDraftValidationError(
+      'Sent invoice group visibility is invalid.',
+    );
+  }
 
   if (
     creditState !== 'all' &&
@@ -55,6 +73,7 @@ export async function listSentInvoiceGroups(
   const offset = (input.page - 1) * input.pageSize;
   const result = await reader.listSentInvoiceGroups({
     companyId: input.companyId,
+    ...(input.hidden === true ? { hidden: true } : {}),
     customerId,
     billingRecipientCustomerId,
     creditState,

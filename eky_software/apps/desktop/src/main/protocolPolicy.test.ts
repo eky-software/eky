@@ -10,6 +10,19 @@ import {
 } from './protocolPolicy.js';
 
 describe('desktop protocol policy', () => {
+  it('only allows the named list preference and reversible invoice actions', () => {
+    const path = '/invoices/invoice-1/list-visibility';
+    for (const method of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']) {
+      expect(isAllowedBackendRequest(method, path)).toBe(method === 'POST');
+      expect(isAllowedBackendRequest(method, '/invoice-list-preferences'))
+        .toBe(method === 'GET' || method === 'PUT');
+      for (const invalid of [
+        path + '/extra', path + '?companyId=other', '/invoices//list-visibility',
+        '/invoices/invoice%2F1/list-visibility', '/invoice-list-preferences/',
+      ]) expect(isAllowedBackendRequest(method, invalid)).toBe(false);
+    }
+  });
+
   it('allows only the exact read-only draft history route', () => {
     const path = '/invoice-drafts/draft-1/delivery-history';
     expect(isAllowedBackendRequest('GET', path)).toBe(true);

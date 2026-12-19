@@ -11,15 +11,22 @@ import {
   type InvoiceListTableRow,
 } from '../../../shared/invoiceList/index.js';
 
+export interface VisibilityAction {
+  hidden: boolean;
+  request(group: SentInvoiceGroup, hidden: boolean): void;
+}
+
 interface SentInvoiceGroupListProps {
   groups: SentInvoiceGroup[];
   listLabel: string;
+  visibilityAction?: VisibilityAction | undefined;
   onOpenApprovedInvoice(id: string): void;
 }
 
 export function SentInvoiceGroupList({
   groups,
   listLabel,
+  visibilityAction,
   onOpenApprovedInvoice,
 }: SentInvoiceGroupListProps): React.JSX.Element {
   return (
@@ -28,6 +35,19 @@ export function SentInvoiceGroupList({
       labels={invoiceListLabels}
       rows={groups.flatMap((group): InvoiceListTableRow[] => [
         {
+          action: visibilityAction ? (
+            <button
+              aria-haspopup="dialog"
+              className={`ghost-button ${styles.visibilityButton}`}
+              onClick={() => visibilityAction.request(group, visibilityAction.hidden)}
+              title={visibilityAction.hidden
+                ? uiText.invoicing.hideInvoiceTitle(group.rootInvoice.invoiceNumber)
+                : uiText.invoicing.restoreInvoiceTitle(group.rootInvoice.invoiceNumber)}
+              type="button"
+            >
+              {visibilityAction.hidden ? uiText.invoicing.hideInvoice : uiText.invoicing.restoreInvoice}
+            </button>
+          ) : null,
           customer: formatCustomer(group.rootInvoice),
           dueDate: group.rootInvoice.dueDate,
           invoiceDate: group.rootInvoice.invoiceDate,
@@ -36,6 +56,8 @@ export function SentInvoiceGroupList({
             <div className={tableStyles.mainCell}>
               <button
                 className={tableStyles.openButton}
+                disabled={visibilityAction?.hidden === false}
+                title={visibilityAction?.hidden === false ? uiText.invoicing.restoreBeforeOpening : undefined}
                 onClick={() => onOpenApprovedInvoice(group.rootInvoice.id)}
                 type="button"
               >
@@ -86,6 +108,8 @@ export function SentInvoiceGroupList({
               <div className={tableStyles.mainCell}>
                 <button
                   className={`${tableStyles.openButton} ${styles.creditLink}`}
+                  disabled={visibilityAction?.hidden === false}
+                  title={visibilityAction?.hidden === false ? uiText.invoicing.restoreBeforeOpening : undefined}
                   onClick={() => onOpenApprovedInvoice(creditInvoice.id)}
                   type="button"
                 >
@@ -104,6 +128,7 @@ export function SentInvoiceGroupList({
           }),
         ),
       ])}
+      showActions={visibilityAction !== undefined}
       showCustomer
     />
   );

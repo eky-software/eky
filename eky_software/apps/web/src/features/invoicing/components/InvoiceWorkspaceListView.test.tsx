@@ -163,6 +163,62 @@ describe('InvoiceWorkspaceListView', () => {
     expect(html).toContain('20.07.2026');
     expect(html).toContain(uiText.invoicing.creditStatusPartial);
     expect(html).not.toContain(uiText.invoicing.copyApprovedInvoice);
+    expect(html.match(/>Poista listalta<\/button>/g)).toHaveLength(3);
+    expect(html).not.toContain(uiText.invoicing.restoreInvoice);
+    expect(html).not.toContain(uiText.invoicing.hiddenSentInvoiceList);
+  });
+
+  it('adds the opted-in hidden list last with one restore action for the whole group', () => {
+    const html = renderView({
+      hiddenInvoicePageState: createApprovedInvoicePageState({
+        invoiceGroups: [createSentInvoiceGroup()],
+        totalCount: 1,
+        totalPages: 1,
+      }),
+    });
+    expect(html.indexOf(uiText.invoicing.hiddenSentInvoiceList))
+      .toBeGreaterThan(html.indexOf(uiText.invoicing.cancelledInvoiceList));
+    expect(html.match(/>Palauta listalle<\/button>/g)).toHaveLength(1);
+    expect(html).toContain('Laskunumero 20260010');
+    expect(html).toContain('Hyvityslasku 20260011');
+    expect(html).not.toContain(uiText.invoicing.hideInvoice);
+  });
+
+  it('identifies the root, affected credits and unpaid remainder before confirmation', () => {
+    const html = renderView({
+      visibility: {
+        change: { group: createSentInvoiceGroup(), hidden: true, status: 'confirming' },
+        request: vi.fn(), confirm: vi.fn(), close: vi.fn(),
+      },
+    });
+    expect(html).toContain(uiText.invoicing.invoiceVisibilityConfirmation('20260010'));
+    expect(html).toContain(uiText.invoicing.invoiceVisibilityCredits('20260011'));
+    expect(html).toContain('maksamatta 100,00');
+    expect(html).toContain(uiText.invoicing.invoiceVisibilityPreserved);
+    expect(html).toContain(uiText.companySettings.showHiddenSentInvoices);
+    expect(html).toMatch(/<button disabled="" type="submit">Poista listalta/);
+  });
+
+  it('confirms restoring a paid group without an unpaid warning', () => {
+    const group = createSentInvoiceGroup({
+      rootInvoice: createApprovedInvoiceSummary({ paymentState: 'paid', status: 'sent' }),
+    });
+    const html = renderView({
+      visibility: {
+        change: { group, hidden: false, status: 'confirming' },
+        request: vi.fn(), confirm: vi.fn(), close: vi.fn(),
+      },
+    });
+    expect(html).toContain(uiText.invoicing.restoreInvoiceDescription);
+    expect(html).not.toContain('maksamatta');
+    expect(html).toContain(uiText.invoicing.restoreInvoice);
+  });
+
+  it('offers retry on a failed preference read without rendering a hidden list', () => {
+    const html = renderView({ hiddenPreference: { status: 'loadFailed', reload: vi.fn() } });
+    expect(html).toContain(uiText.companySettings.invoiceListLoadError);
+    expect(html).toContain(uiText.companySettings.reload);
+    expect(html).not.toContain(uiText.invoicing.hiddenSentInvoiceList);
   });
 
   it('renders cancelled invoices in their own read-only list', () => {
@@ -223,6 +279,9 @@ function renderView(
       deletingDraftId={null}
       drafts={[]}
       draftErrorMessage={null}
+      hiddenInvoicePageState={null}
+      hiddenPreference={{ status: 'ready', reload: vi.fn() }}
+      visibility={{ change: null, request: vi.fn(), confirm: vi.fn(), close: vi.fn() }}
       isCustomerListLoading={false}
       isDraftListLoading={false}
       paidInvoicePageState={createApprovedInvoicePageState()}

@@ -5,6 +5,7 @@ import type { DatabaseConnection } from '../../../database/connection/createData
 import { runMigrations } from '../../../database/migration/runMigrations.js';
 import type { InvoiceDraft } from '../domain/invoiceDraft.js';
 import { SqliteInvoiceCreditDraftRepository } from './sqliteInvoiceCreditDraftRepository.js';
+import { SqliteInvoiceListVisibilityRepository } from './sqliteInvoiceListVisibilityRepository.js';
 
 describe('SqliteInvoiceCreditDraftRepository', () => {
   let database: DatabaseConnection;
@@ -18,6 +19,24 @@ describe('SqliteInvoiceCreditDraftRepository', () => {
 
   afterEach(() => {
     database.close();
+  });
+
+  it('keeps an invoice with an active credit draft on the list', async () => {
+    const repository = new SqliteInvoiceCreditDraftRepository(database);
+    await repository.createCreditDraft(createInput());
+    const lists = new SqliteInvoiceListVisibilityRepository(database);
+    await expect(lists.setVisibility({
+      companyId: 'company-1', invoiceId: 'invoice-1', confirmationInvoiceNumber: '20260001',
+      hidden: true, actorUserId: 'owner', createdAt: '2027-01-15T13:05:00.000Z', eventId: 'hide-with-draft',
+    })).rejects.toMatchObject({ code: 'conflict' });
+    expect(database.prepare('SELECT * FROM invoice_list_hidden').all()).toEqual([]);
+  });
+
+  it('requires restoring a hidden source before creating a credit draft', async () => {
+    database.exec("INSERT INTO invoice_list_hidden VALUES ('company-1', 'invoice-1', '2027-01-15', 'owner')");
+    const repository = new SqliteInvoiceCreditDraftRepository(database);
+    await expect(repository.createCreditDraft(createInput())).resolves.toEqual({ outcome: 'notEligible' });
+    expect(getStoredCreditDraft(database)).toBeUndefined();
   });
 
   it('creates the draft and audit event atomically', async () => {

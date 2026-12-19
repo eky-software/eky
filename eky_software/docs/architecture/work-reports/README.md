@@ -2,6 +2,8 @@
 
 ## Jatka tästä
 
+**0.4.5:n laskutuspäivitys.** Tarkista päivityksessä yritysten, laskujen ja paikallisten työraporttien säilyminen. Oletuspaketissa ei ole toimiston pilottiprofiilia eikä laiteavaimen sidontaa. Google-tilille kirjautuminen ei rekisteröi laitetta. Katso [koneavaimen tarkistus](desktop-cloud-session.md#koneavaimen-paikallinen-tarkistus-windows-pilotissa) ja [laskutuksen käyttöohje](../../product/local-desktop-user-guide.md).
+
 **0.4.4:n Windows-pilotin valmistelu.** Työpöydän paikallinen pyyntövälitys valvoo kokorajaa jo lukemisen aikana. Yritysasetusten vastaukset kieltävät välimuistitallennuksen. Tarkista yksityisen 0.4.3 → 0.4.4 -päivityksen yhteydessä yritystietojen säilyminen, vastaanottava työtila ja rekisteröity laiteavain.
 
 **0.4.3:n Windows-pilotissa** toimistohaun molemmat pyynnöt vaativat rekisteröidyn laitteen allekirjoituksen. Koeta uusi paketti ensin paikallisesti ja varmista vastaanottava työtila ennen pilvihaun avaamista. Laitteen julkinen avain sidotaan yksityiseen pakettiin. Yleinen CI-asennin käyttää oletusprofiilia.

@@ -21,6 +21,7 @@ import {
   LEGACY_SECOND_START_EVIDENCE_FILENAME,
 } from './legacyUpgradeProfileEvidence.mjs';
 import { createLegacyDatabaseFixture, createLegacyDatabasePackageFixture, TARGET_DATABASE_IDENTITY,
+  FISCAL_YEAR_TARGET_DATABASE_IDENTITY, VISIBILITY_TARGET_DATABASE_IDENTITY,
   WORK_REPORTS_TARGET_DATABASE_IDENTITY, writeLegacyDatabaseBuildInfoFixture } from './legacyUpgradeDatabaseEvidence.fixture.mjs';
 import { readLegacyDatabaseTargetContract, verifyLegacyUpgradeDatabaseEvidence } from './legacyUpgradeDatabaseEvidence.mjs';
 import { inspectPackageArtifactInventory } from '../../scripts/package-artifact-inventory.mjs';
@@ -158,7 +159,7 @@ test('source and target evidence prove copy adoption and idempotent second start
   assert.equal(second.workspaceId, WORKSPACE_ID);
   assert.notEqual(second.runtimeInstanceId, first.runtimeInstanceId);
 
-  for (const appVersion of ['0.3.1', '0.3.2', '0.4.0', '0.4.1', '0.4.2', '0.4.3', '0.4.4']) await t.test(`${appVersion} second startup accepts only the exact promoted registry bytes`, async () => {
+  for (const appVersion of ['0.3.1', '0.3.2', '0.4.0', '0.4.1', '0.4.2', '0.4.3', '0.4.4', '0.4.5']) await t.test(`${appVersion} second startup accepts only the exact promoted registry bytes`, async () => {
     const identities = { source: SOURCE, target: { ...TARGET, appVersion } };
     const acceptedPath = resolve(userDataRoot, 'update-state', 'accepted-build-v1.json');
     const oldBuild = await readFile(acceptedPath);
@@ -254,6 +255,9 @@ test('target evidence rejects changed adopted business bytes', async (t) => {
 for (const [targetCount, targetIdentity, expectedMode] of [
   [39, TARGET_DATABASE_IDENTITY, 'migration038To039'],
   [41, WORK_REPORTS_TARGET_DATABASE_IDENTITY, 'migration038To041'],
+  [42, FISCAL_YEAR_TARGET_DATABASE_IDENTITY, 'migration038To042'],
+  [43, VISIBILITY_TARGET_DATABASE_IDENTITY, 'migration038To043'],
+  [44, VISIBILITY_TARGET_DATABASE_IDENTITY, 'migration038To044'],
 ]) {
   test(`migration to ${targetCount} preserves business data and complete bytes on second startup`, async t => {
     await verifyMigratedProfile(t, targetCount, targetIdentity, expectedMode);

@@ -206,6 +206,7 @@ export type SentInvoiceGroupListQuery = Omit<
   ApprovedInvoiceListQuery,
   'status'
 > & {
+  hidden?: boolean;
   creditState?: SentInvoiceCreditStateFilter;
   paymentState?: SentInvoicePaymentStateFilter;
 };
@@ -447,6 +448,14 @@ export interface ApprovedInvoicesApi {
   listApprovedInvoices(
     query: ApprovedInvoiceListQuery,
   ): Promise<ApprovedInvoiceListPage>;
+  getInvoiceListPreferences(): Promise<{ showHiddenSentInvoices: boolean }>;
+  updateInvoiceListPreferences(input: {
+    showHiddenSentInvoices: boolean;
+  }): Promise<{ showHiddenSentInvoices: boolean }>;
+  setInvoiceListVisibility(
+    invoiceId: string,
+    input: { hidden: boolean; confirmationInvoiceNumber: string },
+  ): Promise<{ hidden: boolean }>;
   listSentInvoiceGroups(
     query: SentInvoiceGroupListQuery,
   ): Promise<SentInvoiceGroupListPage>;

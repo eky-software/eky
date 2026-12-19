@@ -226,14 +226,14 @@ describe('invoicePaymentSettingsRoutes', () => {
     });
   });
 
-  it('rejects invalid values from the domain validation', async () => {
+  it.each([-1, 10_001])('rejects an invalid rate of %i basis points', async (rate) => {
     const testContext = createTestApp(
       new FakeInvoicePaymentSettingsRepository(),
     );
 
     const response = await putJson(
       testContext.app,
-      createValidBody({ defaultLatePaymentInterestBasisPoints: -1 }),
+      createValidBody({ defaultLatePaymentInterestBasisPoints: rate }),
     );
 
     expect(response.status).toBe(400);

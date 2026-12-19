@@ -1,14 +1,20 @@
 import type {
   InvoiceNumberingSeriesActivationPreviewView,
   InvoiceNumberingSeriesOverviewView,
+  UpdateInvoiceNumberingSettingsRequest,
 } from '@eky/api-client';
 
+import {
+  InvoiceNumberingFiscalYearDetails,
+  InvoiceNumberingFiscalYearField,
+} from './InvoiceNumberingFiscalYear.js';
 import {
   invoiceNumberingModeOptions,
   monthOptions,
 } from './invoiceNumberingSettingsFormModel.js';
 import {
   invoiceNumberingSeriesReasonCodeOptions,
+  toInvoiceNumberingSeriesSettings,
   type InvoiceNumberingSeriesTransitionForm as TransitionForm,
   type InvoiceNumberingSeriesTransitionValidationErrors,
 } from './invoiceNumberingSeriesTransitionFormModel.js';
@@ -50,7 +56,9 @@ export function InvoiceNumberingSeriesTransitionForm({
   validationErrors,
 }: InvoiceNumberingSeriesTransitionFormProps): React.JSX.Element {
   const canActivate =
+    preview?.capacity === 'available' &&
     form.confirmation === overview.activationConfirmationText &&
+    !isPreviewLoading &&
     !isActivating;
 
   if (step === 'confirm') {
@@ -60,7 +68,9 @@ export function InvoiceNumberingSeriesTransitionForm({
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          onActivate();
+          if (canActivate) {
+            onActivate();
+          }
         }}
       >
         <h3>{uiText.companySettings.invoiceNumberingSeriesConfirmHeading}</h3>
@@ -74,12 +84,7 @@ export function InvoiceNumberingSeriesTransitionForm({
           />
           <SeriesSummary
             heading={uiText.companySettings.invoiceNumberingSeriesNew}
-            series={{
-              mode: form.mode,
-              fiscalYearStartMonth: Number(form.fiscalYearStartMonth),
-              sequencePadding: Number(form.sequencePadding),
-              firstSequenceNumber: Number(form.firstSequenceNumber),
-            }}
+            series={toInvoiceNumberingSeriesSettings(form)}
           />
         </div>
         <label htmlFor="invoice-numbering-series-confirmation">
@@ -162,6 +167,11 @@ export function InvoiceNumberingSeriesTransitionForm({
           </select>
           <FieldError message={validationErrors.fiscalYearStartMonth} />
         </label>
+        <InvoiceNumberingFiscalYearField
+          form={form}
+          onFieldChange={onFieldChange}
+          previewDate={form.previewDate}
+        />
         <label htmlFor="invoice-numbering-series-padding">
           {uiText.companySettings.invoiceNumberingSequencePadding}
           <input
@@ -297,12 +307,7 @@ function SeriesSummary({
   series,
 }: {
   heading: string;
-  series: {
-    firstSequenceNumber: number;
-    fiscalYearStartMonth: number;
-    mode: keyof typeof uiText.companySettings.invoiceNumberingModes;
-    sequencePadding: number;
-  };
+  series: UpdateInvoiceNumberingSettingsRequest;
 }): React.JSX.Element {
   return (
     <section>
@@ -312,10 +317,7 @@ function SeriesSummary({
           <dt>{uiText.companySettings.invoiceNumberingMode}</dt>
           <dd>{uiText.companySettings.invoiceNumberingModes[series.mode]}</dd>
         </div>
-        <div>
-          <dt>{uiText.companySettings.invoiceNumberingFiscalYearStartMonth}</dt>
-          <dd>{series.fiscalYearStartMonth}</dd>
-        </div>
+        <InvoiceNumberingFiscalYearDetails series={series} />
         <div>
           <dt>{uiText.companySettings.invoiceNumberingSequencePadding}</dt>
           <dd>{series.sequencePadding}</dd>

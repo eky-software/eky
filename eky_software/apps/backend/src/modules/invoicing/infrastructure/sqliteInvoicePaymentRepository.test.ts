@@ -25,6 +25,15 @@ describe('SqliteInvoicePaymentRepository', () => {
     database.close();
   });
 
+  it('does not reopen a receivable while the paid invoice is hidden', async () => {
+    await repository.markInvoicePaid(markInput());
+    database.exec("INSERT INTO invoice_list_hidden VALUES ('company-1', 'invoice-1', '2027-01-15', 'owner')");
+    const before = getPaymentState(database);
+    await expect(repository.revertInvoicePaidMark(revertInput())).resolves.toEqual({ outcome: 'conflict' });
+    expect(getPaymentState(database)).toEqual(before);
+    expect(getEvents(database)).toHaveLength(1);
+  });
+
   it('marks a sent standard invoice paid and appends one event atomically', async () => {
     await expect(repository.markInvoicePaid(markInput())).resolves.toEqual({
       outcome: 'markedPaid',

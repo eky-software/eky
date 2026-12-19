@@ -241,7 +241,7 @@ taulujen puuttumisesta: esimerkiksi ylimääräinen view hylätään.
 
 #### Kutsujan historiapolitiikka ja avausvaltuus
 
-Nykyinen manifesti on 001-039. Historiallisten SQL-tiedostojen muuttaminen on
+Nykyinen manifesti on 001–042. Historiallisten SQL-tiedostojen muuttaminen on
 kielletty. Historiatestien tekninen DDL jäädytetään aiemman julkaisun
 lähteestä, ei tuoteta uudella referenssihelperillä.
 

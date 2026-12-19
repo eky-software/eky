@@ -1,6 +1,7 @@
 export { createInvoiceNumberingSettingsApi } from './invoiceNumberingClient.js';
 export type {
   ActivateInvoiceNumberingSeriesRequest,
+  FiscalYearLabel,
   InvoiceNumberingSettingsApi,
   InvoiceNumberingSettingsMode,
   InvoiceNumberingSettingsView,

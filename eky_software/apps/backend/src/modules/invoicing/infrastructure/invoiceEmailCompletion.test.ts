@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { runMigrations } from '../../../database/migration/runMigrations.js';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 
 import { removeDirectories, temporaryDirectory } from '../../../database/migration/invoiceContentRevisionMigration.fixture.js';
@@ -158,6 +159,7 @@ describe('exact SMTP completion', () => {
 
   it('completes a preserved legacy resend without changing the original history or invoice', async () => {
     const f = await createLegacyPublicationFixture({ status: 'succeeded' });
+    await runMigrations(f.database);
     await f.repository.publishPreservedLegacyDocument({ scope: f.scope, source: f.source, candidate: f.candidate });
     const input = { ...reservationFields, eventId: 'new-legacy-attempt', mode: 'customer' as const, target: {
       ...f.scope, kind: 'preservedLegacy' as const, documentId: f.candidate.id, sourceDocumentId: f.original.id,

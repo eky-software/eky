@@ -142,7 +142,7 @@ test('DESK-RUNTIME-002 @critical identifies the approved Electron 44 runtime', a
   expect(diagnosticsResponse.status()).toBe(200);
   await expect(diagnosticsResponse.json()).resolves.toEqual(
     expect.objectContaining({
-      appliedMigrationCount: 41,
+      appliedMigrationCount: 44,
       databaseHealth: 'ok',
       electronVersion: null,
       nodeVersion: 'v24.22.3',

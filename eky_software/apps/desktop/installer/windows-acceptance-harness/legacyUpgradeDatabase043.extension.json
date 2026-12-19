@@ -1,0 +1,232 @@
+{
+  "schemaVersion": 1,
+  "migrations": [
+    {
+      "fileName": "043_add_invoice_list_visibility.sql",
+      "sourceSha256": "eef245f08e5b192bb4470b958890d773afc1d2b5b3fe80f28a508acf4ee82b57",
+      "chainSha256": "b107a89858965bb119ba84375159799ea426eb490ddbf13b4d162d38b8509969"
+    }
+  ],
+  "addedSchema": [
+    {
+      "type": "index",
+      "name": "invoice_list_visibility_events_company_created_index",
+      "table": "invoice_list_visibility_events",
+      "sqlSha256": "1e7c1478841b2e263ef36416376c815d93d89ce8b91dab94ffcc9c3c4b69f48b",
+      "columns": null
+    },
+    {
+      "type": "index",
+      "name": "invoice_list_visibility_events_company_invoice_index",
+      "table": "invoice_list_visibility_events",
+      "sqlSha256": "e97b78aed71bec0109198e36355f0a6a26f84739c94af664ce9c5ce48daff267",
+      "columns": null
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_invoice_list_hidden_1",
+      "table": "invoice_list_hidden",
+      "sqlSha256": null,
+      "columns": null
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_invoice_list_preferences_1",
+      "table": "invoice_list_preferences",
+      "sqlSha256": null,
+      "columns": null
+    },
+    {
+      "type": "table",
+      "name": "invoice_list_hidden",
+      "table": "invoice_list_hidden",
+      "sqlSha256": "ceeaad1006469fdc3e07b8cc24b2864eab881358d420faa6a9e1abffe38afbef",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "company_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1,
+          "hidden": 0
+        },
+        {
+          "cid": 1,
+          "name": "invoice_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 2,
+          "hidden": 0
+        },
+        {
+          "cid": 2,
+          "name": "hidden_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 3,
+          "name": "hidden_by",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "name": "invoice_list_preferences",
+      "table": "invoice_list_preferences",
+      "sqlSha256": "358853f3529b64f3f8c9eebdee134f90d902e60cd642dcb77553583d81eeeb86",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "company_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1,
+          "hidden": 0
+        },
+        {
+          "cid": 1,
+          "name": "show_hidden_sent_invoices",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": "0",
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 2,
+          "name": "updated_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 3,
+          "name": "updated_by",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "name": "invoice_list_visibility_events",
+      "table": "invoice_list_visibility_events",
+      "sqlSha256": "10b72b74cc7e66bb319b1ad3756623110485eb25f6b05887e1cc066980de7a72",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1,
+          "hidden": 0
+        },
+        {
+          "cid": 1,
+          "name": "company_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 2,
+          "name": "invoice_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 3,
+          "name": "actor_user_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 4,
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        },
+        {
+          "cid": 5,
+          "name": "hidden",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0,
+          "hidden": 0
+        }
+      ]
+    },
+    {
+      "type": "trigger",
+      "name": "invoice_list_hidden_prevent_update",
+      "table": "invoice_list_hidden",
+      "sqlSha256": "695b73eb75497e7747b2e30adebb870cc1b0bc4e721f956c0cdc3e876171f6fe",
+      "columns": null
+    },
+    {
+      "type": "trigger",
+      "name": "invoice_list_hidden_require_sent_standard",
+      "table": "invoice_list_hidden",
+      "sqlSha256": "d701cbdf97ca31472b814ca0a346f5d47f11dae4b0678bd7c733bcf003fcae44",
+      "columns": null
+    },
+    {
+      "type": "trigger",
+      "name": "invoice_list_visibility_events_prevent_delete",
+      "table": "invoice_list_visibility_events",
+      "sqlSha256": "b8b118f462a477f84f2297817f321392e65cff81c16573e55eaa2e22ffd3c85a",
+      "columns": null
+    },
+    {
+      "type": "trigger",
+      "name": "invoice_list_visibility_events_prevent_replace",
+      "table": "invoice_list_visibility_events",
+      "sqlSha256": "5e03f2c9011de99b26f86bb5af6acaa32bc6e66d7335f9c74e3cb760e0ab97f2",
+      "columns": null
+    },
+    {
+      "type": "trigger",
+      "name": "invoice_list_visibility_events_prevent_update",
+      "table": "invoice_list_visibility_events",
+      "sqlSha256": "40503c645345fce7856fd6ec4f9e534726a17da69e3f6c4d00e243549365a73e",
+      "columns": null
+    },
+    {
+      "type": "trigger",
+      "name": "invoice_list_visibility_events_require_sent_standard",
+      "table": "invoice_list_visibility_events",
+      "sqlSha256": "d5a2338482e6535f4b509eeca81196dc681262cbd9afc87da18e9686a11dab4e",
+      "columns": null
+    }
+  ]
+}

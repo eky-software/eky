@@ -1,3 +1,4 @@
+import { createInvoiceListVisibilityApi } from './invoiceListVisibilityClient.js';
 import { requestJson } from '../../http.js';
 import {
   serializeApprovedInvoiceListQuery,
@@ -49,6 +50,7 @@ export function createApprovedInvoicesApi(
   baseUrl: string,
 ): ApprovedInvoicesApi {
   return {
+    ...createInvoiceListVisibilityApi(fetchImplementation, baseUrl),
     async cancelApprovedInvoice(
       id,
       input: CancelApprovedInvoiceInput,

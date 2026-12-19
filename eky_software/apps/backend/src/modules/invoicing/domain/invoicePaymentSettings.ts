@@ -11,7 +11,9 @@ export interface StoredInvoicePaymentSettings extends InvoicePaymentSettings {
   updatedAt: string;
 }
 
-export const maxLatePaymentInterestBasisPoints = 100000;
+export const maxLatePaymentInterestBasisPoints = 10_000;
+// Previously persisted defaults may exceed today's limit and must remain correctable.
+const legacyMaxLatePaymentInterestBasisPoints = 100_000;
 export const maxReminderPeriodDays = 365;
 
 function requireIntegerInRange(
@@ -34,11 +36,24 @@ function requireIntegerInRange(
 export function validateInvoicePaymentSettings(
   settings: InvoicePaymentSettings,
 ): void {
+  validatePaymentSettingsRange(settings, maxLatePaymentInterestBasisPoints);
+}
+
+export function validateStoredInvoicePaymentSettings(
+  settings: StoredInvoicePaymentSettings,
+): void {
+  validatePaymentSettingsRange(settings, legacyMaxLatePaymentInterestBasisPoints);
+}
+
+function validatePaymentSettingsRange(
+  settings: InvoicePaymentSettings,
+  maximumInterest: number,
+): void {
   requireIntegerInRange(
     settings.defaultLatePaymentInterestBasisPoints,
     'Default late payment interest',
     0,
-    maxLatePaymentInterestBasisPoints,
+    maximumInterest,
   );
   requireIntegerInRange(
     settings.defaultReminderPeriodDays,
