@@ -17,7 +17,7 @@ const hookName = 'Preserve encrypted CI failure evidence';
 const timingGuardName = 'Require encrypted RM timing report publication';
 const timingOptIn = "github.event_name == 'workflow_dispatch' && inputs.mode == 'contracts' && inputs.msi_resource_timing_proof == true";
 const timingFlag = `\${{ ${timingOptIn} && '1' || '' }}`;
-const uploadPin = 'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a';
+const uploadPin = 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9';
 
 // This is delivery coverage, not a claim that every command produces private raw data.
 // In particular, dependency preparation retains its existing safe console evidence only.
@@ -875,7 +875,7 @@ function assertLinuxProof(proof) {
   assert.match(allSteps[0], /uses: actions\/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n/u);
   assert.match(allSteps[0], /persist-credentials: false\n/u);
   assert.match(allSteps[0], /ref: \$\{\{ github.sha \}\}\n/u);
-  assert.match(allSteps[1], /uses: actions\/setup-node@820762786026740c76f36085b0efc47a31fe5020\n/u);
+  assert.match(allSteps[1], /uses: actions\/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce\n/u);
   assert.match(allSteps[1], /node-version-file: eky_software\/\.node-version\n/u);
   assert.match(allSteps[1], /package-manager-cache: false\n/u);
   assert.deepEqual(allSteps[2].match(/^        run: .+$/gmu), [
