@@ -83,7 +83,7 @@ function assertWorkspacePrerequisites(source) {
     ].join('\n'));
     assert.equal(step('Set up Node.js'), [
       '      - name: Set up Node.js',
-      '        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020',
+      '        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce',
       '        with:', '          node-version-file: eky_software/.node-version',
       '          package-manager-cache: false',
     ].join('\n'));
@@ -194,7 +194,7 @@ test('V2.6 contract checkpoint is a bounded read-only-permission Windows job wit
   const actions = [...source.matchAll(/uses: ([^\s]+)/g)].map((match) => match[1]);
   assert.deepEqual([...new Set(actions)], [
     'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
-    'actions/setup-node@820762786026740c76f36085b0efc47a31fe5020',
+    'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce',
     'actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73',
     './.github/actions/collect-ci-failure-evidence',
     'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a',

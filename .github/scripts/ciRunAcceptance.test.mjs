@@ -483,7 +483,7 @@ test('synthetic evidence proof uses pinned tools and required encrypted-only pub
   assert.match(terminal, /CI_FIRST_FAILURE_EVIDENCE_DELIVERY_UNVERIFIED'\)\n\s+exit 1/);
   assert.deepEqual([...job.matchAll(/uses: ([^\s]+)/g)].map(([, action]) => action), [
     'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
-    'actions/setup-node@820762786026740c76f36085b0efc47a31fe5020',
+    'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce',
     'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a',
     './.github/actions/collect-ci-failure-evidence',
   ]);
@@ -667,7 +667,7 @@ function assertLinuxCoreSplit(source) {
   }
   assert.deepEqual(setups[0], setups[1], 'independent jobs retain identical preparation and checkout policy');
   assert.equal(setups[0][0], '        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n        with:\n          persist-credentials: false');
-  assert.equal(setups[0][1], '        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020\n        with:\n          node-version-file: eky_software/.node-version\n          package-manager-cache: false');
+  assert.equal(setups[0][1], '        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce\n        with:\n          node-version-file: eky_software/.node-version\n          package-manager-cache: false');
   assert.equal(setups[0][2], '        working-directory: .\n        run: node .github/scripts/prepareLockedPnpm.mjs');
   assert.equal(setups[0][3], '        run: pnpm install --frozen-lockfile');
 }

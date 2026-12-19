@@ -126,7 +126,7 @@ test('CI pins the existing checkout, Node, and .NET setup actions', async () => 
   assert.equal(
     occurrenceCount(
       workflow,
-      'actions/setup-node@820762786026740c76f36085b0efc47a31fe5020',
+      'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce',
     ),
     2,
   );
