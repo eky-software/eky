@@ -73,13 +73,13 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "google-auth-library": "11.3.4"
+    "google-auth-library": "11.4.0"
   },
   "devDependencies": {
     "@electron/asar": "4.2.1",
     "@electron/fuses": "2.1.3",
     "@electron/packager": "20.0.4",
-    "@types/node": "^24.13.3",
+    "@types/node": "^24.19.5",
     "electron": "44.11.5"
   }
 }
