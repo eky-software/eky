@@ -16,6 +16,33 @@ Päivättyjen kokeiden odotus- ja hylkäysmerkinnät ovat kyseisen revision
 näyttöä, eivät uusi rinnakkainen nykytilalista. Hyväksytyt riippuvuusrajat ja
 tarkistusajurin toimitussopimus säilyvät normatiivisina.
 
+## 0.4.6:n rajattu riippuvuushuolto
+
+Paikallinen taustapalvelu käyttää Honon Node-sovitinta osoitteessa
+`127.0.0.1`. Hono `4.13.28` sisältää sekä
+[Lambda-sovittimen korjauksen](https://github.com/honojs/hono/security/advisories/GHSA-fchq-xxfc-3c5m)
+että [HEAD-pyyntöjen käsittelyn korjauksen](https://github.com/honojs/hono/security/advisories/GHSA-mw99-gmf7-9h45).
+EKY ei käytä Lambda-sovitinta. [Node-sovitin](https://github.com/honojs/node-server/security/advisories/GHSA-2vv2-chgx-hvvc)
+päivittyy versioon `2.1.13`. Tarkista reitit, valtuutukset, virhevastaukset
+ja hallittu sulkeminen samoilla riippuvuuksilla.
+
+Pakkaaja ja testilukija käyttävät edelleen ASAR-versiota `4.2.1`.
+Sen rajatut poikkeamat valmistajan versioalueista ovat
+[glob](https://github.com/isaacs/node-glob/security/advisories/GHSA-w4g8-mp59-hhc3)
+`15.0.16` ja [minimatch](https://github.com/isaacs/minimatch/security/advisories/GHSA-p9q2-3w37-w9wr)
+`11.0.28`. Glob 14:n viimeinen korjaus ei kata kaikkia joulukuun
+hakemistohakuun liittyviä korjauksia. Globin oletusviennit sisältävät omaa
+hakukoodia, joten pelkkä minimatchin lukitus ei riitä. Lukossa ovat myös
+`path-scurry` `4.1.6`, `@isaacs/nonrecursive-glob-match` `1.1.13` ja
+`brace-expansion` `5.1.6`. Ketju ei tarvitse enää minipassia.
+
+ASAR kutsuu edelleen `glob()`-funktiota. Glob 15 korvasi testin käyttämän
+`globStream`-rajapinnan asynkronisella iteraattorilla. Keskeytyksen tulee
+välittää alkuperäinen syy ja estää alihakemiston luku kummallakin tavalla.
+Testaa erikseen ESM- ja CommonJS-toteutus, sillä Node 24 voi ohjata myös
+`require`-kutsun ESM-versioon. Tarkista arkiston tiedostot, tavut ja natiivin
+moduulin sijainti sekä Windows-paketti ja päivitys ennen toimitusta.
+
 ## Electron 44 ja SQLiten tietoturvapäivitys
 
 Omistaja hyväksyi 23.11.2026 Electronin `44.11.5` ja `better-sqlite3`:n
