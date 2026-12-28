@@ -22,9 +22,9 @@
   "dependencies": {
     "@eky/auth": "workspace:*",
     "@eky/permissions": "workspace:*",
-    "@hono/node-server": "2.1.6",
+    "@hono/node-server": "2.1.13",
     "better-sqlite3": "13.1.1",
-    "hono": "4.13.16",
+    "hono": "4.13.28",
     "pdfkit": "^0.19.1"
   },
   "devDependencies": {

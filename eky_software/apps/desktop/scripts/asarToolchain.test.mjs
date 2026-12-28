@@ -17,16 +17,18 @@ const { Minimatch } = asarRequire('minimatch');
 const globEntry = asarRequire.resolve('glob');
 const globManifestPath = asarRequire.resolve('glob/package.json');
 const globManifest = JSON.parse(await readFile(globManifestPath, 'utf8'));
+// Node 24 can resolve require('glob') through module-sync. Test both bundled builds explicitly.
+const globExports = globManifest.exports['.'];
 const globImplementations = [
-  ['import', await import(new URL(globManifest.exports['.'].import.default,
-    pathToFileURL(globManifestPath)).href)],
-  ['require', asarRequire('glob')],
+  ['import', await import(new URL(globExports.import.default, pathToFileURL(globManifestPath)).href)],
+  ['require', asarRequire(resolve(dirname(globManifestPath), globExports.require.default))],
 ];
 const asar = await import(pathToFileURL(asarEntry).href);
 const { createAsarOpts } = await import(new URL('./common.js', pathToFileURL(packagerEntry)).href);
 
 test('the real packager and direct ASAR reader use the same coordinated matching chain', () => {
   assert.equal(createRequire(packagerEntry).resolve('@electron/asar'), asarEntry);
+  assert.ok(globImplementations.some(([, implementation]) => implementation.glob === asarRequire('glob').glob));
   assert.equal(createRequire(globEntry).resolve('minimatch'), asarRequire.resolve('minimatch'));
   assert.deepEqual(createAsarOpts({ asar: true }), { unpack: '**/{.**,**}/**/*.node' });
 });
@@ -122,8 +124,8 @@ test('a valid archive with excessive directory metadata exceeds the header budge
 });
 
 // Exercise the dependency's public cancellation boundary, not a claimed EKY user-input path.
-for (const [entry, { glob, globStream }] of globImplementations) {
-  for (const mode of ['promise', 'stream']) {
+for (const [entry, { glob, globIterate }] of globImplementations) {
+  for (const mode of ['promise', 'iterator']) {
     test(`ASAR glob ${entry} ${mode} stops descending when cancelled before its first directory result`, async () => {
       const controller = new AbortController();
       const reason = new Error('synthetic traversal cancellation');
@@ -149,7 +151,7 @@ for (const [entry, { glob, globStream }] of globImplementations) {
           },
         },
       };
-      const task = mode === 'promise' ? glob('**/*', options) : globStream('**/*', options).collect();
+      const task = mode === 'promise' ? glob('**/*', options) : Array.fromAsync(globIterate('**/*', options));
       await assert.rejects(task, (error) => error === reason);
       await setImmediate();
       assert.equal(reads, 1, 'Cancellation must not start a child directory read');
