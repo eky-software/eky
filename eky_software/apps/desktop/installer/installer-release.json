@@ -1,8 +1,8 @@
 {
   "appIdentity": "Eky",
-  "appVersion": "0.4.5",
+  "appVersion": "0.4.6",
   "architecture": "x64",
-  "msiProductVersion": "0.4.5",
+  "msiProductVersion": "0.4.6",
   "platform": "win32",
   "releaseChannel": "pilot"
 }
